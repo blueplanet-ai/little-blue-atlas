@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""
+Fetch and bake real OpenStreetMap + AWS Mapzen/SRTM Terrarium elevation data
+for the Northeast San Francisco 3D Diorama.
+"""
+import io
+import json
+import math
+import ssl
+import struct
+import time
+import urllib.parse
+import urllib.request
+import zlib
+from pathlib import Path
+
+# Expanded San Francisco bounding box (~3.56 km E-W x ~4.16 km N-S)
+# Covers SF City Hall / Civic Center (south margin past Davies Symphony Hall), full Pier 39 & Pier 45, Ghirardelli Square & Aquatic Park
+BBOX = {
+    "south": 37.7754,
+    "north": 37.8128,
+    "west": -122.4270,
+    "east": -122.3865,
+}
+CENTER_LAT = (BBOX["south"] + BBOX["north"]) / 2.0
+CENTER_LON = (BBOX["west"] + BBOX["east"]) / 2.0
+
+M_PER_DEG_LAT = 111320.0
+M_PER_DEG_LON = 111320.0 * math.cos(math.radians(CENTER_LAT))
+
+WIDTH_M = (BBOX["east"] - BBOX["west"]) * M_PER_DEG_LON
+DEPTH_M = (BBOX["north"] - BBOX["south"]) * M_PER_DEG_LAT
+
+OUT_DIR = Path(__file__).resolve().parent.parent / "data"
+CACHE_DIR = OUT_DIR / ".cache_v4"
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+HEADERS = {"User-Agent": "SF-3D-Diorama-Builder/1.2 (local educational diorama)"}
+
+
+def latlon_to_xz(lat: float, lon: float):
+    x = (lon - CENTER_LON) * M_PER_DEG_LON
+    z = -(lat - CENTER_LAT) * M_PER_DEG_LAT
+    return round(x, 1), round(z, 1)
+
+
+def deg2tile_float(lat: float, lon: float, zoom: int):
+    lat_rad = math.radians(lat)
+    n = 2.0 ** zoom
+    x = (lon + 180.0) / 360.0 * n
+    y = (1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n
+    return x, y
+
+
+def fetch_bytes(url: str, data: bytes = None, timeout: int = 75) -> bytes:
+    req = urllib.request.Request(url, data=data, headers=HEADERS)
+    ca_file = Path("/etc/ssl/cert.pem")
+    ctx = ssl.create_default_context(cafile=str(ca_file)) if ca_file.exists() else None
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+        return resp.read()
+
+
+def decode_png_rgb(raw: bytes):
+    """Pure-Python 8-bit RGB/RGBA PNG decoder supporting PNG filter types 0-4."""
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Not a PNG image")
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    idat_chunks = []
+    while pos < len(raw):
+        length = struct.unpack(">I", raw[pos:pos + 4])[0]
+        ctype = raw[pos + 4:pos + 8]
+        cdata = raw[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", cdata)
+            if bit_depth != 8 or interlace != 0:
+                raise ValueError(f"Unsupported PNG format: depth={bit_depth}, interlace={interlace}")
+        elif ctype == b"IDAT":
+            idat_chunks.append(cdata)
+        elif ctype == b"IEND":
+            break
+    if color_type == 2:
+        bpp = 3
+    elif color_type == 6:
+        bpp = 4
+    else:
+        raise ValueError(f"Unsupported PNG color_type={color_type}")
+    stride = width * bpp
+    decompressed = zlib.decompress(b"".join(idat_chunks))
+    out = bytearray(height * stride)
+    src = 0
+
+    def paeth(a: int, b: int, c: int) -> int:
+        p = a + b - c
+        pa = abs(p - a)
+        pb = abs(p - b)
+        pc = abs(p - c)
+        if pa <= pb and pa <= pc:
+            return a
+        return b if pb <= pc else c
+
+    for y in range(height):
+        ft = decompressed[src]
+        src += 1
+        row_start = y * stride
+        prev_start = (y - 1) * stride
+        if ft == 0:
+            out[row_start:row_start + stride] = decompressed[src:src + stride]
+        elif ft == 1:
+            for i in range(stride):
+                left = out[row_start + i - bpp] if i >= bpp else 0
+                out[row_start + i] = (decompressed[src + i] + left) & 0xFF
+        elif ft == 2:
+            for i in range(stride):
+                up = out[prev_start + i] if y > 0 else 0
+                out[row_start + i] = (decompressed[src + i] + up) & 0xFF
+        elif ft == 3:
+            for i in range(stride):
+                left = out[row_start + i - bpp] if i >= bpp else 0
+                up = out[prev_start + i] if y > 0 else 0
+                out[row_start + i] = (decompressed[src + i] + ((left + up) >> 1)) & 0xFF
+        elif ft == 4:
+            for i in range(stride):
+                left = out[row_start + i - bpp] if i >= bpp else 0
+                up = out[prev_start + i] if y > 0 else 0
+                ul = out[prev_start + i - bpp] if (y > 0 and i >= bpp) else 0
+                out[row_start + i] = (decompressed[src + i] + paeth(left, up, ul)) & 0xFF
+        else:
+            raise ValueError(f"Unsupported PNG filter type {ft}")
+        src += stride
+    return width, height, bpp, out
+
+
+def fetch_terrain(grid_x: int = 149, grid_z: int = 175, zoom: int = 14):
+    out_path = OUT_DIR / "terrain.json"
+    print(f"[1/3] Fetching Terrarium elevation tiles (z={zoom})...")
+    tx_min_f, ty_min_f = deg2tile_float(BBOX["north"], BBOX["west"], zoom)
+    tx_max_f, ty_max_f = deg2tile_float(BBOX["south"], BBOX["east"], zoom)
+    tx0, tx1 = int(math.floor(tx_min_f)), int(math.floor(tx_max_f))
+    ty0, ty1 = int(math.floor(ty_min_f)), int(math.floor(ty_max_f))
+
+    tiles = {}
+    for tx in range(tx0, tx1 + 1):
+        for ty in range(ty0, ty1 + 1):
+            url = f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{zoom}/{tx}/{ty}.png"
+            raw = fetch_bytes(url, timeout=30)
+            tiles[(tx, ty)] = decode_png_rgb(raw)
+
+    def sample_elev(lat: float, lon: float) -> float:
+        fx, fy = deg2tile_float(lat, lon, zoom)
+        tx, ty = int(math.floor(fx)), int(math.floor(fy))
+        w, h, bpp, buf = tiles[(tx, ty)]
+        px = min(w - 1, max(0, int((fx - tx) * w)))
+        py = min(h - 1, max(0, int((fy - ty) * h)))
+        idx = (py * w + px) * bpp
+        r, g, b = buf[idx], buf[idx + 1], buf[idx + 2]
+        return (r * 256.0 + g + b / 256.0) - 32768.0
+
+    heights = []
+    min_h, max_h = 9999.0, -9999.0
+    for iz in range(grid_z):
+        v = iz / (grid_z - 1)
+        lat = BBOX["north"] - v * (BBOX["north"] - BBOX["south"])
+        for ix in range(grid_x):
+            u = ix / (grid_x - 1)
+            lon = BBOX["west"] + u * (BBOX["east"] - BBOX["west"])
+            h = max(-2.0, sample_elev(lat, lon))
+            h_r = round(h, 2)
+            heights.append(h_r)
+            min_h = min(min_h, h_r)
+            max_h = max(max_h, h_r)
+
+    terrain_obj = {
+        "bbox": BBOX,
+        "center": {"lat": CENTER_LAT, "lon": CENTER_LON},
+        "width_m": round(WIDTH_M, 1),
+        "depth_m": round(DEPTH_M, 1),
+        "grid_x": grid_x,
+        "grid_z": grid_z,
+        "min_elev": min_h,
+        "max_elev": max_h,
+        "heights": heights,
+    }
+    out_path.write_text(json.dumps(terrain_obj, separators=(",", ":")))
+    print(f"  Saved {out_path.name}: {grid_x}x{grid_z}, elev {min_h}m .. {max_h}m ({out_path.stat().st_size // 1024} KB)")
+
+
+def query_overpass(ql: str, cache_name: str = None) -> dict:
+    if cache_name:
+        cp = CACHE_DIR / f"{cache_name}.json"
+        if cp.exists() and cp.stat().st_size > 10:
+            return json.loads(cp.read_text())
+
+    endpoints = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.openstreetmap.fr/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+    ]
+    payload = urllib.parse.urlencode({"data": ql}).encode("utf-8")
+    last_err = None
+    for attempt in range(3):
+        for ep in endpoints:
+            try:
+                raw = fetch_bytes(ep, data=payload, timeout=75)
+                text = raw.decode("utf-8").strip()
+                if not text.startswith("{"):
+                    raise ValueError(f"Non-JSON response: {text[:100]}")
+                parsed = json.loads(text)
+                if cache_name:
+                    (CACHE_DIR / f"{cache_name}.json").write_text(text)
+                return parsed
+            except Exception as e:
+                last_err = e
+                print(f"    {ep} (try {attempt + 1}) failed: {e}")
+                time.sleep(2.5 * (attempt + 1))
+    raise RuntimeError(f"All Overpass endpoints failed: {last_err}")
+
+
+def parse_height(tags: dict) -> float:
+    h_str = tags.get("height") or tags.get("building:height")
+    if h_str:
+        s = h_str.strip().lower()
+        is_feet = ("'" in s) or ("ft" in s)
+        cleaned = s.replace("ft", "").replace("'", "").replace("m", "").strip()
+        try:
+            val = float(cleaned.split()[0])
+            if is_feet:
+                val *= 0.3048
+            if 2.5 <= val <= 400.0:
+                return round(val, 1)
+        except Exception:
+            pass
+    lvl_str = tags.get("building:levels")
+    if lvl_str:
+        try:
+            lvls = float(lvl_str.split(";")[0].strip())
+            if 1 <= lvls <= 85:
+                return round(lvls * 3.6 + 1.5, 1)
+        except Exception:
+            pass
+    btype = tags.get("building", "yes")
+    if btype in ("commercial", "office", "hotel"):
+        return 26.0
+    if btype in ("apartments", "residential"):
+        return 12.5
+    if btype in ("house", "detached", "garage", "shed"):
+        return 8.5
+    return 13.5
+
+
+def simplify_ring(pts, min_dist=1.0, closed=True):
+    if len(pts) <= 4:
+        return pts
+    out = [pts[0]]
+    for p in pts[1:]:
+        dx = p[0] - out[-1][0]
+        dz = p[1] - out[-1][1]
+        if dx * dx + dz * dz >= min_dist * min_dist:
+            out.append(p)
+    if closed and len(out) > 2 and out[0] == out[-1]:
+        out.pop()
+    return out
+
+
+def fetch_osm_buildings():
+    out_path = OUT_DIR / "osm_buildings.json"
+    print("[2/3] Fetching OpenStreetMap buildings in 3x3 tiles (cached)...")
+    s, w, n, e = BBOX["south"], BBOX["west"], BBOX["north"], BBOX["east"]
+    cols, rows = 3, 3
+    seen_ids = set()
+    buildings = []
+
+    for r in range(rows):
+        qs = s + (n - s) * (r / rows)
+        qn = s + (n - s) * ((r + 1) / rows)
+        for c in range(cols):
+            qw = w + (e - w) * (c / cols)
+            qe = w + (e - w) * ((c + 1) / cols)
+            label = f"bldg_r{r}_c{c}"
+            print(f"  Tile {label}...")
+            ql = f'[out:json][timeout:45];way["building"]({qs:.5f},{qw:.5f},{qn:.5f},{qe:.5f});out tags geom;'
+            data = query_overpass(ql, cache_name=label)
+            added = 0
+            for el in data.get("elements", []):
+                wid = el.get("id")
+                if wid in seen_ids:
+                    continue
+                seen_ids.add(wid)
+                geom = el.get("geometry", [])
+                if len(geom) < 4:
+                    continue
+                pts = [list(latlon_to_xz(pt["lat"], pt["lon"])) for pt in geom[:-1]]
+                pts = simplify_ring(pts, min_dist=1.0)
+                if len(pts) < 3:
+                    continue
+                tags = el.get("tags", {})
+                if tags.get("location") == "underground" or tags.get("building") == "no":
+                    continue
+                layer_val = str(tags.get("layer", "")).strip()
+                if layer_val.startswith("-"):
+                    continue
+                if "union square/market street station" in (tags.get("name") or "").lower():
+                    continue
+                h = parse_height(tags)
+                btype = tags.get("building", "yes")
+                if h >= 45 or btype in ("office", "commercial", "hotel"):
+                    cat = 1
+                elif btype in ("civic", "public", "church", "cathedral", "school", "university", "museum"):
+                    cat = 2
+                elif btype in ("industrial", "warehouse"):
+                    cat = 3
+                else:
+                    cat = 0
+                rec = {"p": pts, "h": h, "c": cat}
+                if "name" in tags and len(tags["name"]) < 48:
+                    rec["n"] = tags["name"]
+                buildings.append(rec)
+                added += 1
+            print(f"    +{added} buildings (total {len(buildings)})")
+            if not (CACHE_DIR / f"{label}.json").exists():
+                time.sleep(2.5)
+
+    out_path.write_text(json.dumps({"count": len(buildings), "buildings": buildings}, separators=(",", ":")))
+    print(f"  Saved {out_path.name}: {len(buildings)} buildings ({out_path.stat().st_size // 1024} KB)")
+
+
+def fetch_osm_roads_and_parks():
+    print("[3/3] Fetching OpenStreetMap roads, piers, cable cars, and parks...")
+    s, w, n, e = BBOX["south"], BBOX["west"], BBOX["north"], BBOX["east"]
+    ql = f"""
+    [out:json][timeout:50];
+    (
+      way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified"]({s},{w},{n},{e});
+      way["railway"~"tram|light_rail"]({s},{w},{n},{e});
+      way["man_made"="pier"]({s},{w},{n},{e});
+      way["leisure"="park"]({s},{w},{n},{e});
+      way["landuse"~"grass|recreation_ground"]({s},{w},{n},{e});
+    );
+    out tags geom;
+    """
+    data = query_overpass(ql, cache_name="roads_parks")
+
+    roads, piers, parks, trams = [], [], [], []
+    for el in data.get("elements", []):
+        geom = el.get("geometry", [])
+        if len(geom) < 2:
+            continue
+        pts = [list(latlon_to_xz(pt["lat"], pt["lon"])) for pt in geom]
+        tags = el.get("tags", {})
+        if tags.get("man_made") == "pier":
+            if len(pts) >= 3:
+                piers.append({"p": simplify_ring(pts, 1.5), "n": tags.get("name", "")})
+        elif tags.get("leisure") == "park" or tags.get("landuse") in ("grass", "recreation_ground"):
+            if len(pts) >= 3:
+                parks.append({"p": simplify_ring(pts, 2.0), "n": tags.get("name", "")})
+        elif tags.get("railway") in ("tram", "light_rail"):
+            trams.append({"p": simplify_ring(pts, 2.0, closed=False), "n": tags.get("name", "")})
+        elif "highway" in tags:
+            hw = tags["highway"]
+            tier = 1 if hw in ("motorway", "trunk", "primary") else (2 if hw in ("secondary", "tertiary") else 3)
+            roads.append({"p": simplify_ring(pts, 2.5, closed=False), "t": tier, "n": tags.get("name", "")})
+
+    roads_path = OUT_DIR / "osm_roads.json"
+    roads_path.write_text(json.dumps({"roads": roads, "piers": piers, "trams": trams}, separators=(",", ":")))
+    parks_path = OUT_DIR / "osm_parks.json"
+    parks_path.write_text(json.dumps({"parks": parks}, separators=(",", ":")))
+    print(f"  Saved {roads_path.name}: {len(roads)} roads, {len(piers)} piers, {len(trams)} tram lines ({roads_path.stat().st_size // 1024} KB)")
+    print(f"  Saved {parks_path.name}: {len(parks)} parks ({parks_path.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    fetch_terrain()
+    fetch_osm_buildings()
+    fetch_osm_roads_and_parks()
+    print("Done! Real Northeast SF data baked into data/.")

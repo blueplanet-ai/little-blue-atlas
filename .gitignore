@@ -1,0 +1,5 @@
+.DS_Store
+__pycache__/
+# Downloads that fetch_sf_data.py can fetch again
+dioramas/*/data/.cache*/
+qa_shots/

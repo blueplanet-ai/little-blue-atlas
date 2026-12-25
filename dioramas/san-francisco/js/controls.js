@@ -1,0 +1,626 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DEFAULT_CAMERA, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+
+/**
+ * Unified camera controller supporting:
+ * - Model View (OrbitControls + double-click focus + smooth fly-to)
+ * - Smooth press-and-hold & click-nudge Rotate, Tilt, and Heading-Relative Pan
+ * - 2D/3D Top-Down Toggle, Auto-Orbit Turntable, Architectural Level Pitch, Reset & Bookmarks
+ * - Walk Mode (G), Jetpack Mode (J), and Transit Follow Mode
+ */
+export function createCameraController(camera, domElement, getElevation, raycastTargets) {
+  const DEFAULT_TARGET = new THREE.Vector3(...DEFAULT_CAMERA.target);
+  const DEFAULT_CAM = new THREE.Vector3(...DEFAULT_CAMERA.position);
+
+  const orbit = new OrbitControls(camera, domElement);
+  orbit.enableDamping = true;
+  orbit.dampingFactor = 0.07;
+  orbit.maxPolarAngle = Math.PI * 0.485;
+  orbit.minPolarAngle = 0.05;
+  orbit.minDistance = 45;
+  orbit.maxDistance = 3200;
+  orbit.target.copy(DEFAULT_TARGET);
+  camera.position.copy(DEFAULT_CAM);
+  orbit.update();
+
+  let mode = 'model'; // 'model' | 'walk' | 'jetpack' | 'follow'
+  let followTarget = null;
+  let followOffset = new THREE.Vector3(0, 18, -36);
+  let onModeChangeCb = null;
+  let onAutoOrbitChangeCb = null;
+  let on2DChangeCb = null;
+
+  // Smooth fly-to & mode transition animation state
+  let flyState = null;
+  let modeTransition = null;
+  const jetVel = new THREE.Vector3();
+  let jetBobClock = 0;
+
+  // Extra camera modes
+  let autoOrbit = false;
+  let is2DMode = false;
+  let saved3DState = { polar: 1.02, azimuth: 0.78 };
+
+  // Continuous press-and-hold inputs for UI buttons
+  const holdInputs = {
+    rotateLeft: false,
+    rotateRight: false,
+    tiltUp: false,
+    tiltDown: false,
+    panUp: false,
+    panDown: false,
+    panLeft: false,
+    panRight: false,
+  };
+
+  // Pause auto-orbit when user manually grabs the canvas
+  orbit.addEventListener('start', () => {
+    if (autoOrbit) {
+      autoOrbit = false;
+      if (onAutoOrbitChangeCb) onAutoOrbitChangeCb(false);
+    }
+    flyState = null;
+  });
+
+  // First-person state
+  let yaw = 0;
+  let pitch = -0.06;
+  const keys = {};
+  let isDraggingLook = false;
+  let lastPointer = { x: 0, y: 0 };
+  const joyVec = { x: 0, y: 0 };
+  let touchAlt = 0;
+
+  const UP_AXIS = new THREE.Vector3(0, 1, 0);
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const tmpSpherical = new THREE.Spherical();
+  const tmpOffset = new THREE.Vector3();
+  const tmpFwd = new THREE.Vector3();
+  const tmpRight = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+  const tmpWorldOff = new THREE.Vector3();
+  const tmpDesired = new THREE.Vector3();
+  const tmpLookAt = new THREE.Vector3();
+
+  function isEditableTarget(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+  }
+
+  function clearTransientInputs() {
+    for (const k in keys) keys[k] = false;
+    for (const k in holdInputs) holdInputs[k] = false;
+    isDraggingLook = false;
+    joyVec.x = 0;
+    joyVec.y = 0;
+    touchAlt = 0;
+  }
+
+  function stopAutoOrbit() {
+    if (autoOrbit) {
+      autoOrbit = false;
+      if (onAutoOrbitChangeCb) onAutoOrbitChangeCb(false);
+    }
+  }
+
+  function setMode(newMode, opts = {}) {
+    const prevMode = mode;
+    mode = newMode;
+    flyState = null;
+    modeTransition = null;
+    jetVel.set(0, 0, 0);
+    stopAutoOrbit();
+    if (mode !== 'follow') followTarget = null;
+
+    if (mode === 'model') {
+      orbit.enabled = true;
+      if (opts.fromFP && prevMode !== 'model') {
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        const tgt = camera.position.clone().addScaledVector(dir, 140);
+        tgt.y = Math.max(0, getElevation(tgt.x, tgt.z));
+        const endPos = camera.position.clone();
+        endPos.y = Math.max(camera.position.y + 85, tgt.y + 115);
+        flyState = {
+          startPos: camera.position.clone(),
+          endPos,
+          startTarget: orbit.target.clone(),
+          endTarget: tgt,
+          elapsed: 0,
+          duration: 0.9,
+        };
+      }
+    } else if (mode === 'walk' || mode === 'jetpack') {
+      orbit.enabled = false;
+      const startPos = camera.position.clone();
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      const startYaw = Math.atan2(-dir.x, -dir.z);
+      const startPitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95)), -1.2, 1.2);
+      yaw = startYaw;
+      pitch = startPitch;
+
+      const tx = opts.dropToTarget
+        ? THREE.MathUtils.clamp(orbit.target.x, -WORLD_WIDTH * 0.44, WORLD_WIDTH * 0.44)
+        : THREE.MathUtils.clamp(camera.position.x, -WORLD_WIDTH * 0.44, WORLD_WIDTH * 0.44);
+      const tz = opts.dropToTarget
+        ? THREE.MathUtils.clamp(orbit.target.z, -WORLD_DEPTH * 0.44, WORLD_DEPTH * 0.44)
+        : THREE.MathUtils.clamp(camera.position.z, -WORLD_DEPTH * 0.44, WORLD_DEPTH * 0.44);
+      const gy = Math.max(1.2, getElevation(tx, tz));
+
+      if (mode === 'walk') {
+        const endPos = new THREE.Vector3(tx, gy + 3.4, tz);
+        modeTransition = {
+          startPos,
+          endPos,
+          startPitch,
+          endPitch: -0.05,
+          elapsed: 0,
+          duration: 1.0,
+        };
+      } else {
+        // Jetpack: smooth rising arc into a slow scenic high-altitude aerial glide
+        const targetY = THREE.MathUtils.clamp(Math.max(gy + 165, startPos.y + 70), 155, 320);
+        const endPos = new THREE.Vector3(
+          opts.dropToTarget ? tx * 0.65 + startPos.x * 0.35 : startPos.x,
+          targetY,
+          opts.dropToTarget ? tz * 0.65 + startPos.z * 0.35 : startPos.z
+        );
+        modeTransition = {
+          startPos,
+          endPos,
+          startPitch,
+          endPitch: -0.30,
+          elapsed: 0,
+          duration: 1.25,
+        };
+      }
+    } else if (mode === 'follow') {
+      orbit.enabled = false;
+      followTarget = opts.target || null;
+      followOffset.copy(opts.offset || new THREE.Vector3(0, 22, -48));
+    }
+
+    if (onModeChangeCb) onModeChangeCb(mode);
+  }
+
+  function flyTo(targetPos, camPos, duration = 1.25) {
+    if (mode !== 'model') setMode('model');
+    stopAutoOrbit();
+    flyState = {
+      startPos: camera.position.clone(),
+      endPos: camPos.clone(),
+      startTarget: orbit.target.clone(),
+      endTarget: targetPos.clone(),
+      elapsed: 0,
+      duration,
+    };
+  }
+
+  function teleportFP(x, z) {
+    const gy = Math.max(1.2, getElevation(x, z));
+    camera.position.set(x, gy + (mode === 'jetpack' ? 45 : 3.4), z);
+  }
+
+  function resetNorth() {
+    if (mode !== 'model') setMode('model');
+    const dist = camera.position.distanceTo(orbit.target);
+    const polar = Math.max(0.08, orbit.getPolarAngle());
+    const endPos = new THREE.Vector3(
+      orbit.target.x,
+      orbit.target.y + Math.cos(polar) * dist,
+      orbit.target.z + Math.sin(polar) * dist
+    );
+    flyTo(orbit.target.clone(), endPos, 0.65);
+  }
+
+  function resetOverview() {
+    is2DMode = false;
+    if (on2DChangeCb) on2DChangeCb(false);
+    flyTo(DEFAULT_TARGET.clone(), DEFAULT_CAM.clone(), 1.0);
+  }
+
+  function levelHorizon() {
+    if (mode !== 'model') setMode('model');
+    is2DMode = false;
+    if (on2DChangeCb) on2DChangeCb(false);
+    tmpOffset.copy(camera.position).sub(orbit.target);
+    tmpSpherical.setFromVector3(tmpOffset);
+    // 32° elevation above horizon => 58° polar angle (~1.012 rad)
+    tmpSpherical.phi = THREE.MathUtils.degToRad(58);
+    tmpOffset.setFromSpherical(tmpSpherical);
+    flyTo(orbit.target.clone(), orbit.target.clone().add(tmpOffset), 0.55);
+  }
+
+  function toggle2D3D() {
+    if (mode !== 'model') setMode('model');
+    tmpOffset.copy(camera.position).sub(orbit.target);
+    tmpSpherical.setFromVector3(tmpOffset);
+
+    if (!is2DMode) {
+      saved3DState = { polar: Math.max(0.45, tmpSpherical.phi), azimuth: tmpSpherical.theta };
+      is2DMode = true;
+      tmpSpherical.phi = 0.07; // ~86° overhead map view
+      tmpSpherical.theta = 0;  // North-up
+    } else {
+      is2DMode = false;
+      tmpSpherical.phi = saved3DState.polar;
+      tmpSpherical.theta = saved3DState.azimuth;
+    }
+
+    tmpOffset.setFromSpherical(tmpSpherical);
+    flyTo(orbit.target.clone(), orbit.target.clone().add(tmpOffset), 0.7);
+    if (on2DChangeCb) on2DChangeCb(is2DMode);
+    return is2DMode;
+  }
+
+  function toggleAutoOrbit() {
+    if (mode !== 'model') setMode('model');
+    flyState = null;
+    autoOrbit = !autoOrbit;
+    if (onAutoOrbitChangeCb) onAutoOrbitChangeCb(autoOrbit);
+    return autoOrbit;
+  }
+
+  function applyRotate(deltaRad) {
+    if (mode !== 'model') setMode('model');
+    flyState = null;
+    tmpOffset.copy(camera.position).sub(orbit.target);
+    tmpOffset.applyAxisAngle(UP_AXIS, deltaRad);
+    camera.position.copy(orbit.target).add(tmpOffset);
+    orbit.update();
+  }
+
+  function applyTilt(deltaPolarRad) {
+    if (mode !== 'model') setMode('model');
+    flyState = null;
+    tmpOffset.copy(camera.position).sub(orbit.target);
+    tmpSpherical.setFromVector3(tmpOffset);
+    tmpSpherical.phi = THREE.MathUtils.clamp(tmpSpherical.phi + deltaPolarRad, 0.07, Math.PI * 0.475);
+    tmpOffset.setFromSpherical(tmpSpherical);
+    camera.position.copy(orbit.target).add(tmpOffset);
+    orbit.update();
+
+    const now2D = tmpSpherical.phi < 0.14;
+    if (now2D !== is2DMode) {
+      is2DMode = now2D;
+      if (on2DChangeCb) on2DChangeCb(is2DMode);
+    }
+  }
+
+  function applyPan(forwardFactor, rightFactor) {
+    if (mode !== 'model') setMode('model');
+    flyState = null;
+    const dist = Math.max(120, camera.position.distanceTo(orbit.target));
+    const step = dist * 0.45;
+
+    camera.getWorldDirection(tmpFwd);
+    tmpFwd.y = 0;
+    if (tmpFwd.lengthSq() < 1e-4) tmpFwd.set(0, 0, -1);
+    tmpFwd.normalize();
+    tmpRight.crossVectors(tmpFwd, UP_AXIS).normalize();
+
+    const dx = (tmpFwd.x * forwardFactor + tmpRight.x * rightFactor) * step;
+    const dz = (tmpFwd.z * forwardFactor + tmpRight.z * rightFactor) * step;
+
+    const halfW = WORLD_WIDTH * 0.48;
+    const halfD = WORLD_DEPTH * 0.48;
+    const newTx = THREE.MathUtils.clamp(orbit.target.x + dx, -halfW, halfW);
+    const newTz = THREE.MathUtils.clamp(orbit.target.z + dz, -halfD, halfD);
+    const adx = newTx - orbit.target.x;
+    const adz = newTz - orbit.target.z;
+
+    orbit.target.x = newTx;
+    orbit.target.z = newTz;
+    camera.position.x += adx;
+    camera.position.z += adz;
+    orbit.update();
+  }
+
+  function setContinuousInput(action, active) {
+    if (action in holdInputs) {
+      holdInputs[action] = active;
+      if (active) {
+        stopAutoOrbit();
+        flyState = null;
+      }
+    }
+  }
+
+  function nudgeCamera(action) {
+    stopAutoOrbit();
+    if (action === 'rotateLeft') applyRotate(0.18);
+    else if (action === 'rotateRight') applyRotate(-0.18);
+    else if (action === 'tiltUp') applyTilt(-0.12);
+    else if (action === 'tiltDown') applyTilt(0.12);
+    else if (action === 'panUp') applyPan(0.16, 0);
+    else if (action === 'panDown') applyPan(-0.16, 0);
+    else if (action === 'panLeft') applyPan(0, -0.16);
+    else if (action === 'panRight') applyPan(0, 0.16);
+  }
+
+  function getCameraSnapshot() {
+    return {
+      pos: [camera.position.x, camera.position.y, camera.position.z],
+      tgt: [orbit.target.x, orbit.target.y, orbit.target.z],
+    };
+  }
+
+  function restoreCameraSnapshot(snap) {
+    if (!snap?.pos || !snap?.tgt) return;
+    flyTo(new THREE.Vector3(...snap.tgt), new THREE.Vector3(...snap.pos), 0.9);
+  }
+
+  function zoomStep(factor) {
+    if (mode !== 'model') return;
+    const offset = camera.position.clone().sub(orbit.target);
+    offset.multiplyScalar(factor);
+    const len = THREE.MathUtils.clamp(offset.length(), orbit.minDistance, orbit.maxDistance);
+    offset.setLength(len);
+    camera.position.copy(orbit.target).add(offset);
+    orbit.update();
+  }
+
+  // Double-click to focus in Model View
+  domElement.addEventListener('dblclick', (e) => {
+    if (mode !== 'model') return;
+    const rect = domElement.getBoundingClientRect();
+    pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(raycastTargets, true);
+    if (hits.length > 0) {
+      const p = hits[0].point;
+      const dir = camera.position.clone().sub(orbit.target).normalize();
+      const newDist = Math.min(camera.position.distanceTo(orbit.target) * 0.55, 360);
+      const endPos = p.clone().addScaledVector(dir, Math.max(120, newDist));
+      endPos.y = Math.max(endPos.y, p.y + 65);
+      flyTo(p, endPos, 0.85);
+    }
+  });
+
+  // Pointer look for Walk/Jetpack
+  domElement.addEventListener('pointerdown', (e) => {
+    if (mode === 'walk' || mode === 'jetpack') {
+      isDraggingLook = true;
+      lastPointer = { x: e.clientX, y: e.clientY };
+    }
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!isDraggingLook) return;
+    const dx = e.clientX - lastPointer.x;
+    const dy = e.clientY - lastPointer.y;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    yaw -= dx * 0.0045;
+    pitch = THREE.MathUtils.clamp(pitch - dy * 0.0038, -1.25, 1.25);
+  });
+  window.addEventListener('pointerup', () => {
+    isDraggingLook = false;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (isEditableTarget(e.target)) return;
+    keys[e.code] = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+  window.addEventListener('blur', clearTransientInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTransientInputs();
+  });
+
+  function bindTouchControls(zoneEl, knobEl, upBtn, downBtn) {
+    let activeId = null;
+    const maxR = 32;
+
+    const updateStick = (clientX, clientY) => {
+      const rect = zoneEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > maxR) {
+        dx = (dx / d) * maxR;
+        dy = (dy / d) * maxR;
+      }
+      knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVec.x = dx / maxR;
+      joyVec.y = dy / maxR;
+    };
+
+    zoneEl.addEventListener('pointerdown', (e) => {
+      activeId = e.pointerId;
+      zoneEl.setPointerCapture(e.pointerId);
+      updateStick(e.clientX, e.clientY);
+    });
+    zoneEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== activeId) return;
+      updateStick(e.clientX, e.clientY);
+    });
+    const resetStick = () => {
+      activeId = null;
+      knobEl.style.transform = 'translate(0px, 0px)';
+      joyVec.x = 0;
+      joyVec.y = 0;
+    };
+    zoneEl.addEventListener('pointerup', resetStick);
+    zoneEl.addEventListener('pointercancel', resetStick);
+
+    const bindAlt = (btn, val) => {
+      btn.addEventListener('pointerdown', () => (touchAlt = val));
+      btn.addEventListener('pointerup', () => (touchAlt = 0));
+      btn.addEventListener('pointerleave', () => (touchAlt = 0));
+    };
+    bindAlt(upBtn, 1);
+    bindAlt(downBtn, -1);
+  }
+
+  const fwd = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  function update(dt) {
+    if (mode === 'model') {
+      if (flyState) {
+        flyState.elapsed += dt;
+        const t = Math.min(1, flyState.elapsed / flyState.duration);
+        const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        camera.position.lerpVectors(flyState.startPos, flyState.endPos, ease);
+        orbit.target.lerpVectors(flyState.startTarget, flyState.endTarget, ease);
+        if (t >= 1) flyState = null;
+      }
+
+      // Smooth press-and-hold UI controls
+      const rotDir = (holdInputs.rotateLeft ? 1 : 0) - (holdInputs.rotateRight ? 1 : 0)
+                   + (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0);
+      if (rotDir !== 0) {
+        applyRotate(rotDir * 0.95 * dt);
+      } else if (autoOrbit && !flyState) {
+        applyRotate(0.18 * dt);
+      }
+
+      const tiltDir = (holdInputs.tiltDown ? 1 : 0) - (holdInputs.tiltUp ? 1 : 0);
+      if (tiltDir !== 0) {
+        applyTilt(tiltDir * 0.72 * dt);
+      }
+
+      const panF = (holdInputs.panUp ? 1 : 0) - (holdInputs.panDown ? 1 : 0);
+      const panR = (holdInputs.panRight ? 1 : 0) - (holdInputs.panLeft ? 1 : 0);
+      if (panF !== 0 || panR !== 0) {
+        applyPan(panF * dt, panR * dt);
+      }
+
+      orbit.update();
+    } else if (mode === 'walk' || mode === 'jetpack') {
+      if (keys.ArrowLeft) yaw += 1.6 * dt;
+      if (keys.ArrowRight) yaw -= 1.6 * dt;
+      if (keys.ArrowUp) pitch = Math.min(1.25, pitch + 1.1 * dt);
+      if (keys.ArrowDown) pitch = Math.max(-1.25, pitch - 1.1 * dt);
+
+      const moveF = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - joyVec.y;
+      const moveR = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + joyVec.x;
+      const altDir = (keys.Space || keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0) + touchAlt;
+
+      if (modeTransition) {
+        if (isDraggingLook || moveF !== 0 || moveR !== 0 || altDir !== 0) {
+          modeTransition = null;
+        } else {
+          modeTransition.elapsed += dt;
+          const t = Math.min(1, modeTransition.elapsed / modeTransition.duration);
+          const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          camera.position.lerpVectors(modeTransition.startPos, modeTransition.endPos, ease);
+          pitch = THREE.MathUtils.lerp(modeTransition.startPitch, modeTransition.endPitch, ease);
+          euler.set(pitch, yaw, 0, 'YXZ');
+          camera.quaternion.setFromEuler(euler);
+          if (t >= 1) modeTransition = null;
+          return;
+        }
+      }
+
+      euler.set(pitch, yaw, 0, 'YXZ');
+      camera.quaternion.setFromEuler(euler);
+
+      const sprint = keys.ShiftLeft || keys.ShiftRight ? 2.4 : 1.0;
+      fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+      right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+
+      const halfW = WORLD_WIDTH * 0.46;
+      const halfD = WORLD_DEPTH * 0.46;
+
+      if (mode === 'walk') {
+        const speed = 42 * sprint * dt;
+        camera.position.addScaledVector(fwd, moveF * speed);
+        camera.position.addScaledVector(right, moveR * speed);
+        camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
+        camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
+        const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, groundY + 3.4, Math.min(1, dt * 10));
+      } else {
+        // Gentle scenic auto-cruise drift (~16 m/s) blended smoothly with manual WASD/altitude steering
+        jetBobClock += dt;
+        const userSteering = Math.abs(moveF) > 0.01 || Math.abs(moveR) > 0.01;
+        const baseFwd = userSteering ? moveF * 110 * sprint : 16;
+        const baseRight = moveR * 100 * sprint;
+        const targetVx = fwd.x * baseFwd + right.x * baseRight;
+        const targetVz = fwd.z * baseFwd + right.z * baseRight;
+        const targetVy = altDir * 85 * sprint + (altDir === 0 ? Math.sin(jetBobClock * 0.55) * 1.4 : 0);
+
+        const damp = Math.min(1, dt * 3.8);
+        jetVel.x = THREE.MathUtils.lerp(jetVel.x, targetVx, damp);
+        jetVel.y = THREE.MathUtils.lerp(jetVel.y, targetVy, damp);
+        jetVel.z = THREE.MathUtils.lerp(jetVel.z, targetVz, damp);
+
+        camera.position.addScaledVector(jetVel, dt);
+
+        // Smoothly steer inward when auto-cruising near the diorama boundary
+        if (!userSteering && (Math.abs(camera.position.x) > halfW * 0.84 || Math.abs(camera.position.z) > halfD * 0.84)) {
+          const desiredYaw = Math.atan2(camera.position.x, camera.position.z);
+          let diff = desiredYaw - yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          yaw += THREE.MathUtils.clamp(diff, -0.45 * dt, 0.45 * dt);
+        }
+
+        camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
+        camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
+        const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
+        camera.position.y = THREE.MathUtils.clamp(camera.position.y, groundY + 12.0, 900);
+      }
+    } else if (mode === 'follow' && followTarget) {
+      tmpWorldOff.copy(followOffset).applyQuaternion(followTarget.quaternion);
+      tmpDesired.copy(followTarget.position).add(tmpWorldOff);
+      tmpDesired.y = Math.max(tmpDesired.y, getElevation(tmpDesired.x, tmpDesired.z) + 8);
+      camera.position.lerp(tmpDesired, Math.min(1, dt * 4.2));
+      tmpLookAt.copy(followTarget.position);
+      tmpLookAt.y += 6;
+      camera.lookAt(tmpLookAt);
+    }
+  }
+
+  function getAzimuthRad() {
+    camera.getWorldDirection(tmpDir);
+    return Math.atan2(tmpDir.x, -tmpDir.z);
+  }
+
+  function getApproxDistance() {
+    if (mode === 'model') return camera.position.distanceTo(orbit.target);
+    return Math.max(30, camera.position.y - getElevation(camera.position.x, camera.position.z));
+  }
+
+  function getFocusTarget(outVec) {
+    if (mode === 'model') return outVec.copy(orbit.target);
+    if (mode === 'follow' && followTarget) return outVec.copy(followTarget.position);
+    return outVec.copy(camera.position);
+  }
+
+  return {
+    orbit,
+    getMode: () => mode,
+    setMode,
+    flyTo,
+    teleportFP,
+    resetNorth,
+    resetOverview,
+    levelHorizon,
+    toggle2D3D,
+    toggleAutoOrbit,
+    setContinuousInput,
+    nudgeCamera,
+    getCameraSnapshot,
+    restoreCameraSnapshot,
+    zoomStep,
+    bindTouchControls,
+    update,
+    getAzimuthRad,
+    getApproxDistance,
+    getFocusTarget,
+    onModeChange: (cb) => (onModeChangeCb = cb),
+    onAutoOrbitChange: (cb) => (onAutoOrbitChangeCb = cb),
+    on2DChange: (cb) => (on2DChangeCb = cb),
+  };
+}

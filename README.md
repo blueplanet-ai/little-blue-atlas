@@ -1,0 +1,29 @@
+# Little Blue Atlas
+
+Real cities and landscapes, rebuilt as 3D dioramas you can explore in your browser. Sister site to [Blueprint Museum](https://blueplanet-ai.github.io/blueprint-museum/).
+
+## Dioramas
+
+- [San Francisco](dioramas/san-francisco/): downtown and the bay, 3.6 × 4.2 km
+
+## Run it locally
+
+There is no build step. From this folder:
+
+```bash
+python3 -m http.server 8080
+```
+
+Then open http://localhost:8080.
+
+## Add a diorama
+
+1. Put it in its own folder under `dioramas/`.
+2. Add its pictures under `images/`: one cover, a few close-ups, and the slab at 8 am, 1 pm, 6 pm and 8 pm on a transparent background (1616 × 804, with the front corner at the bottom).
+3. Add an entry to the top of the list in `dioramas.js`. The first entry opens the page, and each one gets a pin on the globe.
+
+## Data
+
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL 1.0
+- Elevation from Mapzen and USGS SRTM
+- Coastlines from [Natural Earth](https://www.naturalearthdata.com/), public domain

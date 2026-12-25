@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>San Francisco · Downtown &amp; Bay 3D Diorama (3.6 × 4.2 km)</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="labels-layer"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div class="loader-card">
+      <div class="loader-emblem">🌉</div>
+      <div class="loader-kicker">3.6 × 4.2 KM ARCHITECTURAL DIORAMA</div>
+      <h1>SAN FRANCISCO</h1>
+      <p id="loading-status">Loading Northeast hills, Bay &amp; OpenStreetMap…</p>
+      <div class="loader-bar-track">
+        <div id="loader-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Left: Museum Brand Card + Modes -->
+  <header class="hud-top-left">
+    <div class="brand-card">
+      <div class="brand-icon" aria-hidden="true">🌉</div>
+      <div>
+        <div class="brand-title">San Francisco</div>
+        <div class="brand-sub">DOWNTOWN &amp; BAY DIORAMA · 3.6 × 4.2 KM</div>
+      </div>
+    </div>
+    <button class="pill-btn" id="btn-tour-toggle" aria-expanded="false" title="Open Guided Landmark Tour">
+      <span class="pill-ico">🗺</span> Guided Tour <span class="chev">›</span>
+    </button>
+    <div class="pill-group" role="group" aria-label="Exploration Mode">
+      <button class="seg-btn active" id="btn-mode-model" title="3D Diorama Orbit View (Esc) — drag to orbit, scroll to zoom">Model</button>
+      <button class="seg-btn" id="btn-mode-walk" title="Street-Level Walk Mode (G)">🚶 Walk</button>
+      <button class="seg-btn" id="btn-mode-jetpack" title="Smooth Rising Aerial Jetpack Flight (J)">🚀 Jetpack</button>
+    </div>
+  </header>
+
+  <!-- Top-Right: Holiday Appearance + 24h Daylight Bar + Live SF Weather + Info -->
+  <div class="hud-top-right">
+    <div class="season-pill" role="group" aria-label="Diorama Appearance and Holiday Theme">
+      <button class="season-btn appearance-btn active" data-appearance="normal"><span class="dot sf"></span>SF Day</button>
+      <button class="season-btn appearance-btn" data-appearance="valentine"><span class="dot rose"></span>Valentine</button>
+      <button class="season-btn appearance-btn" data-appearance="july4"><span class="dot patriot"></span>July 4</button>
+      <button class="season-btn appearance-btn" data-appearance="thanksgiving"><span class="dot autumn"></span>Autumn</button>
+      <button class="season-btn appearance-btn" data-appearance="christmas"><span class="dot xmas"></span>Christmas</button>
+      <button class="season-btn appearance-btn" data-appearance="lunar"><span class="dot lunar"></span>Lunar NY</button>
+    </div>
+    <div class="time-pill">
+      <button class="circle-play" id="btn-time-play" title="Play / Pause 24h Cycle (T)">▶</button>
+      <span class="time-readout" id="time-readout">14:30</span>
+      <div class="time-slider-wrap">
+        <input type="range" id="time-slider" min="0" max="24" step="0.05" value="14.5" aria-label="Time of Day" />
+        <div class="time-ticks">
+          <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+        </div>
+      </div>
+      <span class="day-rate-badge">2m / day</span>
+    </div>
+    <button class="weather-pill-btn" id="btn-live-weather" aria-pressed="false" title="Sync Live San Francisco Weather &amp; Local Time (Open-Meteo)">
+      <span class="weather-ico" id="weather-ico">⛅</span>
+      <span id="weather-label">Live SF</span>
+    </button>
+  </div>
+
+  <!-- Right Vertical Control Rail -->
+  <div class="hud-right-rail">
+    <button class="circle-btn compass-btn" id="compass-widget" title="Reset North">
+      <div class="compass-ring" id="compass-ring">
+        <span class="compass-n">N</span>
+        <div class="compass-needle"></div>
+      </div>
+    </button>
+    <div class="rail-stack">
+      <button class="rail-btn" id="btn-zoom-in" title="Zoom In (+)">+</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-zoom-out" title="Zoom Out (−)">−</button>
+    </div>
+    <div class="rail-stack">
+      <button class="rail-btn rail-text-btn" id="btn-view-2d3d" title="Toggle 2D Top-Down / 3D View">2D</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-auto-orbit" title="Auto-Orbit Turntable">◎</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-level-horizon" title="Architectural Level Pitch (32°)">⟀</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-reset-view" title="Reset / Fit Full Diorama">⛶</button>
+    </div>
+    <div class="rail-stack">
+      <button class="rail-btn active" id="btn-labels-toggle" title="Toggle Landmark Labels">📍</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-follow-ferry" title="Follow Bay Ferry">⛴</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-follow-cablecar" title="Ride Powell–Hyde Cable Car">🚃</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn" id="btn-snapshot" title="Save Camera Snapshot (PNG)">📷</button>
+      <div class="rail-divider"></div>
+      <button class="rail-btn rail-text-btn" id="btn-help" title="Guide &amp; Data Sources">i</button>
+    </div>
+  </div>
+
+  <!-- Collapsible Tour Story Drawer -->
+  <aside id="tour-drawer" class="tour-drawer hidden">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker">NORTHEAST SF STORY TOUR</div>
+        <h2 id="tour-title">Ferry Building</h2>
+      </div>
+      <button class="close-btn" id="btn-tour-close" aria-label="Close">×</button>
+    </div>
+    <p id="tour-desc" class="tour-desc"></p>
+    <div class="tour-actions">
+      <button class="drawer-btn" id="btn-tour-prev">← Prev</button>
+      <button class="drawer-btn primary" id="btn-tour-auto">▶ Auto Tour</button>
+      <button class="drawer-btn" id="btn-tour-next">Next →</button>
+    </div>
+    <div class="tour-list" id="tour-list"></div>
+  </aside>
+
+  <!-- Active Follow Banner -->
+  <div id="follow-banner" class="follow-banner hidden">
+    <span id="follow-banner-text">Riding Powell–Hyde Cable Car</span>
+    <button class="drawer-btn primary" id="btn-follow-stop">Exit (Esc)</button>
+  </div>
+
+  <!-- Walk / Jetpack Hint -->
+  <div id="fp-hint" class="fp-hint hidden">
+    <span class="jetpack-only"><strong>Auto-glide active</strong> ·</span>
+    <span><strong>WASD</strong> Steer</span>
+    <span><strong>Drag / Arrows</strong> Look</span>
+    <span><strong>Shift</strong> Boost</span>
+    <span class="jetpack-only"><strong>Space / E</strong> Rise · <strong>Q</strong> Descend</span>
+    <span><strong>Esc</strong> Model</span>
+  </div>
+
+  <!-- Touch Virtual Joystick -->
+  <div id="touch-controls" class="touch-controls hidden">
+    <div id="joystick-zone" class="joystick-zone">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+    <div id="jetpack-touch-btns" class="jetpack-touch-btns hidden">
+      <button id="btn-touch-up" class="touch-alt-btn">▲</button>
+      <button id="btn-touch-down" class="touch-alt-btn">▼</button>
+    </div>
+  </div>
+
+  <!-- Bottom-Left: Scale Bar & Traffic Speed -->
+  <div class="hud-bottom-left">
+    <div class="scale-card">
+      <div class="scale-label" id="scale-label">200 m</div>
+      <div class="scale-bar" id="scale-bar"></div>
+    </div>
+    <div class="traffic-pill">
+      <button class="mini-icon-btn active" id="btn-traffic-play" title="Pause / Resume Transit &amp; Pedestrians (Space)">▶</button>
+      <button class="mini-text-btn" id="btn-speed" title="Time Speed">1×</button>
+    </div>
+  </div>
+
+  <!-- Bottom-Center: One-Click Landmark Jump Bar -->
+  <nav class="hud-bottom-bar" id="landmark-bar" aria-label="Quick Landmark Navigation"></nav>
+
+  <!-- Bottom-Right: Expanded Camera Control Pad (Pan, Rotate, Tilt & Bookmarks) -->
+  <div class="hud-camera-pad" id="camera-pad" aria-label="Camera Controls">
+    <div class="cam-pad-header">
+      <span class="cam-pad-title">CAMERA</span>
+      <button class="cam-pad-toggle" id="btn-cam-pad-toggle" title="Collapse / Expand Camera Pad">▾</button>
+    </div>
+    <div class="cam-pad-body" id="cam-pad-body">
+      <div class="cam-pad-controls">
+        <div class="pan-dpad" role="group" aria-label="Pan Camera">
+          <button class="pad-btn pan-up" id="btn-pan-up" title="Pan Forward (Hold)">↑</button>
+          <button class="pad-btn pan-left" id="btn-pan-left" title="Pan Left (Hold)">←</button>
+          <button class="pad-btn pan-center" id="btn-pan-center" title="Reset Overview">•</button>
+          <button class="pad-btn pan-right" id="btn-pan-right" title="Pan Right (Hold)">→</button>
+          <button class="pad-btn pan-down" id="btn-pan-down" title="Pan Backward (Hold)">↓</button>
+        </div>
+        <div class="rot-tilt-col">
+          <div class="mini-pair-label">ROTATE</div>
+          <div class="mini-pair">
+            <button class="pad-btn" id="btn-rot-left" title="Rotate Left (Hold)">↺</button>
+            <button class="pad-btn" id="btn-rot-right" title="Rotate Right (Hold)">↻</button>
+          </div>
+          <div class="mini-pair-label">TILT</div>
+          <div class="mini-pair">
+            <button class="pad-btn" id="btn-tilt-up" title="Tilt Up / Higher (Hold)">⏶</button>
+            <button class="pad-btn" id="btn-tilt-down" title="Tilt Down / Lower (Hold)">⏷</button>
+          </div>
+        </div>
+      </div>
+      <div class="cam-bookmarks" role="group" aria-label="Camera View Bookmarks">
+        <span class="bm-label" title="Click empty slot to save · Shift+Click to overwrite">★</span>
+        <button class="bm-btn" id="btn-bm-1" data-slot="0" title="Click to save or jump · Shift+Click to overwrite">1</button>
+        <button class="bm-btn" id="btn-bm-2" data-slot="1" title="Click to save or jump · Shift+Click to overwrite">2</button>
+        <button class="bm-btn" id="btn-bm-3" data-slot="2" title="Click to save or jump · Shift+Click to overwrite">3</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Attribution Modal -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-card">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">GUIDE &amp; DATA ATTRIBUTION</div>
+          <h2 id="help-modal-title">San Francisco Northeast 3D Diorama</h2>
+        </div>
+        <button class="close-btn" id="btn-help-close">×</button>
+      </div>
+      <div class="modal-body">
+        <h3>Explore the Model</h3>
+        <p>Drag to orbit, scroll to zoom, right-drag to pan, and double-click anywhere on the hills or skyline to focus. Use the bottom bar to jump directly to any of 12 San Francisco landmarks.</p>
+        <h3>Walk, Jetpack &amp; Rides</h3>
+        <p><strong>Model</strong> is the default 3D tabletop orbit view (drag to rotate, scroll to zoom, right-drag to pan). Press <strong>G</strong> for smooth street-level <strong>Walk</strong> mode, or <strong>J</strong> for <strong>Jetpack</strong> mode, which smoothly rises into a slow high-altitude aerial glide over the city (<strong>WASD</strong> steer, drag or arrows to look, <strong>Shift</strong> boost, <strong>Space/E</strong> rise, <strong>Q</strong> descend). Click <strong>Ride Cable Car</strong> or the ferry icon on the right rail to toggle riding live SF transit.</p>
+        <h3>Shortcuts</h3>
+        <p><strong>T</strong> Play/pause 24h sunlight · <strong>Space</strong> Pause/resume traffic &amp; pedestrians · <strong>G</strong> Walk · <strong>J</strong> Jetpack · <strong>+ / −</strong> Zoom · <strong>Esc</strong> Exit.</p>
+        <h3>Data Sources</h3>
+        <p class="attribution">
+          <span id="help-stats">3.6 × 4.2 km San Francisco architectural diorama built from real OpenStreetMap buildings, roads, piers, and parks draped over Mapzen / USGS SRTM Terrarium elevation data.</span><br />
+          © OpenStreetMap contributors (ODbL 1.0) · Mapzen / USGS SRTM · Three.js
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

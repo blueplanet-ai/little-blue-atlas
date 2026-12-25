@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Little Blue Atlas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <meta name="description" content="Real cities and landscapes, rebuilt as 3D models you can explore in your browser.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <section class="hero" id="hero" data-sky="light">
+    <div class="skies" id="skies" aria-hidden="true"></div>
+    <header class="wrap masthead">
+      <a class="brand" href="./" data-site-name></a>
+      <nav aria-label="Main"><a href="#collection">Collection</a><a href="#about">About</a></nav>
+    </header>
+    <div class="world" id="world">
+      <canvas id="globe" tabindex="0" role="img" aria-label="Globe with a pin for each diorama. Drag it, or use the arrow keys, to turn it."></canvas>
+      <div class="lift" id="lift"></div>
+      <button class="return" id="return" type="button" hidden></button>
+    </div>
+    <div class="wrap hero-copy">
+      <h1 id="hero-name"></h1>
+      <p id="hero-summary"></p>
+      <a class="button" id="hero-link"></a>
+      <fieldset class="hours" id="hours"><legend>Time of day</legend></fieldset>
+    </div>
+  </section>
+  <main>
+    <section class="wrap collection" id="collection">
+      <div class="collection-head"><h2>The collection</h2><p data-site-intro></p></div>
+      <div id="entries"></div>
+    </section>
+    <section class="wrap about" id="about">
+      <h2>How they are made</h2>
+      <div>
+        <p>Each diorama starts from open map data: building outlines and streets from OpenStreetMap, laid over real elevation. Landmarks are then modelled one by one, and the whole place is cut out as a slab, like a model on a museum table.</p>
+        <p>Its sister site, <a data-sister></a>, takes the same idea to single objects: bridges, aircraft and spacecraft you can open up and look inside.</p>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap"><span data-site-name></span><span>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Elevation from Mapzen and USGS SRTM. Coastlines from Natural Earth.</span></div></footer>
+  <script src="dioramas.js"></script>
+  <script type="module" src="globe.js"></script>
+</body>
+</html>
