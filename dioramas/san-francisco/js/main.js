@@ -11,6 +11,9 @@ import { buildEnvironment } from './environment.js';
 import { createCameraController } from './controls.js';
 import { initUI } from './ui.js';
 import { initQAHarness } from './qa.js';
+import { QUALITY } from './device.js';
+import { readSharedView } from './share.js';
+import { createSound } from './sound.js';
 
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingStatus = document.getElementById('loading-status');
@@ -40,7 +43,7 @@ async function fetchJSON(path) {
 
 async function boot() {
   try {
-    setProgress(25, 'Loading OpenStreetMap data, USGS SRTM elevation & illustrated gouache facades…');
+    setProgress(25, 'Unpacking the map…');
     const [terrainData, buildingsData, roadsData, parksData, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/osm_buildings.json'),
@@ -49,22 +52,24 @@ async function boot() {
       preloadIllustratedTextures(),
     ]);
 
-    setProgress(52, 'Building Three.js architectural diorama…');
+    setProgress(52, 'Shaping the hills and the bay…');
     const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
 
-    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 1.5, 14000);
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 1.5, 24000);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY.maxPixelRatio));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false; // redrawn every few frames in animate()
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    const EXPOSURE = 1.12;
+    renderer.toneMappingExposure = EXPOSURE;
     container.appendChild(renderer.domElement);
 
     // Build shared spatial indices once for pedestrians, street details & trees
@@ -78,19 +83,19 @@ async function boot() {
     scene.add(terrain.group);
 
     // 2. Real OSM Buildings with Per-Wall UVs, 5 SF Facade Atlases, Inset Parapet Roofs & Rooftop Details
-    setProgress(68, `Building ${buildingsData.count.toLocaleString()} architectural San Francisco buildings…`);
+    setProgress(68, `Raising ${buildingsData.count.toLocaleString()} buildings…`);
     await yieldFrame();
     const buildings = buildOSMBuildings(buildingsData, terrain.getElevation, illustratedAssets, pierIndex);
     scene.add(buildings.group);
 
     // 3. Hand-Crafted Hero Landmarks, Ferry Building Plaza, Salesforce Park, Pier 39 Marina & Chinatown Lanterns
-    setProgress(78, 'Crafting Ferry Building, Transamerica, Salesforce Park, Pier 39 & Chinatown…');
+    setProgress(78, 'Placing the landmarks…');
     await yieldFrame();
     const landmarks = buildLandmarks(terrain.getElevation, roadsData, buildingIndex);
     scene.add(landmarks.group);
 
     // 4. OSM-Snapped Crosswalks, Traffic Signals, Muni Shelters, Palms & BART Canopies
-    setProgress(86, 'Snapping crosswalks, traffic signals & BART canopies to real OSM roads…');
+    setProgress(86, 'Painting the crosswalks…');
     await yieldFrame();
     const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex);
     scene.add(streetDetails.group);
@@ -100,7 +105,7 @@ async function boot() {
     scene.add(transit.group);
 
     // 6. Animated Pedestrians (strictly on sidewalks, pedestrian plazas & OSM parks)
-    setProgress(93, 'Populating sidewalks & waterfront plazas with animated pedestrians…');
+    setProgress(93, 'Letting people out for a walk…');
     await yieldFrame();
     const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex);
     scene.add(pedestrians.group);
@@ -116,7 +121,8 @@ async function boot() {
       camera,
       renderer.domElement,
       terrain.getElevation,
-      [terrain.terrainMesh, buildings.group, landmarks.group]
+      [terrain.terrainMesh, buildings.group, landmarks.group],
+      { roadIndex, buildingIndex }
     );
 
     const state = {
@@ -135,6 +141,8 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
+    const sound = createSound({ camera, transit, getElevation: terrain.getElevation });
+
     const ui = initUI({
       camera,
       renderer,
@@ -147,6 +155,7 @@ async function boot() {
       getElevation: terrain.getElevation,
       state,
       stats,
+      sound,
     });
 
     initQAHarness({
@@ -163,14 +172,18 @@ async function boot() {
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
+      controller.resize();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
     // Compile shaders in the background where the browser can, instead of freezing on the first frame
-    setProgress(97, 'Mixing paints & lighting the city…');
+    setProgress(97, 'Turning on the lights…');
     await yieldFrame();
     await renderer.compileAsync(scene, camera);
+
+    const sharedView = readSharedView();
+    if (sharedView) ui.applySharedView(sharedView);
+    if (!sharedView?.camera && !skipYield) controller.playIntro();
 
     setProgress(100, 'Ready!');
     setTimeout(() => loadingOverlay.classList.add('fade-out'), 260);
@@ -180,6 +193,22 @@ async function boot() {
     let elapsed = 0;
     let contextLost = false;
     let rafId = null;
+    let frame = 0;
+
+    // Trade sharpness for smoothness when the device can't keep up
+    let slowTime = 0;
+    let slowFrames = 0;
+    function keepSmooth(rawDt) {
+      if (skipYield || QUALITY.fixed || rawDt > 0.5) return;
+      slowTime += rawDt;
+      if (++slowFrames < 45) return;
+      const average = slowTime / slowFrames;
+      slowTime = 0;
+      slowFrames = 0;
+      const ratio = renderer.getPixelRatio();
+      const lowest = Math.min(window.devicePixelRatio, QUALITY.minPixelRatio);
+      if (average > 1 / 32 && ratio > lowest) renderer.setPixelRatio(Math.max(lowest, ratio * 0.82));
+    }
 
     function animate() {
       if (contextLost || document.hidden) {
@@ -187,7 +216,9 @@ async function boot() {
         return;
       }
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
+      const rawDt = clock.getDelta();
+      const dt = Math.min(rawDt, 0.05);
+      keepSmooth(rawDt);
       elapsed += dt;
 
       if (state.timePlaying) {
@@ -204,6 +235,9 @@ async function boot() {
         camera.position,
         elapsed
       );
+      // From far away the lit windows are too small to show, so open the lens a little at night
+      const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1500) / 2500, 0, 1);
+      renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.7);
       terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);
@@ -211,7 +245,9 @@ async function boot() {
       transit.updateTransit(dt, state.trafficPlaying, nightFactor);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor);
       ui.updateHUD();
+      sound.update();
 
+      if (frame++ % QUALITY.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);
     }
 
@@ -234,7 +270,7 @@ async function boot() {
         rafId = null;
       }
       loadingOverlay.classList.remove('fade-out');
-      setProgress(100, 'WebGL graphics context lost. Waiting to restore…');
+      setProgress(100, 'The 3D view stopped. Restarting it…');
     });
 
     renderer.domElement.addEventListener('webglcontextrestored', () => {
@@ -246,8 +282,10 @@ async function boot() {
     animate();
   } catch (err) {
     console.error(err);
-    loadingStatus.textContent = `Error: ${err.message}. Serve this folder via python3 -m http.server.`;
-    loaderFill.style.background = '#c95232';
+    loadingOverlay.classList.add('failed');
+    loadingStatus.textContent = document.createElement('canvas').getContext('webgl2')
+      ? 'The model did not load. Check your connection, then reload the page.'
+      : 'This browser cannot show 3D graphics. Try a recent version of Chrome, Safari, Edge or Firefox.';
   }
 }
 

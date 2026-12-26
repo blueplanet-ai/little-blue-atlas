@@ -1,23 +1,23 @@
-# San Francisco · Northeast 3D Diorama (3.1 × 2.7 km)
+# San Francisco 3D diorama (3.6 × 4.2 km)
 
-Interactive Three.js 3D diorama of Northeast San Francisco built from real **OpenStreetMap** building footprints, street networks, piers, and parks combined with **Mapzen / USGS SRTM Terrarium** elevation data.
+Downtown San Francisco and the bay in Three.js, built from **OpenStreetMap** buildings, streets, piers and parks laid over **Mapzen / USGS SRTM** elevation.
 
-## Included Landmarks
-- **Ferry Building & Embarcadero**
-- **Salesforce Tower** (with animated evening LED crown)
-- **Transamerica Pyramid**
-- **Bay Bridge (West Span)** (with animated evening Bay Lights)
-- **Chinatown & Portsmouth Square**
-- **Nob Hill & Grace Cathedral**
-- **Coit Tower (Telegraph Hill)**
-- **Lombard Street** (crooked red-brick switchbacks & hydrangeas)
-- **Pier 39 & Fisherman's Wharf**
+## Landmarks
+Ferry Building, Salesforce Tower, Transamerica Pyramid, Bay Bridge (West Span), Nob Hill and Grace Cathedral, Coit Tower, Lombard Street, Pier 39 and Fisherman's Wharf, Union Square, City Hall and Civic Center, Ghirardelli Square and Aquatic Park.
 
 ## Controls
-- **Model View**: Drag to orbit, scroll to zoom, right-drag to pan, double-click anywhere to focus.
-- **Walk (`G`) / Jetpack (`J`)**: `WASD` to move, drag or arrow keys to look, `Shift` to sprint, `Space`/`E` to ascend and `Q` to descend (Jetpack), `Esc` to return to Model View.
-- **Tour & Transit Follow**: Open **Tour** for guided landmark stories, Auto Tour, or **Follow Cable Car** / **Follow Bay Ferry**.
-- **Atmosphere**: Switch between **Spring**, **Karl Fog**, **Golden**, and **Winter** (rain), scrub the 24-hour clock (`T` to play/pause), or pause traffic (`Space`).
+- **Model**: drag to turn, scroll or pinch to zoom, right-drag or two fingers to slide, double-click to fly to a spot.
+- **Walk (`G`) and Jetpack (`J`)**: `WASD` or the on-screen pad to move, drag to look, `Shift` to go faster, `Space`/`E` up and `Q` down with the jetpack, `Esc` to return. Walkers stop at walls.
+- **Tour and rides**: landmark stories, the Powell-Hyde cable car (out by Jackson, back by Washington) and the bay ferry.
+- **Scene**: Everyday, Valentine, July 4, Autumn, Christmas and Lunar New Year, the hour of the day, and live weather. On phones these are behind the Scene button.
+- **Share view** copies a link such as `#v=300,200,-300,0,20,0&t=20&s=christmas` (camera, hour, season).
+- **Sound** is off until turned on. It is made in the browser, so there are no audio files.
+
+## How it stays fast
+- `js/batch.js` merges parts that never move and share a material, which cuts draw calls to about a third.
+- `js/device.js` gives touch devices smaller textures and shadows. Add `?quality=high` or `?quality=lite` to force one.
+- `js/main.js` redraws shadows every few frames and lowers the resolution if the frame rate drops.
+- Textures are WebP.
 
 ## Run Locally
 ```bash

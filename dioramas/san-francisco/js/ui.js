@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js';
+import { isTouch, prefersCalm } from './device.js';
+import { buildShareLink } from './share.js';
+
+const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
 /**
- * Wires the museum-style light HUD, bottom one-click Landmark Jump Bar,
- * Story Tour Drawer, Follow Cable Car / Bay Ferry, right zoom/compass rail,
- * seasons, 24h daylight slider, floating 3D pins, and PNG snapshot.
+ * Wires the controls around the model: landmark bar and tour, rides, camera tools,
+ * the Scene panel (season, time, weather), sound, sharing, labels and pictures.
  */
 export function initUI(ctx) {
   const {
@@ -19,7 +22,13 @@ export function initUI(ctx) {
     getElevation,
     state,
     stats,
+    sound,
   } = ctx;
+
+  // Phones, either way up, fold the scene and view tools into one panel
+  const compact = window.matchMedia('(max-width: 900px), (max-height: 560px)');
+  document.body.classList.toggle('touch', isTouch);
+  document.body.dataset.mode = 'model';
 
   const btnModel = document.getElementById('btn-mode-model');
   const btnWalk = document.getElementById('btn-mode-walk');
@@ -68,9 +77,8 @@ export function initUI(ctx) {
 
   if (helpStatsEl && stats) {
     helpStatsEl.textContent =
-      `3.6 × 4.2 km San Francisco architectural diorama built from ${stats.buildingsTotal.toLocaleString()} real OpenStreetMap buildings ` +
-      `(${stats.buildingsBuilt.toLocaleString()} rendered around hand-crafted hero landmarks), ${stats.roads.toLocaleString()} roads, ` +
-      `${stats.piers.toLocaleString()} piers, and ${stats.parks.toLocaleString()} parks draped over Mapzen / USGS SRTM Terrarium elevation data.`;
+      `3.6 × 4.2 km of San Francisco. ${stats.buildingsBuilt.toLocaleString()} OpenStreetMap buildings stand around the hand-made landmarks, ` +
+      `with ${stats.roads.toLocaleString()} roads, ${stats.piers.toLocaleString()} piers and ${stats.parks.toLocaleString()} parks laid over real elevation.`;
   }
 
   // Dynamic HUD occlusion rects & zero-overlap right-rail positioning
@@ -78,11 +86,13 @@ export function initUI(ctx) {
   function refreshHudRects() {
     const topRightEl = document.querySelector('.hud-top-right');
     const railEl = document.querySelector('.hud-right-rail');
-    if (topRightEl && railEl) {
-      const tr = topRightEl.getBoundingClientRect();
-      const railTop = Math.max(72, Math.ceil(tr.bottom + 12));
+    if (compact.matches) {
+      railEl.style.top = railEl.style.maxHeight = '';
+    } else {
+      const railTop = Math.max(72, Math.ceil(topRightEl.getBoundingClientRect().bottom + 12));
+      const padTop = cameraPad.getBoundingClientRect().top || window.innerHeight;
       railEl.style.top = `${railTop}px`;
-      railEl.style.maxHeight = `calc(100vh - ${railTop + 122}px)`;
+      railEl.style.maxHeight = `${Math.max(120, padTop - railTop - 12)}px`;
     }
     const selectors = ['.hud-top-left', '.hud-top-right', '.hud-right-rail', '.hud-camera-pad'];
     const rects = [];
@@ -106,14 +116,12 @@ export function initUI(ctx) {
     }
   }
 
-  // Auto-collapse Camera Pad on narrow viewports so it doesn't crowd the bottom bar
-  if (window.innerWidth <= 900) {
+  // On short windows the open pad would squeeze the view tools above it
+  if (window.innerHeight < 700) {
     cameraPad.classList.add('collapsed');
-    btnCamPadToggle.textContent = '▴';
-    btnCamPadToggle.setAttribute('aria-expanded', 'false');
-  } else {
-    btnCamPadToggle.setAttribute('aria-expanded', 'true');
+    setIcon(btnCamPadToggle, 'up');
   }
+  btnCamPadToggle.setAttribute('aria-expanded', String(!cameraPad.classList.contains('collapsed')));
   btnLabelsToggle.setAttribute('aria-pressed', String(state.showLabels));
   btnView2D3D.setAttribute('aria-pressed', 'false');
   btnAutoOrbit.setAttribute('aria-pressed', 'false');
@@ -138,9 +146,9 @@ export function initUI(ctx) {
   let activeLandmarkIdx = -1; // -1 = Overview
   let autoTourTimer = null;
   const landmarkPins = [];
+  const labelWidth = (text) => text.length * 6.9 + 22; // close enough to keep labels apart
   const barButtons = [];
 
-  // Bottom bar: Overview button first (matching Suwon Hwaseong's 전경 / Seoul Station's Overview)
   const overviewBtn = document.createElement('button');
   overviewBtn.className = 'lm-bar-btn active';
   overviewBtn.textContent = 'Overview';
@@ -176,7 +184,7 @@ export function initUI(ctx) {
       refreshHudRects();
     });
     labelsLayer.appendChild(pin);
-    landmarkPins.push({ el: pin, worldPos });
+    landmarkPins.push({ el: pin, worldPos, width: labelWidth(lm.name) });
 
     // Bottom quick-jump bar pill
     const shortName = lm.name.split(' (')[0].split(' &')[0];
@@ -225,7 +233,7 @@ export function initUI(ctx) {
     pin.addEventListener('click', () => {
       stopAutoTour();
       if (controller.getMode() === 'walk' || controller.getMode() === 'jetpack') {
-        controller.teleportFP(x + 28, z + 28);
+        controller.teleportFP(x, z);
       } else {
         const y = Math.max(1.0, getElevation(x, z));
         const target = new THREE.Vector3(x, y + 18, z);
@@ -238,11 +246,16 @@ export function initUI(ctx) {
       }
     });
     labelsLayer.appendChild(pin);
-    landmarkPins.push({ el: pin, worldPos, isSubLabel: true, maxDist: dl.maxDist ?? 780 });
+    landmarkPins.push({ el: pin, worldPos, isSubLabel: true, maxDist: dl.maxDist ?? 780, width: labelWidth(dl.name) });
   });
 
   function updateActiveBar(idx) {
-    barButtons.forEach((btn, i) => btn.classList.toggle('active', i === idx + 1));
+    // null means a view that is neither the overview nor a landmark
+    barButtons.forEach((btn, i) => {
+      const active = idx !== null && i === idx + 1;
+      btn.classList.toggle('active', active);
+      if (active) btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: prefersCalm ? 'auto' : 'smooth' });
+    });
     Array.from(tourList.children).forEach((el, i) => el.classList.toggle('active', i === idx));
   }
 
@@ -256,9 +269,9 @@ export function initUI(ctx) {
     const { x, z } = latLonToXZ(lm.lat, lm.lon);
     const y = Math.max(1.0, getElevation(x, z));
     if (controller.getMode() === 'walk' || controller.getMode() === 'jetpack') {
-      controller.teleportFP(x + 28, z + 28);
+      controller.teleportFP(x, z);
     } else {
-      const target = new THREE.Vector3(x, y + 22, z);
+      const target = new THREE.Vector3(x, y + (lm.aimHeight ?? 22), z);
       const camPos = new THREE.Vector3(
         x + lm.camOffset[0],
         y + lm.camOffset[1],
@@ -272,7 +285,7 @@ export function initUI(ctx) {
     if (autoTourTimer) {
       clearInterval(autoTourTimer);
       autoTourTimer = null;
-      btnTourAuto.textContent = '▶ Auto Tour';
+      btnTourAuto.textContent = 'Play tour';
     }
   }
 
@@ -281,7 +294,7 @@ export function initUI(ctx) {
       stopAutoTour();
     } else {
       goToLandmark(activeLandmarkIdx < 0 ? 0 : activeLandmarkIdx);
-      btnTourAuto.textContent = '❚❚ Stop Tour';
+      btnTourAuto.textContent = 'Stop tour';
       autoTourTimer = setInterval(() => {
         if (document.hidden) return;
         goToLandmark(activeLandmarkIdx + 1);
@@ -327,7 +340,7 @@ export function initUI(ctx) {
       return;
     }
     activeFollow = 'cablecar';
-    followBannerText.textContent = 'Riding Powell–Hyde Cable Car';
+    followBannerText.textContent = 'Riding the Powell–Hyde cable car';
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.cableCar,
@@ -344,7 +357,7 @@ export function initUI(ctx) {
       return;
     }
     activeFollow = 'ferry';
-    followBannerText.textContent = 'Following San Francisco Bay Ferry';
+    followBannerText.textContent = 'Following the bay ferry';
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.ferry,
@@ -378,6 +391,7 @@ export function initUI(ctx) {
     controller.setMode('jetpack', { dropToTarget: controller.getMode() === 'model' });
   });
 
+  let hintTimer = null;
   controller.onModeChange((mode) => {
     if (mode !== 'follow') activeFollow = null;
     const isRidingCC = mode === 'follow' && activeFollow === 'cablecar';
@@ -392,12 +406,17 @@ export function initUI(ctx) {
     btnFollowFerry.setAttribute('aria-pressed', String(isRidingFerry));
 
     const isFP = mode === 'walk' || mode === 'jetpack';
+    document.body.dataset.mode = mode;
     fpHint.classList.toggle('hidden', !isFP);
-    touchControls.classList.toggle('hidden', !isFP);
+    clearTimeout(hintTimer);
+    if (isFP && isTouch) hintTimer = setTimeout(() => fpHint.classList.add('hidden'), 6000);
+    if (mode !== 'model') setScenePanel(false);
+    if (mode !== 'model' && compact.matches) {
+      tourDrawer.classList.add('hidden');
+      btnTourToggle.setAttribute('aria-expanded', 'false');
+    }
+    touchControls.classList.toggle('hidden', !isFP || !isTouch);
     jetpackTouchBtns.classList.toggle('hidden', mode !== 'jetpack');
-    document.querySelectorAll('.jetpack-only').forEach((el) => {
-      el.style.display = mode === 'jetpack' ? 'inline' : 'none';
-    });
     if (mode !== 'follow') followBanner.classList.add('hidden');
   });
 
@@ -410,7 +429,7 @@ export function initUI(ctx) {
     controller.toggle2D3D();
   });
   controller.on2DChange((is2D) => {
-    btnView2D3D.textContent = is2D ? '3D' : '2D';
+    document.getElementById('view-2d3d-text').textContent = is2D ? '3D' : '2D';
     btnView2D3D.classList.toggle('active', is2D);
     btnView2D3D.setAttribute('aria-pressed', String(is2D));
   });
@@ -441,7 +460,7 @@ export function initUI(ctx) {
   // Expanded Bottom-Right Camera Control Pad (Collapse/Expand + Press-and-Hold + Click Nudge)
   btnCamPadToggle.addEventListener('click', () => {
     const collapsed = cameraPad.classList.toggle('collapsed');
-    btnCamPadToggle.textContent = collapsed ? '▴' : '▾';
+    setIcon(btnCamPadToggle, collapsed ? 'up' : 'down');
     btnCamPadToggle.setAttribute('aria-expanded', String(!collapsed));
     refreshHudRects();
   });
@@ -500,7 +519,7 @@ export function initUI(ctx) {
     bmBtns.forEach((btn, idx) => {
       const saved = Boolean(bookmarks[idx]);
       btn.classList.toggle('saved', saved);
-      btn.textContent = saved ? `★${idx + 1}` : `${idx + 1}`;
+      btn.textContent = `${idx + 1}`;
       btn.title = saved
         ? `Jump to Bookmark ${idx + 1} · Shift+Click to overwrite · Right-click to clear`
         : `Save current view to Bookmark ${idx + 1}`;
@@ -540,34 +559,41 @@ export function initUI(ctx) {
   let liveWeatherActive = false;
   let liveWeatherTimer = null;
 
+  let appearance = 'normal';
+  function setAppearance(id) {
+    appearance = id;
+    appearanceBtns.forEach((b) => b.classList.toggle('active', b.dataset.appearance === id));
+    environment.setAppearance(id);
+    landmarks.setAppearance?.(id);
+    buildings.setAppearance?.(id);
+  }
+
+  function setHour(hour) {
+    state.timeHours = hour;
+    timeSlider.value = hour.toFixed(2);
+    timeReadout.textContent = formatTime(hour);
+  }
+
   appearanceBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.appearance;
-      appearanceBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      environment.setAppearance(id);
-      if (landmarks?.setAppearance) landmarks.setAppearance(id);
-      if (buildings?.setAppearance) buildings.setAppearance(id);
-      const app = APPEARANCES[id];
-      if (app && app.defaultHour !== null && !liveWeatherActive) {
-        state.timeHours = app.defaultHour;
-        timeSlider.value = app.defaultHour.toFixed(2);
-        timeReadout.textContent = formatTime(app.defaultHour);
-      }
+      setAppearance(id);
+      const { defaultHour } = APPEARANCES[id];
+      if (defaultHour !== null && !liveWeatherActive) setHour(defaultHour);
     });
   });
 
   function mapWMOCode(code, visibilityM) {
-    if (code >= 95) return { ico: '⛈', cond: 'Thunderstorm', rain: 1.0, fog: 0.35, overcast: true };
-    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { ico: '🌧', cond: 'Rain', rain: 0.85, fog: 0.25, overcast: true };
-    if (code >= 51 && code <= 57) return { ico: '🌦', cond: 'Drizzle', rain: 0.42, fog: 0.22, overcast: true };
+    if (code >= 95) return { ico: 'storm', cond: 'Thunderstorm', rain: 1.0, fog: 0.35, overcast: true };
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { ico: 'rain', cond: 'Rain', rain: 0.85, fog: 0.25, overcast: true };
+    if (code >= 51 && code <= 57) return { ico: 'rain', cond: 'Drizzle', rain: 0.42, fog: 0.22, overcast: true };
     if (code === 45 || code === 48 || (typeof visibilityM === 'number' && visibilityM < 2500)) {
-      return { ico: '🌫', cond: 'Karl Fog', rain: 0.0, fog: 0.65, overcast: true };
+      return { ico: 'fog', cond: 'Fog', rain: 0.0, fog: 0.65, overcast: true };
     }
-    if (code === 3) return { ico: '☁️', cond: 'Overcast', rain: 0.0, fog: 0.12, overcast: true };
-    if (code === 2) return { ico: '⛅', cond: 'Partly Cloudy', rain: 0.0, fog: 0.04, overcast: false };
-    if (code === 1) return { ico: '🌤', cond: 'Mostly Clear', rain: 0.0, fog: 0.0, overcast: false };
-    return { ico: '☀️', cond: 'Clear', rain: 0.0, fog: 0.0, overcast: false };
+    if (code === 3) return { ico: 'cloud', cond: 'Overcast', rain: 0.0, fog: 0.12, overcast: true };
+    if (code === 2) return { ico: 'partly', cond: 'Partly Cloudy', rain: 0.0, fog: 0.04, overcast: false };
+    if (code === 1) return { ico: 'partly', cond: 'Mostly Clear', rain: 0.0, fog: 0.0, overcast: false };
+    return { ico: 'sun', cond: 'Clear', rain: 0.0, fog: 0.0, overcast: false };
   }
 
   function getSFDecimalHour() {
@@ -609,21 +635,19 @@ export function initUI(ctx) {
       });
 
       const sfHour = getSFDecimalHour();
-      state.timeHours = sfHour;
       state.timePlaying = false;
-      btnTimePlay.textContent = '▶';
-      timeSlider.value = sfHour.toFixed(2);
-      timeReadout.textContent = formatTime(sfHour);
+      setIcon(btnTimePlay, 'play');
+      setHour(sfHour);
 
-      if (weatherIco) weatherIco.textContent = info.ico;
-      if (weatherLabel) weatherLabel.textContent = `${tempF}°F · Live`;
+      setIcon(weatherIco, info.ico);
+      if (weatherLabel) weatherLabel.textContent = `${tempF}°F, ${info.cond.toLowerCase()}`;
       if (btnLiveWeather) {
-        btnLiveWeather.title = `${tempF}°F · ${info.cond} · Wind ${Math.round(windSpeedMph)} mph · Clouds ${Math.round(cloudCover * 100)}% · Live SF`;
+        btnLiveWeather.title = `San Francisco now: ${tempF}°F, ${info.cond.toLowerCase()}, wind ${Math.round(windSpeedMph)} mph`;
       }
       refreshHudRects();
     } catch {
-      if (weatherIco) weatherIco.textContent = '⛅';
-      if (weatherLabel) weatherLabel.textContent = 'Offline';
+      setIcon(weatherIco, 'partly');
+      if (weatherLabel) weatherLabel.textContent = 'Weather unavailable';
       refreshHudRects();
     }
   }
@@ -643,9 +667,9 @@ export function initUI(ctx) {
           liveWeatherTimer = null;
         }
         environment.setLiveWeather(null);
-        if (weatherIco) weatherIco.textContent = '⛅';
-        if (weatherLabel) weatherLabel.textContent = 'Live SF';
-        btnLiveWeather.title = 'Sync Live San Francisco Weather & Local Time (Open-Meteo)';
+        setIcon(weatherIco, 'partly');
+        if (weatherLabel) weatherLabel.textContent = 'Live weather';
+        btnLiveWeather.title = "Match San Francisco's weather and time right now";
         refreshHudRects();
       }
     });
@@ -665,7 +689,7 @@ export function initUI(ctx) {
 
   const toggleTimePlay = () => {
     state.timePlaying = !state.timePlaying;
-    btnTimePlay.textContent = state.timePlaying ? '❚❚' : '▶';
+    setIcon(btnTimePlay, state.timePlaying ? 'pause' : 'play');
   };
   btnTimePlay.addEventListener('click', toggleTimePlay);
 
@@ -679,8 +703,8 @@ export function initUI(ctx) {
 
   const toggleTraffic = () => {
     state.trafficPlaying = !state.trafficPlaying;
-    btnTrafficPlay.classList.toggle('active', state.trafficPlaying);
-    btnTrafficPlay.textContent = state.trafficPlaying ? '▶' : '❚❚';
+    btnTrafficPlay.setAttribute('aria-label', state.trafficPlaying ? 'Pause traffic and people' : 'Resume traffic and people');
+    setIcon(btnTrafficPlay, state.trafficPlaying ? 'pause' : 'play');
   };
   btnTrafficPlay.addEventListener('click', toggleTraffic);
 
@@ -694,6 +718,67 @@ export function initUI(ctx) {
     a.download = `san-francisco-diorama-${formatTime(state.timeHours).replace(':', '')}.png`;
     a.click();
   });
+
+  // Scene panel (phones)
+  const scenePanel = document.getElementById('scene-panel');
+  const btnScene = document.getElementById('btn-scene');
+  function setScenePanel(open) {
+    scenePanel.classList.toggle('open', open);
+    btnScene.setAttribute('aria-expanded', String(open));
+    if (open) {
+      tourDrawer.classList.add('hidden');
+      btnTourToggle.setAttribute('aria-expanded', 'false');
+    }
+    refreshHudRects();
+  }
+  btnScene.addEventListener('click', () => setScenePanel(!scenePanel.classList.contains('open')));
+  document.getElementById('btn-scene-close').addEventListener('click', () => setScenePanel(false));
+  btnTourToggle.addEventListener('click', () => setScenePanel(false));
+  renderer.domElement.addEventListener('pointerdown', () => setScenePanel(false));
+  compact.addEventListener('change', () => setScenePanel(false));
+
+  // Short confirmations
+  const toast = document.getElementById('toast');
+  let toastTimer = null;
+  function say(message) {
+    toast.textContent = message;
+    toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('on'), 2600);
+  }
+
+  document.getElementById('btn-share').addEventListener('click', async () => {
+    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance });
+    window.history.replaceState(null, '', url);
+    if (isTouch && navigator.share) {
+      navigator.share({ title: 'San Francisco in 3D', url }).catch(() => { /* closed without sharing */ });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      say('Link to this view copied');
+    } catch {
+      say('Copy the link from the address bar');
+    }
+  });
+
+  const btnSound = document.getElementById('btn-sound');
+  btnSound.addEventListener('click', () => {
+    const on = sound.toggle();
+    btnSound.classList.toggle('active', on);
+    btnSound.setAttribute('aria-pressed', String(on));
+    setIcon(btnSound, on ? 'sound' : 'mute');
+  });
+
+  function applySharedView({ camera: view, hour, appearance: season }) {
+    if (season) setAppearance(season);
+    if (hour !== null) setHour(hour);
+    else if (season && APPEARANCES[season].defaultHour !== null) setHour(APPEARANCES[season].defaultHour);
+    if (view) {
+      controller.restoreCameraSnapshot(view, 0.01);
+      updateActiveBar(null);
+    }
+  }
 
   btnHelp.addEventListener('click', () => helpModal.classList.remove('hidden'));
   btnHelpClose.addEventListener('click', () => helpModal.classList.add('hidden'));
@@ -718,6 +803,7 @@ export function initUI(ctx) {
     } else if (e.code === 'Escape') {
       stopAutoTour();
       helpModal.classList.add('hidden');
+      setScenePanel(false);
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') {
         controller.setMode('model', { fromFP: true });
@@ -785,10 +871,11 @@ export function initUI(ctx) {
         }
         const sx = (projVec.x * 0.5 + 0.5) * w;
         const sy = (-projVec.y * 0.5 + 0.5) * h;
+        const reach = item.width / 2;
         let occluded = false;
         for (let i = 0; i < hudOcclusionRects.length; i++) {
           const r = hudOcclusionRects[i];
-          if (sx >= r.left - pad && sx <= r.right + pad && sy >= r.top - pad && sy <= r.bottom + pad) {
+          if (sx >= r.left - reach && sx <= r.right + reach && sy >= r.top - pad && sy - 40 <= r.bottom) {
             occluded = true;
             break;
           }
@@ -803,18 +890,22 @@ export function initUI(ctx) {
           : THREE.MathUtils.clamp((dist3D - 65) / 80, 0.2, 1.0);
         visiblePins.push({ item, sx, sy, opacity });
       }
-      // 2D vertical de-overlap pass so overview/district labels never stack directly on top of each other
+      // Keep labels apart: nudge one down where there is room, otherwise leave it out until the camera is closer
       visiblePins.sort((a, b) => a.sy - b.sy);
-      for (let i = 0; i < visiblePins.length; i++) {
-        const cur = visiblePins[i];
-        const minGap = cur.item.isSubLabel ? 22 : 26;
-        const step = cur.item.isSubLabel ? 24 : 28;
-        for (let j = 0; j < i; j++) {
-          const prev = visiblePins[j];
-          if (Math.abs(cur.sx - prev.sx) < 95 && Math.abs(cur.sy - prev.sy) < minGap) {
-            cur.sy = prev.sy + step;
-          }
+      const placed = [];
+      const maxNudge = compact.matches ? 0 : 60;
+      for (const cur of visiblePins) {
+        const top = cur.sy;
+        const gap = cur.item.isSubLabel ? 24 : 28;
+        const clash = () => placed.find((p) =>
+          Math.abs(cur.sx - p.sx) < (cur.item.width + p.item.width) / 2 && Math.abs(cur.sy - p.sy) < gap);
+        for (let hit = clash(); hit && cur.sy - top <= maxNudge; hit = clash()) cur.sy = hit.sy + gap;
+        const cutOff = compact.matches && (cur.sx < cur.item.width / 2 || cur.sx > w - cur.item.width / 2);
+        if (cutOff || cur.sy - top > maxNudge) {
+          cur.item.el.style.display = 'none';
+          continue;
         }
+        placed.push(cur);
         cur.item.el.style.display = 'flex';
         cur.item.el.style.left = `${cur.sx}px`;
         cur.item.el.style.top = `${cur.sy}px`;
@@ -823,5 +914,5 @@ export function initUI(ctx) {
     }
   }
 
-  return { updateHUD };
+  return { updateHUD, applySharedView };
 }
