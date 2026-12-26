@@ -21,6 +21,9 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
 
   const nightMaterials = [];
   const uplightMaterials = [];
+  const animatedNodes = new Set();
+  const pier39Animators = [];
+  const animDummy = new THREE.Object3D();
   const christmasProps = new THREE.Group();
   christmasProps.name = 'ChristmasPropsGroup';
   christmasProps.visible = false;
@@ -6932,9 +6935,10 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const pulse = 0.7 + 0.3 * Math.sin(elapsed * 1.8);
       bayBridgeLightsMat.emissiveIntensity = 0.1 + nightFactor * 1.6 * pulse;
     }
+    for (const fn of pier39Animators) fn(elapsed, nightFactor);
   }
 
-  mergeStatic(group);
+  mergeStatic(group, animatedNodes);
 
   return { group, updateLandmarks, setAppearance };
 }
@@ -7845,47 +7849,295 @@ function createArtDecoConcreteTexture() {
 }
 
 function createPierShopFacadeTexture() {
+  const s = 512;
+  const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
+  const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
+  const eC = document.createElement('canvas'); eC.width = s; eC.height = s;
+  const e = eC.getContext('2d');
+
+  // Reclaimed vertical-plank redwood/cedar driftwood siding
+  const plankTones = ['#9e846a', '#8e745c', '#a89076', '#7f6853', '#967e66', '#927b64'];
+  b.fillStyle = '#909090'; b.fillRect(0, 0, s, s);
+  e.fillStyle = '#000000'; e.fillRect(0, 0, s, s);
+
+  const plankW = 16;
+  for (let x = 0; x < s; x += plankW) {
+    const h = Math.sin(x * 13.7 + 4.1) * 43758.5453;
+    const t = h - Math.floor(h);
+    const toneIdx = Math.floor(t * plankTones.length);
+    d.fillStyle = plankTones[toneIdx];
+    d.fillRect(x, 0, plankW, s);
+    const bt = Math.round(135 + t * 48);
+    b.fillStyle = `rgb(${bt},${bt},${bt})`;
+    b.fillRect(x + 1, 0, plankW - 2, s);
+    // Subtle vertical wood grain streaks
+    d.fillStyle = t > 0.5 ? 'rgba(255,245,230,0.06)' : 'rgba(42,30,20,0.08)';
+    d.fillRect(x + 3, 0, 2, s);
+    d.fillRect(x + 10, 0, 1.5, s);
+    // Crisp dark board-and-batten seam
+    d.fillStyle = 'rgba(38,28,20,0.42)';
+    d.fillRect(x, 0, 2, s);
+    b.fillStyle = '#383838';
+    b.fillRect(x, 0, 2, s);
+  }
+  // Subtle salt-air lower weathering & horizontal floor belt trim
+  const grad = d.createLinearGradient(0, s * 0.72, 0, s);
+  grad.addColorStop(0, 'rgba(38,30,24,0.0)');
+  grad.addColorStop(1, 'rgba(38,30,24,0.22)');
+  d.fillStyle = grad; d.fillRect(0, s * 0.72, s, s * 0.28);
+  d.fillStyle = '#dfd6c6'; d.fillRect(0, 246, s, 10);
+  d.fillStyle = 'rgba(42,30,20,0.35)'; d.fillRect(0, 256, s, 3);
+  b.fillStyle = '#d8d8d8'; b.fillRect(0, 246, s, 10);
+
+  // Two-story coastal shopfront fenestration (Level-2 multi-pane + Level-1 wide display windows)
+  const glowPalette = ['#ffcf7a', '#ffd98c', '#ffe4a4', '#ffc768'];
+  // Level 2 windows
+  for (let i = 0; i < 4; i++) {
+    const wx = 26 + i * 124;
+    const wy = 66;
+    const ww = 76;
+    const wh = 128;
+    const h = Math.sin(i * 41.3 + 7.2) * 43758.5453;
+    const t = h - Math.floor(h);
+    d.fillStyle = '#ebe4d6'; d.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+    d.fillStyle = '#243544'; d.fillRect(wx, wy, ww, wh);
+    b.fillStyle = '#525252'; b.fillRect(wx, wy, ww, wh);
+    if (t > 0.22) {
+      e.fillStyle = glowPalette[i % glowPalette.length];
+      e.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+    }
+    // Crisp window mullions
+    d.fillStyle = '#ebe4d6';
+    d.fillRect(wx + ww / 2 - 2.5, wy, 5, wh);
+    d.fillRect(wx, wy + wh * 0.34, ww, 4);
+    d.fillRect(wx, wy + wh * 0.67, ww, 4);
+    e.fillStyle = '#000000';
+    e.fillRect(wx + ww / 2 - 2.5, wy, 5, wh);
+    e.fillRect(wx, wy + wh * 0.34, ww, 4);
+    e.fillRect(wx, wy + wh * 0.67, ww, 4);
+  }
+  // Level 1 wide storefront display windows
+  for (let i = 0; i < 3; i++) {
+    const wx = 22 + i * 164;
+    const wy = 290;
+    const ww = 136;
+    const wh = 166;
+    d.fillStyle = '#ebe4d6'; d.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
+    d.fillStyle = '#6c5642'; d.fillRect(wx - 8, wy + wh + 8, ww + 16, 48);
+    d.fillStyle = '#1e2f3d'; d.fillRect(wx, wy, ww, wh);
+    b.fillStyle = '#484848'; b.fillRect(wx, wy, ww, wh);
+    // Almost all Level-1 shops lit warmly at dusk/night
+    e.fillStyle = glowPalette[(i + 1) % glowPalette.length];
+    e.fillRect(wx + 4, wy + 4, ww - 8, wh - 8);
+    // Storefront transom & vertical mullions
+    d.fillStyle = '#ebe4d6';
+    d.fillRect(wx, wy + 42, ww, 5);
+    d.fillRect(wx + ww / 3 - 2, wy, 4, wh);
+    d.fillRect(wx + (ww * 2) / 3 - 2, wy, 4, wh);
+    e.fillStyle = '#000000';
+    e.fillRect(wx, wy + 42, ww, 5);
+    e.fillRect(wx + ww / 3 - 2, wy, 4, wh);
+    e.fillRect(wx + (ww * 2) / 3 - 2, wy, 4, wh);
+  }
+
+  const wrap = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false), emissiveMap: wrap(eC, true) };
+}
+
+function createBoardwalkPlankTexture(repX = 5, repY = 32) {
+  const s = 512;
+  const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
+  const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
+  const tones = ['#9b856d', '#8d7861', '#a79279', '#836e58', '#968068'];
+  b.fillStyle = '#909090'; b.fillRect(0, 0, s, s);
+  const pH = 16;
+  for (let y = 0; y < s; y += pH) {
+    const row = y / pH;
+    const h = Math.sin(row * 19.7 + 2.3) * 43758.5453;
+    const t = h - Math.floor(h);
+    d.fillStyle = tones[Math.floor(t * tones.length)];
+    d.fillRect(0, y, s, pH);
+    const bv = Math.round(135 + t * 44);
+    b.fillStyle = `rgb(${bv},${bv},${bv})`;
+    b.fillRect(0, y + 1, s, pH - 2);
+    // Subtle grain line
+    d.fillStyle = 'rgba(255,244,228,0.06)';
+    d.fillRect(0, y + 5, s, 2);
+    // Dark seam between planks
+    d.fillStyle = 'rgba(42,32,22,0.48)';
+    d.fillRect(0, y, s, 2);
+    b.fillStyle = '#303030';
+    b.fillRect(0, y, s, 2);
+    // Staggered butt joints & joist bolt dots
+    const jointX = ((row * 137) % (s - 64)) + 32;
+    d.fillStyle = 'rgba(38,28,20,0.45)';
+    d.fillRect(jointX, y, 2, pH);
+    d.fillStyle = 'rgba(35,28,22,0.5)';
+    d.fillRect(jointX - 7, y + 4, 2, 2);
+    d.fillRect(jointX - 7, y + 10, 2, 2);
+    d.fillRect(jointX + 6, y + 4, 2, 2);
+    d.fillRect(jointX + 6, y + 10, 2, 2);
+  }
+  const wrap = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY); t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false) };
+}
+
+function createStandingSeamRoofTexture(repX = 3, repY = 3) {
   const s = 256;
   const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
   const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
+  d.fillStyle = '#d4dae0'; d.fillRect(0, 0, s, s);
+  b.fillStyle = '#808080'; b.fillRect(0, 0, s, s);
+  for (let x = 0; x < s; x += 16) {
+    const h = Math.sin(x * 11.3 + 5.7) * 43758.5453;
+    const t = h - Math.floor(h);
+    const v = Math.round(196 + t * 28);
+    d.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+    d.fillRect(x + 2, 0, 14, s);
+    // Standing seam rib
+    d.fillStyle = 'rgba(32,42,54,0.34)'; d.fillRect(x, 0, 2, s);
+    d.fillStyle = 'rgba(255,255,255,0.28)'; d.fillRect(x + 2, 0, 2, s);
+    b.fillStyle = '#e0e0e0'; b.fillRect(x, 0, 2.5, s);
+    b.fillStyle = '#505050'; b.fillRect(x + 2.5, 0, 1.5, s);
+  }
+  // Subtle salt-air horizontal lap lines
+  for (let y = 0; y < s; y += 64) {
+    d.fillStyle = 'rgba(40,50,62,0.14)'; d.fillRect(0, y, s, 2);
+  }
+  const wrap = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY); t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false) };
+}
+
+function createStripedAwningTexture(hexA, hexB) {
+  const s = 128;
+  const c = document.createElement('canvas'); c.width = s; c.height = s;
+  const ctx = c.getContext('2d');
+  const stripes = 8;
+  const sw = s / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? hexA : hexB;
+    ctx.fillRect(i * sw, 0, sw + 0.5, s);
+  }
+  // Subtle scalloped bottom trim shadow
+  ctx.fillStyle = 'rgba(20,24,28,0.22)';
+  for (let i = 0; i < stripes; i++) {
+    ctx.beginPath();
+    ctx.arc(i * sw + sw / 2, s - 6, sw * 0.55, 0, Math.PI, false);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function createAquariumGlassTexture() {
+  const s = 256;
+  const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
+  const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
   const eC = document.createElement('canvas'); eC.width = s; eC.height = s;
   const e = eC.getContext('2d');
-  d.fillStyle = '#dfd8ca'; d.fillRect(0, 0, s, s);
+
+  const grad = d.createLinearGradient(0, 0, 0, s);
+  grad.addColorStop(0.0, '#1e7898');
+  grad.addColorStop(0.5, '#195f7c');
+  grad.addColorStop(1.0, '#123e54');
+  d.fillStyle = grad; d.fillRect(0, 0, s, s);
+  b.fillStyle = '#707070'; b.fillRect(0, 0, s, s);
   e.fillStyle = '#000000'; e.fillRect(0, 0, s, s);
-  // Horizontal clapboard siding lines
-  d.fillStyle = 'rgba(60,48,36,0.16)';
-  for (let y = 0; y < s; y += 10) d.fillRect(0, y, s, 1.5);
-  // Two-story warm boardwalk shop windows
-  for (const rowY of [40, 148]) {
-    for (let cx = 20; cx < s; cx += 58) {
-      d.fillStyle = '#f5f1e6'; d.fillRect(cx - 4, rowY - 4, 38, 62);
-      d.fillStyle = '#2d4050'; d.fillRect(cx, rowY, 30, 54);
-      e.fillStyle = '#ffd588'; e.fillRect(cx + 2, rowY + 2, 26, 50);
-      d.fillStyle = '#e8e2d4'; d.fillRect(cx + 14, rowY, 2.5, 54); d.fillRect(cx, rowY + 26, 30, 2.5);
-      e.fillStyle = '#000000'; e.fillRect(cx + 14, rowY, 2.5, 54); e.fillRect(cx, rowY + 26, 30, 2.5);
-    }
+
+  // Glowing Pacific aqua interior gallery bands
+  const eGrad = e.createLinearGradient(0, 32, 0, s - 28);
+  eGrad.addColorStop(0.0, '#2bb8d6');
+  eGrad.addColorStop(0.5, '#4ee2f5');
+  eGrad.addColorStop(1.0, '#1d86a8');
+  e.fillStyle = eGrad;
+  e.fillRect(0, 36, s, 86);
+  e.fillRect(0, 148, s, 80);
+
+  // Vertical ribbed glass fins & aluminum mullions
+  for (let x = 0; x < s; x += 16) {
+    d.fillStyle = 'rgba(210,242,250,0.42)'; d.fillRect(x, 0, 3, s);
+    d.fillStyle = 'rgba(10,36,52,0.35)'; d.fillRect(x + 3, 0, 2, s);
+    b.fillStyle = '#e0e0e0'; b.fillRect(x, 0, 3, s);
+    e.fillStyle = '#000000'; e.fillRect(x, 0, 3, s);
   }
-  const wrap = (cv) => {
+  // Horizontal transom ribs
+  for (const ty of [34, 124, 146, 228]) {
+    d.fillStyle = 'rgba(215,235,244,0.65)'; d.fillRect(0, ty, s, 5);
+    b.fillStyle = '#c8c8c8'; b.fillRect(0, ty, s, 5);
+    e.fillStyle = '#000000'; e.fillRect(0, ty, s, 5);
+  }
+
+  const wrap = (cv, srgb) => {
     const t = new THREE.CanvasTexture(cv);
-    t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; return t;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    t.repeat.set(2, 1); t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
   };
-  return { map: wrap(dC), emissiveMap: wrap(eC) };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false), emissiveMap: wrap(eC, true) };
 }
 
 function createCarouselRoofTexture() {
-  const s = 256;
-  const c = document.createElement('canvas'); c.width = s; c.height = s;
+  const w = 512;
+  const h = 256;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d');
-  const segs = 12;
-  const w = s / segs;
+  const segs = 16;
+  const sw = w / segs;
+  const palette = ['#b22830', '#faf2de', '#1d4580', '#faf2de'];
   for (let i = 0; i < segs; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#2b5f9e' : '#f7f2e4';
-    ctx.fillRect(i * w, 0, w + 1, s);
+    ctx.fillStyle = palette[i % palette.length];
+    ctx.fillRect(i * sw, 0, sw + 1, h);
+    // Thin gilded radial seam trim
+    ctx.fillStyle = '#d4a942';
+    ctx.fillRect(i * sw, 0, 2, h);
   }
+  // Ornate gold-leaf scalloped valence band along bottom rim
+  ctx.fillStyle = '#1b3158';
+  ctx.fillRect(0, h - 42, w, 42);
   ctx.fillStyle = '#d9b14e';
-  ctx.fillRect(0, s - 18, s, 18);
+  ctx.fillRect(0, h - 44, w, 6);
+  for (let i = 0; i < segs; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#b22830' : '#d9b14e';
+    ctx.beginPath();
+    ctx.arc(i * sw + sw / 2, h - 20, sw * 0.48, 0, Math.PI, false);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath();
+    ctx.arc(i * sw + sw / 2, h - 22, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
