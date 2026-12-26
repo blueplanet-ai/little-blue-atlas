@@ -17,6 +17,9 @@ import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85826, lon: 2.29448, r: 94 }, // Eiffel Tower
   { lat: 48.85298, lon: 2.35003, hw: 70, hd: 34, rot: (-26.2 * Math.PI) / 180 }, // Notre-Dame de Paris
+  { lat: 48.86077, lon: 2.33709, hw: 212, hd: 154, rot: (-18.8 * Math.PI) / 180 }, // Louvre Cour Carrée, Denon & Richelieu
+  { lat: 48.86170, lon: 2.33363, hw: 138, hd: 38, rot: (-18.8 * Math.PI) / 180 }, // Louvre Marsan western north arm
+  { lat: 48.85923, lon: 2.33195, hw: 138, hd: 34, rot: (-18.8 * Math.PI) / 180 }, // Louvre Flore western south arm
 ];
 
 function seeded(i, a, b) {

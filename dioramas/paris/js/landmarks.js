@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildEiffelTower } from './landmarks/eiffel_tower.js';
 import { buildNotreDame } from './landmarks/notre_dame.js';
+import { buildLouvre } from './landmarks/louvre.js';
 
 /**
  * Hero landmarks coordinator for Paris.
@@ -22,6 +23,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
 
   register(buildEiffelTower(getElevation));
   register(buildNotreDame(getElevation));
+  register(buildLouvre(getElevation));
 
   function updateLandmarks(elapsed, nightFactor) {
     for (let i = 0; i < updaters.length; i++) {
