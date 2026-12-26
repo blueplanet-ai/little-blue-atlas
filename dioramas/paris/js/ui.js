@@ -7,7 +7,7 @@ const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-$
 
 /**
  * Wires the Paris diorama interface: landmark bar & tour, Seine boat & Métro line 6 rides,
- * camera controls, Scene panel (seasons, time, live weather in °C & km/h), sound, sharing & labels.
+ * camera controls, Scene panel (themes, time, live weather in °C & km/h), sound, sharing & labels.
  */
 export function initUI(ctx) {
   const {
@@ -391,6 +391,7 @@ export function initUI(ctx) {
 
     const isFP = mode === 'walk' || mode === 'jetpack';
     document.body.dataset.mode = mode;
+    themeNote.classList.add('hidden');
     fpHint.classList.toggle('hidden', !isFP);
     clearTimeout(hintTimer);
     if (isFP && isTouch) hintTimer = setTimeout(() => fpHint.classList.add('hidden'), 6000);
@@ -520,8 +521,15 @@ export function initUI(ctx) {
   let liveWeatherTimer = null;
   let appearance = 'normal';
 
+  const themeNote = document.getElementById('theme-note');
+  document.getElementById('btn-theme-note-close').addEventListener('click', () => themeNote.classList.add('hidden'));
+
   function setAppearance(id) {
     appearance = id;
+    const { name, note } = APPEARANCES[id];
+    document.getElementById('theme-note-name').textContent = `${name}.`;
+    document.getElementById('theme-note-text').textContent = note ?? '';
+    themeNote.classList.toggle('hidden', !note);
     appearanceBtns.forEach((b) => b.classList.toggle('active', b.dataset.appearance === id));
     environment.setAppearance(id);
     landmarks.setAppearance?.(id);
@@ -766,6 +774,7 @@ export function initUI(ctx) {
     } else if (e.code === 'Escape') {
       stopAutoTour();
       helpModal.classList.add('hidden');
+      themeNote.classList.add('hidden');
       setScenePanel(false);
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') controller.setMode('model', { fromFP: true });

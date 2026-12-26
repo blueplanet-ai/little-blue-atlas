@@ -7,7 +7,7 @@ An interactive 3D diorama of central Paris (`5.1 × 3.0 km`, from Trocadéro and
 - **20,010 real Parisian buildings** from IGN BD TOPO® V3 with `hauteur` wall heights, 2,257 open inner courtyards, 3D zinc mansard roofs, dormers, chimneys, and 5 procedural limestone facade styles that light up at night.
 - **11 modelled landmarks:** Eiffel Tower (open wrought-iron lattice with night sparkles and rotating beacon), Trocadéro (Palais de Chaillot), Arc de Triomphe, Grand Palais & Petit Palais, Pont Alexandre III, Les Invalides, Place de la Concorde, Musée d'Orsay, Palais Garnier, the Louvre (with I. M. Pei's glass pyramid), and Notre-Dame de Paris.
 - **Two rides:** a Seine river boat passing beneath the bridges and Métro line 6 on its elevated steel viaduct from Passy across the Pont de Bir-Hakeim to Dupleix.
-- **Seasons & holidays:** Everyday, Valentine, 14 July (fireworks by the Eiffel Tower), Autumn, Christmas, and Lunar New Year, plus live Paris weather (°C and km/h), day/night lighting, Walk, Jetpack, Guided Tour, Web Audio ambience, and shareable views.
+- **Themes:** Everyday, Spring blossom, Bastille Day (flags, a jet flypast by day, fireworks by night), Golden autumn and Christmas (a market with a big wheel), each with a short note, plus live Paris weather (°C and km/h), day/night lighting, Walk, Jetpack, Guided Tour, Web Audio ambience, and shareable views.
 
 ## Regenerating Map Data & QA
 

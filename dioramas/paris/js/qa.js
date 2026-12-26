@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_CAMERA, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { DEFAULT_CAMERA, APPEARANCES, findAppearance, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 /**
  * Paris Visual QA Harness (?qa=1, ?shot=..., ?clean=1, ?hour=..., ?appearance=..., ?transparent=1)
@@ -33,10 +33,9 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
   const transparentMode = params.get('transparent') === '1';
   const initialShot = params.get('shot');
   const hourParam = params.get('hour');
-  const seasonParam = params.get('season');
-  const appearanceParam = params.get('appearance');
+  const appearanceParam = findAppearance(params.get('appearance'));
 
-  if (appearanceParam && APPEARANCES[appearanceParam]) {
+  if (appearanceParam) {
     environment?.setAppearance?.(appearanceParam);
     landmarks?.setAppearance?.(appearanceParam);
     buildings?.setAppearance?.(appearanceParam);
@@ -48,9 +47,6 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
   if (hourParam !== null && !Number.isNaN(parseFloat(hourParam))) {
     state.timeHours = parseFloat(hourParam);
     state.timePlaying = false;
-  }
-  if (seasonParam && environment?.setSeason) {
-    environment.setSeason(seasonParam);
   }
 
   function setTransparentSlab(on) {

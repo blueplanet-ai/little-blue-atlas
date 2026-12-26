@@ -4,7 +4,7 @@
 - **Map data pipeline (`scripts/fetch_data.py`, stdlib only):** Bakes 5.1 × 3.0 km (`48.8490..48.8760`, `2.2840..2.3535`) from Mapzen Terrarium elevation (10 m grid, integer decimetres, `28.5 m` river offset, Seine bed carved to `-2.0 m` from OSM water relations), **IGN BD TOPO® V3** (`BDTOPO_V3:batiment`, Licence Ouverte 2.0, `21,430` fetched / `20,003` slab-interior buildings with `2,257` open courtyard inner rings and `hauteur` gutter heights), and Overpass OSM roads, bridges, raised Métro track, parks with holes, water polygons, and trees.
 - **City fabric (`terrain.js`, `buildings.js`, `roads_transit.js`, `environment.js`, `street_details.js`, `pedestrians.js`):** Vertical stone quay walls, Parisian limestone strata skirt, Seine water shader, 5 procedural Haussmann/limestone facade styles with night-lit windows, 3D zinc mansard roofs with dormers and instanced chimneys, 20 modelled Seine bridges, joined-up streets with European white markings and right-hand traffic, garden paths and Paris streetlamps.
 - **All 11 landmarks (`js/landmarks/*.js`, all `mergeStatic`):** Eiffel Tower (open 330 m wrought-iron lattice, night sparkles, rotating beacon), Notre-Dame de Paris, The Louvre & I. M. Pei Pyramid, Arc de Triomphe (open vaults & eternal flame), Trocadéro (Palais de Chaillot & Warsaw Fountain), Grand Palais & Petit Palais, Pont Alexandre III (single arch, 4 pylons with gilded Pegasi), Les Invalides (107 m gilded dome & Cour d'Honneur), Place de la Concorde (Luxor Obelisk & twin fountains), Musée d'Orsay (glazed train shed & twin golden clocks), and Palais Garnier. Plus 12 secondary zoom-aware district labels and verified tour notes.
-- **Rides, seasons & interface:** Seine river boat (terrain-verified deep-water centerline passing under bridges) and elevated Métro Line 6 train (Passy -> Pont de Bir-Hakeim -> Dupleix). All 6 seasons/holidays (`Everyday`, `Valentine`, `14 July` with fireworks by the Eiffel Tower, `Autumn`, `Christmas`, `Lunar New Year`), `Europe/Paris` clock, `°C`/`km/h` live weather (Open-Meteo), Web Audio river/wind/bells/Métro ambience, `paris_diorama_bookmarks_v1` storage key, Walk/Jetpack/Tour/Share links.
+- **Rides, seasons & interface:** Seine river boat (terrain-verified deep-water centerline passing under bridges) and elevated Métro Line 6 train (Passy -> Pont de Bir-Hakeim -> Dupleix). Five themes (see below), `Europe/Paris` clock, `°C`/`km/h` live weather (Open-Meteo), Web Audio river/wind/bells/Métro ambience, `paris_diorama_bookmarks_v1` storage key, Walk/Jetpack/Tour/Share links.
 - **Home page & QA:** Added `images/paris/` (`cover.jpg` 2400×1350, 4 close-ups 1000×750, 4 transparent 1616×804 WebP slab cutouts with front SW corner aligned at `(764, 798)`), prepended Paris to `dioramas.js`, updated `README.md` with credits, and added `scripts/qa_geometry.py` (0 failures).
 
 ## Weak or Missing
@@ -19,11 +19,12 @@
 
 ## Upgrades (2026-12-26)
 - **Streets (`streets.js`):** One sheet of asphalt over a pavement edging, with smoothed curves, filled bends and round street ends. Lane lines and zebra crossings keep clear of junctions. Before this, each street was loose rectangles, which left notches on bends and pavements across side streets.
-- **Trees (`environment.js`):** All 15,251 mapped spots, moved to the kerb, kept off buildings and the Métro, thinned to 12,000 (4,500 in lite).
+- **Trees (`environment.js`):** All 15,251 mapped spots, moved to the kerb, kept off buildings and the Métro, thinned to 11,900 (4,500 in lite).
 - **Bridges and river walls (`bridges.js`, `terrain.js`):** Real arch counts, widths and materials, ramps to street level, and clean quay walls along a fine water mask.
 - **Garden paths (`data/park_paths.json`):** `python3 scripts/fetch_data.py paths` refreshes only this file. Lawns now follow the ground.
 - **Métro stations (`metro.js`):** Passy, Bir-Hakeim and Dupleix, on one viaduct with both tracks. The train stops at each.
 - **Louvre and Notre-Dame:** Real wing outlines, bays, dormers and pavilions; three portals, kings' gallery, rose windows and buttresses.
+- **Themes (`themes.js`, `APPEARANCES` in `config.js`):** Everyday, Spring blossom, Bastille Day, Golden autumn, Christmas. Each theme's props are built the first time it is picked. `findAppearance()` sends old Valentine links to Spring blossom and Lunar New Year links to Everyday. Picking a theme shows its note.
 - **Still simplified:** Cars turn round at the end of their street. Garden paths cover the main gardens only.
 
 ## What Was Checked vs. Not Checked
@@ -31,6 +32,6 @@
 - **Not checked:** Real hardware GPU frame rate, real touch gestures on a physical phone, audible Web Audio output (headless browser has no speaker), and live Open-Meteo network fetch during an interactive click (tested via code review only; no console errors on load).
 
 ## Metrics
-- **Desktop, opening view:** 229 draw calls, 2,468,048 triangles (limits about 900 and 2.5M).
+- **Desktop, opening view:** 229 draw calls, 2,457,000 triangles, and up to 273 calls and 2.50M in a theme (limits about 900 and 2.5M).
 - **Lite, 390×844:** 229 draw calls, 1,780,585 triangles (limit 1.8M).
 - **Compressed page download (without Three.js and fonts):** 1.59 MB (limit 4 MB).

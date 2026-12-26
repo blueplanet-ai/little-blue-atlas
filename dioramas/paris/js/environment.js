@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
-import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { buildThemes } from './themes.js';
+import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 /**
  * Paris daylight rig, OSM park & garden lawns (preserving holes), real OSM boulevard & park trees,
@@ -242,7 +243,7 @@ void main() {
     spots.push([tx, ty, tz, street]);
   }
   // Thin evenly over the whole city when there are more than the device should draw
-  const maxTrees = isLite ? 4500 : 12000;
+  const maxTrees = isLite ? 4500 : 11900;
   const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
 
@@ -291,12 +292,18 @@ void main() {
   }
   if (treeCount > 0) group.add(canopyInst, trunkInst);
 
+  // Most trees near the Eiffel Tower and Notre-Dame, and a few elsewhere, flower in spring
+  const orchards = [[eiffelPt, 420], [latLonToXZ(48.85297, 2.3499), 210]];
+  const isCherry = treeCoords.map(([x, , z], i) => {
+    const near = orchards.some(([p, reach]) => Math.hypot(p.x - x, p.z - z) < reach);
+    return near ? i % 5 !== 0 : i % 13 === 0;
+  });
   const tmpTreeCol = new THREE.Color();
   const tmpPuffCol = new THREE.Color();
   function applyTreePalette(themeObj) {
-    const pal = themeObj.treePalette;
+    const { treePalette, blossom } = themeObj;
     for (let i = 0; i < treeCount; i++) {
-      tmpTreeCol.setHex(pal[treeSpecies[i]]);
+      tmpTreeCol.setHex(blossom && isCherry[i] ? blossom[treeSpecies[i] % blossom.length] : treePalette[treeSpecies[i]]);
       for (let p = 0; p < 2; p++) {
         tmpPuffCol.copy(tmpTreeCol).multiplyScalar(p === 0 ? 1.04 : 0.92);
         canopyInst.setColorAt(i * 2 + p, tmpPuffCol);
@@ -359,18 +366,14 @@ void main() {
   const snowMat = new THREE.PointsMaterial({ color: 0xffffff, map: softDotTex, size: 6.5, transparent: true, opacity: 0.0, depthWrite: false });
   group.add(new THREE.Points(snowGeo, snowMat));
 
-  // 7. Autumn Falling Leaves
+  // 7. Falling leaves in autumn, petals in spring
   const leavesCount = 720;
   const leavesPos = new Float32Array(leavesCount * 3);
   const leavesCol = new Float32Array(leavesCount * 3);
-  const leafPal = [0xc85a2e, 0xe08d34, 0x9e3422, 0xe6b544];
-  const lCol = new THREE.Color();
   for (let i = 0; i < leavesCount; i++) {
     leavesPos[i * 3] = (Math.random() - 0.5) * WORLD_WIDTH * 0.94;
     leavesPos[i * 3 + 1] = Math.random() * 460;
     leavesPos[i * 3 + 2] = (Math.random() - 0.5) * WORLD_DEPTH * 0.94;
-    lCol.setHex(leafPal[i % leafPal.length]);
-    leavesCol[i * 3] = lCol.r; leavesCol[i * 3 + 1] = lCol.g; leavesCol[i * 3 + 2] = lCol.b;
   }
   const leavesGeo = new THREE.BufferGeometry();
   leavesGeo.setAttribute('position', new THREE.BufferAttribute(leavesPos, 3));
@@ -393,7 +396,7 @@ void main() {
   const fwPalette = [0x2f74ff, 0xffffff, 0xff3b3b, 0xffd24c];
   const fwBursts = [];
   for (let b = 0; b < fwCenters.length; b++) {
-    const pCount = 54;
+    const pCount = 140;
     const basePos = new Float32Array(pCount * 3);
     const dirs = new Float32Array(pCount * 3);
     for (let k = 0; k < pCount; k++) {
@@ -409,7 +412,7 @@ void main() {
     const mat = new THREE.PointsMaterial({
       color: fwPalette[b % fwPalette.length],
       map: softDotTex,
-      size: 24.0,
+      size: 19.0,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
@@ -429,26 +432,32 @@ void main() {
   group.add(fireworksGroup);
   scene.add(group);
 
-  let currentSeason = 'spring';
-  let currentAppearance = 'normal';
-  let useSeasonOverride = false;
-  let liveWeather = null;
+  const themes = buildThemes({
+    trees: treeCoords,
+    heightAt: getElevation,
+    isOnRoad: (x, z, pad) => Boolean(roadIndex?.isOnRoadAsphalt(x, z, pad)),
+    isBuilding: (x, z) => Boolean(buildingIndex?.isInsideBuilding(x, z, 0)),
+    dotTexture: softDotTex,
+  });
+  group.add(themes.group);
 
-  function setSeason(seasonKey) {
-    if (!SEASONS[seasonKey]) return;
-    currentSeason = seasonKey;
-    useSeasonOverride = true;
-    applyTreePalette(SEASONS[seasonKey]);
-    fireworksGroup.visible = false;
-  }
+  let currentAppearance = 'normal';
+  let liveWeather = null;
 
   function setAppearance(themeId) {
     if (!APPEARANCES[themeId]) return;
     currentAppearance = themeId;
-    useSeasonOverride = false;
     const app = APPEARANCES[themeId];
     applyTreePalette(app);
-    fireworksGroup.visible = Boolean(app.fireworks);
+    themes.set(themeId);
+    if (app.leafPalette) {
+      const attr = leavesGeo.attributes.color;
+      for (let i = 0; i < leavesCount; i++) {
+        tmpTreeCol.setHex(app.leafPalette[i % app.leafPalette.length]);
+        attr.setXYZ(i, tmpTreeCol.r, tmpTreeCol.g, tmpTreeCol.b);
+      }
+      attr.needsUpdate = true;
+    }
   }
 
   function setLiveWeather(weather) {
@@ -506,7 +515,7 @@ void main() {
     const nightFactor = 1 - dayFactor;
     const twilight = Math.exp(-Math.pow((sunElev - 0.04) * 5.0, 2));
 
-    const activeTheme = useSeasonOverride ? SEASONS[currentSeason] : APPEARANCES[currentAppearance];
+    const activeTheme = APPEARANCES[currentAppearance];
     const skyCfg = APPEARANCES[currentAppearance]?.sky || APPEARANCES.normal.sky;
     const isOvercast = liveWeather ? liveWeather.isOvercast : (currentAppearance === 'christmas');
     const twilightAtten = isOvercast ? 0.38 : 1.0;
@@ -578,7 +587,7 @@ void main() {
       }
     }
 
-    const effRain = liveWeather ? liveWeather.rainIntensity : (activeTheme.rainIntensity || 0);
+    const effRain = liveWeather ? liveWeather.rainIntensity : 0;
     rainMat.opacity = effRain * 0.55;
     if (effRain > 0.01) {
       const arr = rainGeo.attributes.position.array;
@@ -622,6 +631,9 @@ void main() {
       leavesGeo.attributes.position.needsUpdate = true;
     }
 
+    themes.update(elapsed, nightFactor);
+
+    fireworksGroup.visible = Boolean(activeTheme.fireworks) && nightFactor > 0.5;
     if (fireworksGroup.visible) {
       for (const fw of fwBursts) {
         const localT = (elapsed + fw.phase) % fw.period;
@@ -642,7 +654,7 @@ void main() {
     return { dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
-  return { skyDome, cloudGroup, setSeason, setAppearance, setLiveWeather, updateEnvironment };
+  return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment };
 }
 
 function createSoftPuffTexture() {

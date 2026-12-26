@@ -6,6 +6,20 @@ import { buildStreets, ROAD_LEVEL } from './streets.js';
 import { buildBridges } from './bridges.js';
 import { buildMetroLine } from './metro.js';
 
+// Terrain-verified deep-water centerline of the Seine (Grand Bras north of Île de la Cité & Île Saint-Louis)
+// Every point stays dead-center in the river channel and passes cleanly beneath every bridge arch.
+export const boatWaypoints = [
+  [-2400, 820], [-2280, 690], [-2160, 580], [-2040, 390], [-1920, 265],
+  [-1800, 120], [-1680, 42], [-1560, -22], [-1440, -75], [-1320, -95],
+  [-1200, -100], [-1080, -105], [-960, -105], [-840, -110], [-720, -115],
+  [-600, -110], [-480, -115], [-360, -125], [-240, -125], [-120, -135],
+  [0, -125], [120, -68], [240, -12], [360, 38], [480, 95],
+  [600, 155], [720, 220], [840, 280], [960, 330], [1080, 370],
+  [1200, 410], [1320, 440], [1440, 480], [1560, 485], [1680, 525],
+  [1800, 560], [1920, 600], [2040, 655], [2160, 705], [2280, 760],
+  [2400, 845],
+];
+
 /**
  * Paris road network, Seine stone/steel bridges, Métro Line 6 elevated viaduct,
  * European right-hand traffic, and Seine river boat (Bateau-Mouche) + Métro 6 ride.
@@ -152,19 +166,6 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   let metroDir = 1;
   let metroWait = 0;
 
-  // Terrain-verified deep-water centerline of the Seine (Grand Bras north of Île de la Cité & Île Saint-Louis)
-  // Every point stays dead-center in the river channel and passes cleanly beneath every bridge arch.
-  const boatWaypoints = [
-    [-2400, 820], [-2280, 690], [-2160, 580], [-2040, 390], [-1920, 265],
-    [-1800, 120], [-1680, 42], [-1560, -22], [-1440, -75], [-1320, -95],
-    [-1200, -100], [-1080, -105], [-960, -105], [-840, -110], [-720, -115],
-    [-600, -110], [-480, -115], [-360, -125], [-240, -125], [-120, -135],
-    [0, -125], [120, -68], [240, -12], [360, 38], [480, 95],
-    [600, 155], [720, 220], [840, 280], [960, 330], [1080, 370],
-    [1200, 410], [1320, 440], [1440, 480], [1560, 485], [1680, 525],
-    [1800, 560], [1920, 600], [2040, 655], [2160, 705], [2280, 760],
-    [2400, 845],
-  ];
   const boatPath = createPolylinePath(boatWaypoints.map(([x, z]) => ({ x, y: 0.72, z })));
   let boatT = 0.38;
   let boatDir = 1;

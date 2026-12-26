@@ -120,7 +120,7 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 
 /* Shared surfaces */
 .brand-card, .pill-btn, .pill-group, .season-pill, .time-pill, .weather-pill-btn, .circle-btn,
-.rail-stack, .scale-card, .traffic-pill, .hud-bottom-bar, .hud-camera-pad, .follow-banner, .fp-hint, .touch-alt-btn {
+.rail-stack, .scale-card, .traffic-pill, .hud-bottom-bar, .hud-camera-pad, .follow-banner, .fp-hint, .theme-note, .touch-alt-btn {
   background: var(--panel);
   box-shadow: var(--shadow);
 }
@@ -189,11 +189,11 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .dot.paris { background: #5b97bd; }
-.dot.rose { background: #e26492; }
+.dot.blossom { background: #ee8fb0; }
 .dot.patriot { background: linear-gradient(135deg, #e03636 50%, #2b6ee8 50%); }
 .dot.autumn { background: #d87a2e; }
 .dot.xmas { background: linear-gradient(135deg, #1f8a4c 50%, #d93838 50%); }
-.dot.lunar { background: #d9322c; }
+.season-name small { font-size: 0.82em; opacity: 0.72; }
 
 .time-pill { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 3px 16px 3px 5px; border-radius: 99px; }
 .circle-play { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--on-ink); flex: none; }
@@ -362,6 +362,23 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
   border-radius: 22px;
 }
 .follow-banner { padding-right: 6px; padding-block: 6px; }
+/* What a theme is about, shown when it is picked */
+.theme-note {
+  position: fixed;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(460px, calc(100vw - 24px));
+  padding: 12px 8px 12px 18px;
+  border-radius: 20px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.theme-note p { flex: 1; margin: 0; }
 .toast { z-index: 70; bottom: 84px; background: var(--ink); color: var(--on-ink); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
 .toast.on { opacity: 1; visibility: visible; }
 
@@ -500,6 +517,8 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .drawer-btn { min-height: 44px; }
   .follow-banner, .fp-hint { bottom: calc(70px + var(--safe-bottom)); }
   .fp-hint { bottom: auto; top: 126px; }
+  .theme-note { bottom: auto; top: 126px; }
+  .season-name { display: grid; line-height: 1.2; text-align: center; }
   .toast { bottom: calc(76px + var(--safe-bottom)); }
 }
 
@@ -516,7 +535,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .scene-panel { inset: 0 0 0 auto; width: min(380px, 60vw); min-height: 0; max-height: none; border-radius: 20px 0 0 20px; }
   .tour-drawer { inset: 0 auto 0 0; width: min(340px, 50vw); max-height: none; border-radius: 0 20px 20px 0; overflow-y: auto; }
   .tour-list { overflow: visible; min-height: auto; }
-  .fp-hint { top: 72px; }
+  .fp-hint, .theme-note { top: 72px; }
   .touch-controls { bottom: calc(64px + var(--safe-bottom)); }
 }
 
