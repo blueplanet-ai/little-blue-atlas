@@ -174,23 +174,61 @@ def point_in_ring(x: float, z: float, ring) -> bool:
     return inside
 
 
+def _dp_simplify(pts, eps2):
+    if len(pts) <= 2:
+        return pts
+    ax, az = pts[0]
+    bx, bz = pts[-1]
+    dx, dz = bx - ax, bz - az
+    len2 = dx * dx + dz * dz
+    max_d2 = -1.0
+    max_i = 0
+    for i in range(1, len(pts) - 1):
+        px, pz = pts[i]
+        if len2 < 1e-9:
+            d2 = (px - ax) ** 2 + (pz - az) ** 2
+        else:
+            t = max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / len2))
+            qx, qz = ax + t * dx, az + t * dz
+            d2 = (px - qx) ** 2 + (pz - qz) ** 2
+        if d2 > max_d2:
+            max_d2 = d2
+            max_i = i
+    if max_d2 > eps2:
+        left = _dp_simplify(pts[:max_i + 1], eps2)
+        right = _dp_simplify(pts[max_i:], eps2)
+        return left[:-1] + right
+    return [pts[0], pts[-1]]
+
+
 def simplify_ring(pts, min_dist=0.8, closed=True):
     if len(pts) <= 4:
         return [[round(p[0], 1), round(p[1], 1)] for p in pts]
+    eps = min_dist * 0.65
+    if closed:
+        ring = list(pts)
+        if ring[0] != ring[-1]:
+            ring.append(ring[0])
+        simp = _dp_simplify(ring, eps * eps)
+        if len(simp) > 3 and simp[0] == simp[-1]:
+            simp = simp[:-1]
+        if len(simp) >= 3:
+            pts = simp
+    else:
+        pts = _dp_simplify(list(pts), eps * eps)
     out = [pts[0]]
-    md2 = min_dist * min_dist
+    md2 = (min_dist * 0.6) ** 2
     for p in pts[1:]:
         dx = p[0] - out[-1][0]
         dz = p[1] - out[-1][1]
         if dx * dx + dz * dz >= md2:
             out.append(p)
-    if closed and len(out) > 2:
+    if closed and len(out) > 3:
         dx = out[0][0] - out[-1][0]
         dz = out[0][1] - out[-1][1]
         if dx * dx + dz * dz < md2:
             out.pop()
     elif not closed and len(pts) >= 2:
-        # Always preserve exact polyline endpoint
         last = pts[-1]
         if out[-1][0] != last[0] or out[-1][1] != last[1]:
             out.append(last)
