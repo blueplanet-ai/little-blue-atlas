@@ -186,7 +186,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
       textures: renderer.info.memory.textures,
     }),
     setDebug: (v) => { debugGroup.visible = v; },
-    renderNow: () => { if (stepFrame) stepFrame(0.016); else renderer.render(scene, camera); },
+    renderNow: (dt = 0.016) => { if (stepFrame) stepFrame(dt); else renderer.render(scene, camera); },
     captureDataURL: () => {
       if (stepFrame) stepFrame(0.016);
       else renderer.render(scene, camera);
