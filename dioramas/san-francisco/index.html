@@ -8,11 +8,32 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.min.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
       }
     }
   </script>
+  <!-- Fetch everything at once instead of one import at a time -->
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.min.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/controls/OrbitControls.js" />
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/utils/BufferGeometryUtils.js" />
+  <link rel="modulepreload" href="js/config.js" />
+  <link rel="modulepreload" href="js/spatial.js" />
+  <link rel="modulepreload" href="js/terrain.js" />
+  <link rel="modulepreload" href="js/buildings.js" />
+  <link rel="modulepreload" href="js/landmarks.js" />
+  <link rel="modulepreload" href="js/street_details.js" />
+  <link rel="modulepreload" href="js/roads_transit.js" />
+  <link rel="modulepreload" href="js/pedestrians.js" />
+  <link rel="modulepreload" href="js/environment.js" />
+  <link rel="modulepreload" href="js/controls.js" />
+  <link rel="modulepreload" href="js/ui.js" />
+  <link rel="modulepreload" href="js/qa.js" />
+  <link rel="modulepreload" href="js/main.js" />
+  <link rel="preload" as="fetch" crossorigin href="data/terrain.json" />
+  <link rel="preload" as="fetch" crossorigin href="data/osm_buildings.json" />
+  <link rel="preload" as="fetch" crossorigin href="data/osm_roads.json" />
+  <link rel="preload" as="fetch" crossorigin href="data/osm_parks.json" />
 </head>
 <body>
   <div id="canvas-container"></div>

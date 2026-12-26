@@ -25,7 +25,11 @@ const skipYield = new URLSearchParams(window.location.search).has('qa');
 
 function yieldFrame() {
   if (skipYield) return Promise.resolve();
-  return new Promise((resolve) => requestAnimationFrame(resolve));
+  // Browsers pause animation frames in background tabs, so a timer keeps the build going there
+  return new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+    setTimeout(resolve, 50);
+  });
 }
 
 async function fetchJSON(path) {
@@ -36,11 +40,9 @@ async function fetchJSON(path) {
 
 async function boot() {
   try {
-    setProgress(15, 'Loading Mapzen / USGS SRTM terrain elevation…');
-    const terrainData = await fetchJSON('./data/terrain.json');
-
-    setProgress(35, 'Loading OpenStreetMap data & illustrated gouache facades…');
-    const [buildingsData, roadsData, parksData, illustratedAssets] = await Promise.all([
+    setProgress(25, 'Loading OpenStreetMap data, USGS SRTM elevation & illustrated gouache facades…');
+    const [terrainData, buildingsData, roadsData, parksData, illustratedAssets] = await Promise.all([
+      fetchJSON('./data/terrain.json'),
       fetchJSON('./data/osm_buildings.json'),
       fetchJSON('./data/osm_roads.json'),
       fetchJSON('./data/osm_parks.json'),
@@ -164,6 +166,11 @@ async function boot() {
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
+
+    // Compile shaders in the background where the browser can, instead of freezing on the first frame
+    setProgress(97, 'Mixing paints & lighting the city…');
+    await yieldFrame();
+    await renderer.compileAsync(scene, camera);
 
     setProgress(100, 'Ready!');
     setTimeout(() => loadingOverlay.classList.add('fade-out'), 260);

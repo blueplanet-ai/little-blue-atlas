@@ -3,18 +3,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LANDMARKS, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 const ILLUSTRATED_STYLE_FILES = {
-  0: './assets/textures/facade_victorian.png',
-  1: './assets/textures/facade_fidi_glass.png',
-  2: './assets/textures/facade_brick_nb.png',
-  3: './assets/textures/facade_concrete.png',
-  4: './assets/textures/facade_pier.png',
-  5: './assets/textures/facade_chinatown.png',
-  6: './assets/textures/facade_fidi_granite.png',
-  7: './assets/textures/facade_fidi_precast.png',
-  8: './assets/textures/facade_fidi_diagrid.png',
-  9: './assets/textures/facade_fidi_artdeco.png',
+  0: './assets/textures/facade_victorian.webp',
+  1: './assets/textures/facade_fidi_glass.webp',
+  2: './assets/textures/facade_brick_nb.webp',
+  3: './assets/textures/facade_concrete.webp',
+  4: './assets/textures/facade_pier.webp',
+  5: './assets/textures/facade_chinatown.webp',
+  6: './assets/textures/facade_fidi_granite.webp',
+  7: './assets/textures/facade_fidi_precast.webp',
+  8: './assets/textures/facade_fidi_diagrid.webp',
+  9: './assets/textures/facade_fidi_artdeco.webp',
 };
-const ILLUSTRATED_ROOF_TILE_FILE = './assets/textures/roof_tile.png';
+const ILLUSTRATED_ROOF_TILE_FILE = './assets/textures/roof_tile.webp';
 const HIGH_RISE_STYLES = [1, 6, 7, 8, 9];
 const isHighRiseStyle = (s) => s === 1 || s >= 6;
 
@@ -1299,64 +1299,67 @@ function seeded(a, b, c = 0) {
 }
 
 /**
- * Converts a grayscale height canvas into a seamless tangent-space normal map via 3x3 Sobel.
- * Returned texture stays in linear color space (no SRGBColorSpace).
+ * Converts a grayscale height field (0-255, w * h) into seamless tangent-space normal map
+ * pixels via 3x3 Sobel.
  */
-function heightCanvasToNormalTexture(heightCanvas, strength = 2.4) {
-  const w = heightCanvas.width;
-  const h = heightCanvas.height;
-  const srcCtx = heightCanvas.getContext('2d');
-  const src = srcCtx.getImageData(0, 0, w, h).data;
-
-  const nCanvas = document.createElement('canvas');
-  nCanvas.width = w;
-  nCanvas.height = h;
-  const nCtx = nCanvas.getContext('2d');
-  const outImg = nCtx.createImageData(w, h);
-  const dst = outImg.data;
-
-  const sample = (x, y) => {
-    const wx = ((x % w) + w) % w;
-    const wy = ((y % h) + h) % h;
-    return src[(wy * w + wx) * 4] / 255.0;
-  };
+function heightFieldToNormalImage(height, w, h, strength) {
+  const out = new ImageData(w, h);
+  const dst = out.data;
+  const k = strength / 255.0;
 
   for (let y = 0; y < h; y++) {
+    const up = ((y - 1 + h) % h) * w;
+    const row = y * w;
+    const down = ((y + 1) % h) * w;
     for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const rt = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const bt = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
+      const xl = x === 0 ? w - 1 : x - 1;
+      const xr = x === w - 1 ? 0 : x + 1;
+      const tl = height[up + xl];
+      const tr = height[up + xr];
+      const bl = height[down + xl];
+      const br = height[down + xr];
 
-      const dx = (tr + 2 * rt + br) - (tl + 2 * l + bl);
-      const dy = (bl + 2 * bt + br) - (tl + 2 * t + tr);
+      const nx = -(tr + 2 * height[row + xr] + br - tl - 2 * height[row + xl] - bl) * k;
+      const ny = (bl + 2 * height[down + x] + br - tl - 2 * height[up + x] - tr) * k;
+      const half = 127.5 / Math.sqrt(nx * nx + ny * ny + 1.0);
 
-      let nx = -dx * strength;
-      let ny = dy * strength;
-      let nz = 1.0;
-      const invLen = 1.0 / Math.hypot(nx, ny, nz);
-      nx *= invLen;
-      ny *= invLen;
-      nz *= invLen;
-
-      const idx = (y * w + x) * 4;
-      dst[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-      dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      const idx = (row + x) * 4;
+      dst[idx] = Math.round(nx * half + 127.5);
+      dst[idx + 1] = Math.round(ny * half + 127.5);
+      dst[idx + 2] = Math.round(half + 127.5);
       dst[idx + 3] = 255;
     }
   }
-  nCtx.putImageData(outImg, 0, 0);
+  return out;
+}
 
-  const tex = new THREE.CanvasTexture(nCanvas);
+/** Tiling texture from a canvas or ImageData; linear color space unless `isSrgb`. */
+function tilingTexture(image, isSrgb = false) {
+  const tex = new THREE.Texture(image);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
+  if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
   return tex;
+}
+
+function heightCanvasToNormalTexture(heightCanvas, strength = 2.4) {
+  const { width: w, height: h } = heightCanvas;
+  const src = heightCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const height = new Uint8Array(w * h);
+  for (let i = 0; i < height.length; i++) height[i] = src[i * 4];
+  return tilingTexture(heightFieldToNormalImage(height, w, h, strength));
+}
+
+/** Decoded pixels of an image, scaled to size * size. */
+function readImagePixels(img, size) {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, size, size);
+  return ctx.getImageData(0, 0, size, size);
 }
 
 /**
@@ -1438,20 +1441,12 @@ totalEmissiveRadiance *= ( 1.0 - plinthEmissiveMask );`
 
 /**
  * Derives pixel-aligned PBR maps (diffuse, emissive, roughness+glassMask, Sobel normal)
- * from a hand-illustrated orthographic gouache facade PNG.
+ * from a hand-illustrated orthographic gouache facade image.
  */
 function createIllustratedFacadePBR(img, style) {
   const size = 1024;
-  const make = () => {
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    return [c, c.getContext('2d')];
-  };
-
-  const [dCanvas, dCtx] = make();
-  dCtx.drawImage(img, 0, 0, size, size);
-  const src = dCtx.getImageData(0, 0, size, size).data;
+  const diffuse = readImagePixels(img, size);
+  const src = diffuse.data;
 
   // 1. Compute mean luminance & detect raw dark slate-blue glass pixels
   let lumSum = 0;
@@ -1504,13 +1499,9 @@ function createIllustratedFacadePBR(img, style) {
     );
   };
 
-  const [bCanvas, bCtx] = make();
-  const [rCanvas, rCtx] = make();
-  const [eCanvas, eCtx] = make();
-  const bImg = bCtx.createImageData(size, size);
-  const rImg = rCtx.createImageData(size, size);
-  const eImg = eCtx.createImageData(size, size);
-  const bDst = bImg.data;
+  const height = new Uint8Array(total);
+  const rImg = new ImageData(size, size);
+  const eImg = new ImageData(size, size);
   const rDst = rImg.data;
   const eDst = eImg.data;
 
@@ -1553,11 +1544,7 @@ function createIllustratedFacadePBR(img, style) {
       const glass = isGlassInterior(x, y);
 
       // Height map for tangent-space normal
-      const hVal = glass ? 38 : Math.min(255, Math.round(92 + lumArr[i] * 158));
-      bDst[p] = hVal;
-      bDst[p + 1] = hVal;
-      bDst[p + 2] = hVal;
-      bDst[p + 3] = 255;
+      height[i] = glass ? 38 : Math.min(255, Math.round(92 + lumArr[i] * 158));
 
       // Roughness map (G = roughness, B = parallax/Fresnel glass mask)
       if (glass) {
@@ -1588,64 +1575,31 @@ function createIllustratedFacadePBR(img, style) {
     }
   }
 
-  bCtx.putImageData(bImg, 0, 0);
-  rCtx.putImageData(rImg, 0, 0);
-  eCtx.putImageData(eImg, 0, 0);
-
-  const configure = (canvas, isSrgb) => {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
-    if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  };
-
   return {
-    diffuseTex: configure(dCanvas, true),
-    emissiveTex: configure(eCanvas, true),
-    roughnessTex: configure(rCanvas, false),
-    normalTex: heightCanvasToNormalTexture(bCanvas, style === 1 || style === 8 ? 1.5 : 2.1),
+    diffuseTex: tilingTexture(diffuse, true),
+    emissiveTex: tilingTexture(eImg, true),
+    roughnessTex: tilingTexture(rImg),
+    normalTex: tilingTexture(
+      heightFieldToNormalImage(height, size, size, style === 1 || style === 8 ? 1.5 : 2.1)
+    ),
   };
 }
 
 /**
- * Derives pixel-aligned diffuse + Sobel tangent-space normal map from an illustrated clay tile roof PNG.
+ * Derives pixel-aligned diffuse + Sobel tangent-space normal map from an illustrated clay tile roof image.
  */
 function createIllustratedRoofPBR(img) {
   const size = 512;
-  const dCanvas = document.createElement('canvas');
-  dCanvas.width = size;
-  dCanvas.height = size;
-  const dCtx = dCanvas.getContext('2d');
-  dCtx.drawImage(img, 0, 0, size, size);
-  const src = dCtx.getImageData(0, 0, size, size).data;
-
-  const bCanvas = document.createElement('canvas');
-  bCanvas.width = size;
-  bCanvas.height = size;
-  const bCtx = bCanvas.getContext('2d');
-  const bImg = bCtx.createImageData(size, size);
-  const dst = bImg.data;
-  for (let i = 0; i < size * size; i++) {
+  const diffuse = readImagePixels(img, size);
+  const src = diffuse.data;
+  const height = new Uint8Array(size * size);
+  for (let i = 0; i < height.length; i++) {
     const p = i * 4;
-    const lum = Math.round(0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]);
-    dst[p] = lum;
-    dst[p + 1] = lum;
-    dst[p + 2] = lum;
-    dst[p + 3] = 255;
+    height[i] = Math.round(0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2]);
   }
-  bCtx.putImageData(bImg, 0, 0);
-
-  const diffuseTex = new THREE.CanvasTexture(dCanvas);
-  diffuseTex.wrapS = THREE.RepeatWrapping;
-  diffuseTex.wrapT = THREE.RepeatWrapping;
-  diffuseTex.colorSpace = THREE.SRGBColorSpace;
-  diffuseTex.anisotropy = 4;
-
   return {
-    diffuseTex,
-    normalTex: heightCanvasToNormalTexture(bCanvas, 2.2),
+    diffuseTex: tilingTexture(diffuse, true),
+    normalTex: tilingTexture(heightFieldToNormalImage(height, size, size, 2.2)),
   };
 }
 
