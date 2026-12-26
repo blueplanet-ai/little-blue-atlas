@@ -31,7 +31,7 @@ export const DEFAULT_CAMERA = {
 
 export function getRoadWidth(road) {
   const name = (road?.n || '').toLowerCase();
-  if (name.includes('champs-élysées') || name.includes('champs-elysees')) return 18.0;
+  if (road?.t === 1 && /champs-[ée]lys[ée]es/.test(name) && !name.includes('rond-point')) return 18.0;
   if (name.includes('cours la reine') || name.includes('place de la concorde')) return 14.0;
   if (
     name.includes('boulevard haussmann') ||
@@ -242,7 +242,7 @@ export const APPEARANCES = {
     defaultHour: null,
     fogDensity: 0.00011,
     parkColor: 0x6ba256,
-    treePalette: [0x589444, 0x6ba84d, 0x3e7842, 0x7ab056, 0xeba2ba],
+    treePalette: [0x589444, 0x6ba84d, 0x3e7842, 0x7ab056, 0x8fb864],
     sunIntensityMul: 1.05,
     mistOpacity: 0.0,
     rainIntensity: 0.0,

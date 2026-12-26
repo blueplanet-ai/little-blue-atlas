@@ -81,7 +81,28 @@ export function createRoadIndex(roadsData, inBounds = null) {
     return false;
   }
 
-  return { isOnRoadAsphalt };
+  /** The nearest spot just clear of every road, or null when there is none close by. */
+  function moveToKerb(x, z, gap) {
+    for (let tries = 0; tries < 3; tries++) {
+      const segs = grid.get(`${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`);
+      let worst = null;
+      let depth = 0;
+      for (const s of segs || []) {
+        const d = s.halfW + gap - Math.sqrt(pointToSegDistSq(x, z, s.x1, s.z1, s.x2, s.z2));
+        if (d > depth) { depth = d; worst = s; }
+      }
+      if (!worst) return [x, z];
+      const len = Math.hypot(worst.x2 - worst.x1, worst.z2 - worst.z1) || 1;
+      const nx = -(worst.z2 - worst.z1) / len;
+      const nz = (worst.x2 - worst.x1) / len;
+      const side = (x - worst.x1) * nx + (z - worst.z1) * nz >= 0 ? 1 : -1;
+      x += nx * side * (depth + 0.05);
+      z += nz * side * (depth + 0.05);
+    }
+    return null;
+  }
+
+  return { isOnRoadAsphalt, moveToKerb };
 }
 
 export function createBuildingIndex(buildingsData, inBounds = null) {
@@ -147,6 +168,42 @@ export function createBuildingIndex(buildingsData, inBounds = null) {
   }
 
   return { isInsideBuilding };
+}
+
+/** Marks where landmarks stand above the ground, so trees can keep clear of them and of the raised Métro. */
+export function createFootprint(landmarks, isNearMetro, getElevation) {
+  const CELL = 2;
+  const cells = new Set();
+  const mark = (x, z) => cells.add(Math.round(x / CELL) * 100003 + Math.round(z / CELL));
+  landmarks.updateMatrixWorld(true);
+  landmarks.traverse((mesh) => {
+    if (!mesh.isMesh || mesh.isInstancedMesh) return;
+    const { position } = mesh.geometry.attributes;
+    const { index } = mesh.geometry;
+    const count = index ? index.count : position.count;
+    const v = [0, 1, 2].map(() => mesh.position.clone());
+    for (let i = 0; i + 2 < count; i += 3) {
+      v.forEach((p, k) => p.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+      const [a, b, c] = v;
+      const ground = getElevation(a.x, a.z);
+      if (Math.max(a.y, b.y, c.y) < ground + 1 || Math.min(a.y, b.y, c.y) > ground + 14) continue;
+      const size = Math.max(Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - a.x, c.z - a.z), Math.hypot(c.x - b.x, c.z - b.z));
+      if (size > 400) continue; // sky effects, not walls
+      const n = Math.max(1, Math.ceil(size / CELL));
+      for (let p = 0; p <= n; p++) {
+        for (let q = 0; q <= n - p; q++) {
+          const f = p / n, g = q / n;
+          mark(a.x + (b.x - a.x) * f + (c.x - a.x) * g, a.z + (b.z - a.z) * f + (c.z - a.z) * g);
+        }
+      }
+    }
+  });
+  return (x, z) => {
+    if (isNearMetro(x, z, 4)) return true;
+    const cx = Math.round(x / CELL), cz = Math.round(z / CELL);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (cells.has((cx + dx) * 100003 + cz + dz)) return true;
+    return false;
+  };
 }
 
 export function createPierIndex(roadsData, inBounds = null) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
-import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial.js';
+import { createRoadIndex, createBuildingIndex, createPierIndex, createFootprint } from './spatial.js';
+import { smoothStreets } from './streets.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
@@ -73,6 +74,7 @@ async function boot() {
     container.appendChild(renderer.domElement);
 
     const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
+    smoothStreets(roadsData);
     const roadIndex = createRoadIndex(roadsData, inBounds);
     const buildingIndex = createBuildingIndex(buildingsData, inBounds);
     const pierIndex = createPierIndex(roadsData, inBounds);
@@ -93,14 +95,14 @@ async function boot() {
     const landmarks = buildLandmarks(terrain.getElevation, roadsData, buildingIndex);
     scene.add(landmarks.group);
 
-    // 4. European crosswalks & Parisian streetlamps
+    // 4. Parisian streetlamps
     setProgress(84, 'Lighting the boulevards…');
     await yieldFrame();
-    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex);
+    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, roadIndex);
     scene.add(streetDetails.group);
 
     // 5. Streets, arched Seine bridges, Métro Line 6 viaduct, traffic & river boat
-    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater);
+    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation);
     scene.add(transit.group);
 
     // 6. Animated pedestrians on pavements, squares & quays
@@ -113,6 +115,7 @@ async function boot() {
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
       buildingIndex,
+      isBuilt: createFootprint(landmarks.group, transit.isNearMetro, terrain.getElevation),
     });
 
     // 8. Camera Controller & Interface
@@ -121,7 +124,7 @@ async function boot() {
       renderer.domElement,
       terrain.getElevation,
       [terrain.terrainMesh, buildings.group, landmarks.group],
-      { roadIndex, buildingIndex }
+      { roadIndex, buildingIndex, getSmoothElevation: terrain.getSmoothElevation }
     );
 
     const state = {

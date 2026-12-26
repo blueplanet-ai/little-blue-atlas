@@ -8,7 +8,7 @@ import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './co
  * drifting morning mist, winter snow/rain, autumn falling leaves, and 14 July fireworks by the Eiffel Tower.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, buildingIndex = null } = spatial;
+  const { roadIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -273,23 +273,30 @@ void main() {
     group.add(parkMesh);
   }
 
-  // 3. Real Parisian street & park trees from OSM (`parksData.trees`), filtered clear of buildings & water
-  const rawTrees = parksData?.trees || [];
-  const treeCoords = [];
-  const treeStride = isLite ? 5 : 3;
-  const maxTrees = isLite ? 1200 : 3400;
+  // 3. Street and park trees mapped in OpenStreetMap, kept off roads, buildings, landmarks and the Métro
   const eiffelPt = latLonToXZ(48.85837, 2.29448);
-
-  for (let i = 0; i < rawTrees.length && treeCoords.length < maxTrees; i += treeStride) {
-    const [tx, tz] = rawTrees[i];
-    if (Math.abs(tx) > maxParkX - 4 || Math.abs(tz) > maxParkZ - 4) continue;
+  const spots = [];
+  const taken = new Set();
+  for (const [mx, mz] of parksData?.trees || []) {
+    if (Math.abs(mx) > maxParkX - 4 || Math.abs(mz) > maxParkZ - 4) continue;
+    // Drawn roads are a little wider than real ones, so a row in the way steps back to the kerb
+    const spot = roadIndex ? roadIndex.moveToKerb(mx, mz, 2.2) : [mx, mz];
+    if (!spot) continue;
+    const [tx, tz] = spot;
+    const key = `${Math.round(tx / 5)},${Math.round(tz / 5)}`;
+    if (taken.has(key)) continue;
     const ty = getElevation(tx, tz);
     if (ty < 1.6) continue;
-    if (Math.hypot(tx - eiffelPt.x, tz - eiffelPt.z) < 72) continue;
-    if (buildingIndex && buildingIndex.isInsideBuilding(tx, tz, 1.5)) continue;
-    if (roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 0.2)) continue;
-    treeCoords.push([tx, ty, tz]);
+    if (buildingIndex && buildingIndex.isInsideBuilding(tx, tz, 2)) continue;
+    if (isBuilt(tx, tz)) continue;
+    taken.add(key);
+    const street = Boolean(roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 9));
+    spots.push([tx, ty, tz, street]);
   }
+  // Thin evenly over the whole city when there are more than the device should draw
+  const maxTrees = isLite ? 4500 : 12400;
+  const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
+  const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
 
   const treeCount = treeCoords.length;
   const puffGeo = isLite ? new THREE.OctahedronGeometry(3.8, 0) : new THREE.IcosahedronGeometry(3.8, 0);
@@ -298,7 +305,7 @@ void main() {
   canopyInst.castShadow = !isLite;
   canopyInst.receiveShadow = true;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, 5);
+  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, isLite ? 3 : 4, 1, true);
   trunkGeo.translate(0, 2.2, 0);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b523e, roughness: 0.95 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeCount));
@@ -306,8 +313,9 @@ void main() {
   const dummy = new THREE.Object3D();
   const treeSpecies = [];
   for (let i = 0; i < treeCount; i++) {
-    const [tx, ty, tz] = treeCoords[i];
-    const sc = 0.72 + ((i * 37) % 11) * 0.055;
+    const [tx, ty, tz, street] = treeCoords[i];
+    const vary = ((i * 37) % 11) / 10;
+    const sc = street ? 0.84 + vary * 0.12 : 0.72 + vary * 0.55; // avenue rows are clipped to one size
     const rot = (i * 2.1) % (Math.PI * 2);
 
     dummy.position.set(tx, ty - 0.2, tz);

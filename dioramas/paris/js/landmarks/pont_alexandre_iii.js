@@ -12,7 +12,7 @@ import { getAshlarTexture } from './shared.js';
  * - Ornate Belle Époque dark-bronze balustrade and 32 candelabra streetlamps with white globes
  * - Clear central navigation arch rising cleanly above water (y = 0.65) for Seine river boats
  */
-export function buildPontAlexandreIII(_getElevation) {
+export function buildPontAlexandreIII(getElevation) {
   const pos = latLonToXZ(48.86364, 2.31355); // Exact midpoint between OSM abutments (-381.3, -127.15)
   const root = new THREE.Group();
   root.name = 'Landmark_PontAlexandreIII';
@@ -62,26 +62,39 @@ export function buildPontAlexandreIII(_getElevation) {
   const halfW = 19.8; // ~40 m wide Beaux-Arts bridge
 
   // 1. Roadway deck & wide stone pedestrian sidewalks
-  const roadway = new THREE.Mesh(new THREE.BoxGeometry(26, 0.9, halfTotal * 2), deckMat);
-  roadway.position.set(0, deckY, 0);
-  roadway.receiveShadow = true;
-  root.add(roadway);
+  const flat = 54; // level to here, then down to the street at both ends
+  const slab = (w, h, x, lift, mat) => {
+    const level = new THREE.Mesh(new THREE.BoxGeometry(w, h, flat * 2), mat);
+    level.position.set(x, deckY + lift, 0);
+    level.receiveShadow = true;
+    root.add(level);
+    for (const sz of [-1, 1]) {
+      const a = root.rotation.y;
+      const end = sz * (halfTotal + 12);
+      const street = getElevation(pos.x + end * Math.sin(a), pos.z + end * Math.cos(a)) + 0.35;
+      const drop = deckY + 0.45 - street;
+      const run = halfTotal + 12 - flat;
+      const slope = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.hypot(run, drop) + 0.3), mat);
+      slope.position.set(x, deckY + lift - drop / 2, sz * (flat + run / 2));
+      slope.rotation.x = sz * Math.atan2(drop, run);
+      slope.receiveShadow = true;
+      root.add(slope);
+    }
+  };
+  slab(26, 0.9, 0, 0, deckMat);
 
   for (const sx of [-1, 1]) {
-    const walk = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.15, halfTotal * 2), walkMat);
-    walk.position.set(sx * 16.4, deckY + 0.12, 0);
-    walk.receiveShadow = true;
-    root.add(walk);
+    slab(7.2, 1.15, sx * 16.4, 0.12, walkMat);
     // Decorative steel parapet balustrade
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, halfTotal * 2 - 12), ironMat);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, flat * 2), ironMat);
     rail.position.set(sx * halfW, deckY + 1.25, 0);
     root.add(rail);
   }
 
-  // 2. Massive masonry shore abutments at north & south banks (z = ±64, keeping water span wide open!)
+  // 2. Massive masonry shore abutments at north & south banks (z = ±58, keeping water span wide open!)
   for (const sz of [-1, 1]) {
-    const abut = new THREE.Mesh(new THREE.BoxGeometry(43, 10.2, 24), stoneMat);
-    abut.position.set(0, deckY - 5.25, sz * 66);
+    const abut = new THREE.Mesh(new THREE.BoxGeometry(43, 10.2, 9), stoneMat);
+    abut.position.set(0, deckY - 5.25, sz * 58.5);
     abut.castShadow = true;
     abut.receiveShadow = true;
     root.add(abut);

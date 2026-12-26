@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getPalaceFacadeTextures } from './shared.js';
+import { getAshlarTexture } from './shared.js';
 
 /**
  * Landmark 3: Palais du Louvre & Cour Napoléon Pyramid
@@ -21,7 +21,7 @@ export function buildLouvre(getElevation) {
   // Real palace axis: east-southeast (+18.8 deg in XZ -> -18.8 deg Three.js rotation.y)
   root.rotation.y = (-18.8 * Math.PI) / 180;
 
-  const { map: facadeMap, emissiveMap: facadeEmissive } = getPalaceFacadeTextures();
+  const { map: facadeMap, emissiveMap: facadeEmissive } = createLouvreFacade();
   const ashlarTex = getAshlarTexture();
 
   const wallMat = new THREE.MeshStandardMaterial({
@@ -79,6 +79,7 @@ export function buildLouvre(getElevation) {
     roughness: 0.42,
     metalness: 0.72,
   });
+  const recessMat = new THREE.MeshStandardMaterial({ color: 0x2f3a47, roughness: 0.4 });
   const innerGlowMat = new THREE.MeshStandardMaterial({
     color: 0xf4dca8,
     emissive: new THREE.Color(0xffb84d),
@@ -86,54 +87,77 @@ export function buildLouvre(getElevation) {
     roughness: 0.5,
   });
 
-  // Helper: Renaissance palace wing with mansard/pitched slate pavilion roof & ridge trim
-  const addWing = (x1, x2, z1, z2, wallH, roofH = 7.5, isPavilion = false) => {
-    const w = Math.abs(x2 - x1);
-    const d = Math.abs(z2 - z1);
-    const cx = (x1 + x2) * 0.5;
-    const cz = (z1 + z2) * 0.5;
+  // A wing runs along its centre line from (ax, az) to (bx, bz). Windows keep one real size, whatever its length.
+  const BAY = 4.6;
+  const wing = (ax, az, bx, bz, depth, wallH, roofH = 7.5, pavilion = false) => {
+    const w = Math.hypot(bx - ax, bz - az);
+    const g = new THREE.Group();
+    g.position.set((ax + bx) / 2, 0, (az + bz) / 2);
+    g.rotation.y = -Math.atan2(bz - az, bx - ax);
+    root.add(g);
 
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
-    body.position.set(cx, wallH * 0.5, cz);
+    const bodyGeo = new THREE.BoxGeometry(w, wallH, depth);
+    const uv = bodyGeo.attributes.uv;
+    for (let i = 0; i < 24; i++) {
+      const length = i < 8 ? depth : w;
+      uv.setX(i, uv.getX(i) * Math.max(1, Math.round(length / BAY)) / 4);
+    }
+    const body = new THREE.Mesh(bodyGeo, wallMat);
+    body.position.y = wallH / 2;
     body.castShadow = true;
     body.receiveShadow = true;
-    root.add(body);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 1.1, depth + 1.2), stoneMat);
+    cornice.position.y = wallH + 0.3;
+    g.add(body, cornice);
 
-    // Cornice ledge
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, 1.4, d + 1.4), stoneMat);
-    cornice.position.set(cx, wallH + 0.4, cz);
-    root.add(cornice);
-
-    // Sloped slate mansard roof (4-sided frustum)
-    const topW = Math.max(2, w - roofH * 1.15);
-    const topD = Math.max(2, d - roofH * 1.15);
+    // Slate mansard with a flat crown
+    const inset = pavilion ? roofH * 0.42 : roofH * 0.62;
     const roofGeo = new THREE.CylinderGeometry(1, 1, roofH, 4, 1);
     roofGeo.rotateY(Math.PI / 4);
-    // Custom vertex scaling for rectangular frustum
-    const posAttr = roofGeo.attributes.position;
-    const sTopX = topW / Math.SQRT2;
-    const sTopZ = topD / Math.SQRT2;
-    const sBotX = (w + 0.6) / Math.SQRT2;
-    const sBotZ = (d + 0.6) / Math.SQRT2;
-    for (let i = 0; i < posAttr.count; i++) {
-      const y = posAttr.getY(i);
-      const isTop = y > 0;
-      posAttr.setX(i, posAttr.getX(i) * (isTop ? sTopX : sBotX));
-      posAttr.setZ(i, posAttr.getZ(i) * (isTop ? sTopZ : sBotZ));
+    const rp = roofGeo.attributes.position;
+    for (let i = 0; i < rp.count; i++) {
+      const cut = rp.getY(i) > 0 ? inset * 2 : -0.6;
+      rp.setX(i, (rp.getX(i) * Math.max(1.5, w - cut)) / Math.SQRT2);
+      rp.setZ(i, (rp.getZ(i) * Math.max(1.5, depth - cut)) / Math.SQRT2);
     }
     roofGeo.computeVertexNormals();
     const roof = new THREE.Mesh(roofGeo, slateRoofMat);
-    roof.position.set(cx, wallH + 1.0 + roofH * 0.5, cz);
+    roof.position.y = wallH + 0.8 + roofH / 2;
     roof.castShadow = true;
-    root.add(roof);
+    g.add(roof);
 
-    if (isPavilion) {
-      // Slim gilded crest ridge rail along the pavilion crown (not a wide solid slab)
-      const rw = topW >= topD ? Math.max(2.0, topW * 0.72) : 0.9;
-      const rd = topD > topW ? Math.max(2.0, topD * 0.72) : 0.9;
-      const crest = new THREE.Mesh(new THREE.BoxGeometry(rw, 1.1, rd), goldMat);
-      crest.position.set(cx, wallH + 1.5 + roofH, cz);
-      root.add(crest);
+    if (pavilion) {
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(Math.max(2, w - inset * 2), 0.9, 0.5), goldMat);
+      crest.position.y = wallH + 1.2 + roofH;
+      g.add(crest);
+      // Paired columns and a pediment on both long fronts
+      for (const e of [-1, 1]) {
+        for (let x = -w / 2 + 2; x <= w / 2 - 1.9; x += Math.max(3, (w - 4) / 6)) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, wallH * 0.62, 8), stoneMat);
+          col.position.set(x, wallH * 0.64, e * (depth / 2 + 0.45));
+          g.add(col);
+        }
+        const tri = new THREE.Shape([new THREE.Vector2(-w * 0.3, 0), new THREE.Vector2(w * 0.3, 0), new THREE.Vector2(0, 4.2)]);
+        const pediment = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 1.2, bevelEnabled: false }), stoneMat);
+        pediment.position.set(0, wallH + 0.8, e * (depth / 2) - 0.6);
+        g.add(pediment);
+      }
+      return;
+    }
+    // Stone dormers every other bay, and chimney stacks along the crown
+    for (let x = -w / 2 + BAY * 1.5; x < w / 2 - BAY; x += BAY * 2) {
+      for (const e of [-1, 1]) {
+        const dormer = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.1, 2.4), stoneMat);
+        dormer.position.set(x, wallH + 2.3, e * (depth / 2 - 1.3));
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.8, 0.1), recessMat);
+        pane.position.set(x, wallH + 2.4, e * (depth / 2 - 0.08));
+        g.add(dormer, pane);
+      }
+    }
+    for (let x = -w / 2 + 14; x < w / 2 - 8; x += 27) {
+      const stack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4, 1.3), stoneMat);
+      stack.position.set(x, wallH + roofH + 1.4, 0);
+      g.add(stack);
     }
   };
 
@@ -148,42 +172,43 @@ export function buildLouvre(getElevation) {
   carreePlaza.receiveShadow = true;
   root.add(carreePlaza);
 
-  // 1. COUR CARRÉE (4 wings around open 116 × 118 m courtyard, x: 125..295, z: -82..+94)
-  const cw = 26;
-  addWing(125, 125 + cw, -82, 94, 24.5, 8.0); // West Sully wing
-  addWing(295 - cw, 295, -82, 94, 24.5, 8.0); // East Perrault Colonnade wing
-  addWing(125, 295, -82, -82 + cw, 24.5, 8.0); // North Cour Carrée wing
-  addWing(125, 295, 94 - cw, 94, 24.5, 8.0); // South Cour Carrée wing
-  // Iconic Pavillon de l'Horloge (Sully center, facing Pyramid)
-  addWing(121, 154, -14, 26, 29.0, 12.5, true);
-  // Corner & center pavilions of Cour Carrée
-  addWing(122, 152, -85, -55, 27.0, 10.0, true);
-  addWing(122, 152, 66, 97, 27.0, 10.0, true);
-  addWing(266, 298, -85, -55, 27.0, 10.0, true);
-  addWing(266, 298, 66, 97, 27.0, 10.0, true);
-  // Central Cour Carrée fountain basin
+  // The wings follow the IGN outline of the palace, in metres from the Pyramid along the palace axis.
+  // 1. Cour Carrée, four wings around the square courtyard
+  wing(127, -68, 294, -68, 24, 23.5, 7.5);
+  wing(127, 79, 294, 79, 24, 23.5, 7.5);
+  wing(139, -56, 139, 67, 23, 23.5, 7.5);
+  wing(282, -56, 282, 67, 23, 23.5, 7.5);
+  wing(139, -12, 139, 24, 28, 29, 12, true); // Pavillon de l'Horloge
+  wing(282, -10, 282, 22, 27, 25.5, 6, true); // centre of Perrault's Colonnade
+  for (const x of [139, 282]) for (const z of [-68, 79]) wing(x - 14, z, x + 14, z, 27, 26, 10, true);
   const carreeBasin = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 9.2, 1.0, 16), poolWaterMat);
   carreeBasin.position.set(210, 0.55, 6);
   root.add(carreeBasin);
 
-  // 2. DENON WING (South, facing Seine: x: -138..+126, z: +62..+142) + Galerie du Bord de l'Eau / Pavillon de Flore
-  addWing(-136, 126, 62, 86, 23.0, 7.5); // Inner Cour Napoléon south wing
-  addWing(-136, 126, 118, 142, 23.5, 7.5); // Riverfront Grande Galerie
-  addWing(-136, -106, 62, 142, 25.0, 9.5, true); // Pavillon Mollien / Lesdiguières link
-  addWing(-14, 22, 58, 92, 27.5, 11.5, true); // Pavillon Denon centerpiece
-  // Western Grande Galerie extending to Pavillon de Flore (x: -378..-136, z: 108..138)
-  addWing(-376, -134, 108, 136, 23.0, 7.5);
-  addWing(-382, -346, 104, 142, 27.5, 11.5, true); // Pavillon de Flore
+  // 2. Denon wing and the long river gallery out to the Pavillon de Flore
+  wing(-90, 74, 128, 77, 22, 22.5);
+  wing(-190, 131, 117, 135, 17, 22);
+  wing(-372, 125, -190, 127, 22, 22);
+  wing(-80, 84, -80, 124, 20, 22);
+  wing(-3, 86, -3, 126, 25, 22);
+  wing(91, 86, 91, 127, 50, 22);
+  wing(-256, 121, -190, 121, 33, 24, 8);
+  wing(-19, 74, 17, 74, 28, 27, 11, true); // Pavillon Denon
+  wing(-91, 74, -68, 74, 26, 25.5, 10, true);
+  wing(66, 76, 90, 76, 26, 25.5, 10, true);
+  wing(-383, 126, -351, 126, 32, 28, 12, true); // Pavillon de Flore
 
-  // 3. RICHELIEU WING (North, along Rue de Rivoli: x: -104..+126, z: -152..-56) + Marsan western arm
-  addWing(-104, 126, -80, -56, 23.0, 7.5); // Inner Cour Napoléon north wing
-  addWing(-104, 126, -152, -126, 23.5, 7.5); // Rue de Rivoli facade
-  addWing(-104, -76, -152, -56, 25.0, 9.5, true); // West Richelieu pavilion
-  addWing(2, 34, -152, -56, 24.5, 8.5); // Central divider between Cour Marly & Cour Puget
-  addWing(-16, 20, -84, -52, 27.5, 11.5, true); // Pavillon Richelieu centerpiece
-  // Western Marsan Wing extending to Pavillon de Marsan (x: -344..-104, z: -176..-134)
-  addWing(-342, -102, -166, -138, 22.5, 7.0);
-  addWing(-348, -312, -172, -132, 27.0, 11.0, true); // Pavillon de Marsan
+  // 3. Richelieu wing and the Rue de Rivoli range out to the Pavillon de Marsan
+  wing(-84, -71, 128, -69, 21, 22.5);
+  wing(-342, -170, 118, -113, 25, 22.5);
+  wing(-73, -82, -73, -128, 21, 22);
+  wing(4, -80, 4, -124, 21, 22);
+  wing(78, -80, 78, -115, 13, 22);
+  wing(111, -80, 111, -112, 15, 22);
+  wing(-15, -72, 21, -72, 28, 27, 11, true); // Pavillon Richelieu
+  wing(-86, -73, -62, -73, 26, 25.5, 10, true);
+  wing(66, -71, 90, -71, 26, 25.5, 10, true);
+  wing(-347, -169, -315, -165, 32, 28, 12, true); // Pavillon de Marsan
 
   // 4. I. M. PEI'S LOUVRE PYRAMID (1989): 35.4 m square base, 21.6 m high
   const buildGlassPyramid = (px, pz, base, height, subdivisions) => {
@@ -304,4 +329,78 @@ export function buildLouvre(getElevation) {
   }
 
   return { group: root, update, setAppearance };
+}
+
+/** Four window bays and three storeys: ground arcade, main floor, attic. Drawn once, repeated along every wing. */
+function createLouvreFacade() {
+  const W = 512, H = 512;
+  const day = document.createElement('canvas');
+  const night = document.createElement('canvas');
+  day.width = night.width = W;
+  day.height = night.height = H;
+  const d = day.getContext('2d');
+  const n = night.getContext('2d');
+  n.fillStyle = '#000';
+  n.fillRect(0, 0, W, H);
+  d.fillStyle = '#e7ddc9';
+  d.fillRect(0, 0, W, H);
+  d.fillStyle = 'rgba(115, 100, 82, 0.13)';
+  for (let y = 0; y < H; y += 14) d.fillRect(0, y, W, 1.5);
+  const band = (y, h) => {
+    d.fillStyle = '#d3c7b0';
+    d.fillRect(0, y, W, h);
+    d.fillStyle = '#9f917a';
+    d.fillRect(0, y + h, W, 4);
+  };
+  band(0, 22);
+  band(142, 14);
+  band(318, 18);
+  const bay = W / 4;
+  const opening = (g, x, y, w, h, arched) => {
+    g.beginPath();
+    if (arched) { g.moveTo(x, y + h); g.lineTo(x, y + w / 2); g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); }
+    else g.rect(x, y, w, h);
+    g.closePath();
+    g.fill();
+  };
+  for (let i = 0; i < 4; i++) {
+    const x = i * bay;
+    d.fillStyle = '#f0e8d8';
+    d.fillRect(x - 9, 26, 18, 116);
+    d.fillRect(x - 9, 160, 18, 158);
+    d.fillStyle = 'rgba(120, 104, 84, 0.35)';
+    d.fillRect(x + 9, 26, 3, 116);
+    d.fillRect(x + 9, 160, 3, 158);
+    for (const [y, h, w, arched] of [[52, 76, 40, false], [188, 118, 46, false], [366, 146, 58, true]]) {
+      const wx = x + (bay - w) / 2;
+      d.fillStyle = '#c9bca4';
+      opening(d, wx - 7, y - 8, w + 14, h + 10, arched);
+      d.fillStyle = '#33404d';
+      opening(d, wx, y, w, h, arched);
+      d.strokeStyle = '#aeb3b1';
+      d.lineWidth = 3;
+      d.beginPath();
+      d.moveTo(x + bay / 2, y); d.lineTo(x + bay / 2, y + h);
+      for (let k = 1; k < 4; k++) { d.moveTo(wx, y + (h * k) / 4); d.lineTo(wx + w, y + (h * k) / 4); }
+      d.stroke();
+      if ((i * 5 + y) % 3) {
+        n.fillStyle = i % 2 ? '#ffc877' : '#ffd99a';
+        opening(n, wx + 2, y + 2, w - 4, h - 4, arched);
+      }
+    }
+    // Pediments over the main floor, curved and pointed in turn
+    d.fillStyle = '#d8ccb5';
+    d.beginPath();
+    if (i % 2) { d.moveTo(x + bay / 2 - 34, 182); d.lineTo(x + bay / 2, 162); d.lineTo(x + bay / 2 + 34, 182); }
+    else d.ellipse(x + bay / 2, 182, 34, 18, 0, Math.PI, 0);
+    d.fill();
+  }
+  const finish = (canvas) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = THREE.RepeatWrapping;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  return { map: finish(day), emissiveMap: finish(night) };
 }
