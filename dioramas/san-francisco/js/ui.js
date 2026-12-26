@@ -899,7 +899,8 @@ export function initUI(ctx) {
         const gap = cur.item.isSubLabel ? 24 : 28;
         const clash = () => placed.find((p) =>
           Math.abs(cur.sx - p.sx) < (cur.item.width + p.item.width) / 2 && Math.abs(cur.sy - p.sy) < gap);
-        for (let hit = clash(); hit && cur.sy - top <= maxNudge; hit = clash()) cur.sy = hit.sy + gap;
+        // The extra pixel matters: landing exactly on the gap can round to a clash with the same label, forever
+        for (let hit = clash(); hit && cur.sy - top <= maxNudge; hit = clash()) cur.sy = hit.sy + gap + 1;
         const cutOff = compact.matches && (cur.sx < cur.item.width / 2 || cur.sx > w - cur.item.width / 2);
         if (cutOff || cur.sy - top > maxNudge) {
           cur.item.el.style.display = 'none';
