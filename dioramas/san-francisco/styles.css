@@ -399,7 +399,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .time-slider-wrap { width: 120px; }
 }
 
-/* Phones either way up, and upright tablets: one Scene button opens everything else */
+/* Phones either way up, and upright tablets: one Menu button opens everything else, in three tabs */
 @media (max-width: 900px), (max-height: 560px) {
   :root { --edge: 12px; }
   .brand-card { padding: 6px 16px 8px 6px; }
@@ -420,53 +420,81 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
     inset: auto 0 0;
     z-index: 40;
     display: none;
+    grid-template-columns: repeat(6, 1fr);
+    align-content: start;
+    gap: 8px;
+    min-height: calc(334px + var(--safe-bottom)); /* the tallest tab, so the tabs stay put */
     max-height: 62vh;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 16px calc(20px + var(--safe-bottom));
+    padding: 12px 16px calc(16px + var(--safe-bottom));
     border-radius: 20px 20px 0 0;
     background: var(--card);
     box-shadow: 0 -8px 30px rgba(21, 36, 46, 0.2);
   }
-  .scene-panel.open { display: block; }
-  .scene-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .scene-head h2 { font-size: 24px; }
-  .scene-head .close-btn { width: 44px; height: 44px; margin: -4px -10px -4px 0; }
+  .scene-panel.open { display: grid; }
+  .scene-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .scene-tabs { flex: 1; display: flex; padding: 3px; border-radius: 99px; background: var(--tint); }
+  .scene-tab { flex: 1; }
+  .scene-head .close-btn { width: 44px; height: 44px; margin: 0 -10px 0 0; }
   .btn-label { display: inline; }
 
-  .hud-top-right, .hud-right-rail { position: static; max-width: none; overflow: visible; }
-  .scene-panel .hud-top-right > *, .scene-panel .hud-right-rail > *, .scene-panel .circle-btn { box-shadow: none; }
-  .hud-top-right { display: grid; justify-content: stretch; align-items: stretch; gap: 10px; }
-  .season-pill { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 0; border-radius: 0; background: none; }
-  .season-btn { min-height: 44px; padding: 0 14px; background: var(--tint); }
-  .season-btn.active:hover, .season-btn.active { background: var(--ink); }
-  .time-pill { padding: 6px 4px; background: none; }
+  /* The groups dissolve on phones: every control is a tile in its tab */
+  .hud-top-right, .hud-right-rail, .rail-stack, .extras, .season-pill { display: contents; }
+  .scene-panel[data-tab="scene"] [data-group]:not([data-group="scene"]),
+  .scene-panel[data-tab="camera"] [data-group]:not([data-group="camera"]),
+  .scene-panel[data-tab="more"] [data-group]:not([data-group="more"]) { display: none; }
+
+  .season-btn, .scene-panel .rail-btn, .scene-panel .circle-btn {
+    grid-column: span 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    height: 66px;
+    min-height: 0;
+    padding: 0 4px;
+    border-radius: 14px;
+    background: var(--tint);
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 1.2;
+    text-align: center;
+  }
+  .season-btn { height: 58px; }
+  .season-btn .dot { width: 12px; height: 12px; }
+  .season-btn.active, .season-btn.active:hover, .scene-panel .rail-btn.active, .scene-panel .circle-btn.active { background: var(--ink); color: var(--on-ink); }
+  .rail-text { width: auto; line-height: 20px; }
+  .compass-ring { width: 20px; height: 20px; }
+  .compass-n { top: -4px; }
+  .compass-needle { height: 13px; margin-top: 7px; }
+
+  .time-pill, .weather-pill-btn { grid-column: 1 / -1; box-shadow: none; }
+  .time-pill { padding: 6px 0; background: none; }
   .circle-play { width: 44px; height: 44px; }
   .time-slider-wrap { flex: 1; width: auto; }
+  .time-pill .mini-text-btn { width: 44px; height: 44px; background: var(--tint); }
   #time-slider { height: 10px; }
   #time-slider::-webkit-slider-thumb { width: 26px; height: 26px; }
   #time-slider::-moz-range-thumb { width: 20px; height: 20px; }
   .weather-pill-btn { justify-content: center; min-height: 44px; }
   .weather-pill-btn:not(.active) { background: var(--tint); }
-  .extras { display: grid; grid-template-columns: repeat(3, auto); gap: 8px; }
 
-  .hud-right-rail, .rail-stack { gap: 0 8px; }
-  .hud-right-rail { display: grid; grid-template-columns: repeat(2, 1fr); margin-top: 6px; }
-  .rail-stack { display: contents; }
-  .scene-panel .rail-btn, .scene-panel .circle-btn {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    height: 48px;
-    padding: 0 12px;
-    border-radius: 12px;
-    background: none;
-  }
-  .extras .circle-btn { justify-content: center; gap: 8px; border: 1px solid var(--line); border-radius: 99px; }
-  .scene-panel .rail-btn.active, .scene-panel .circle-btn.active { background: var(--ink); color: var(--on-ink); }
-  .scene-panel .compass-btn { gap: 6px; padding-left: 6px; }
+  /* Whole views first, then small adjustments. Rides first, then keeping and sharing */
+  #btn-reset-view, #btn-follow-ferry, #btn-follow-cablecar { order: 1; }
+  #btn-view-2d3d { order: 2; }
+  #btn-level-horizon { order: 3; }
+  #btn-snapshot, #compass-widget { order: 4; }
+  #btn-share, #btn-auto-orbit { order: 5; }
+  #btn-sound, #btn-labels-toggle { order: 6; }
+  #btn-help, #btn-zoom-out { order: 7; }
+  #btn-zoom-in { order: 8; }
+  .scene-panel #btn-zoom-out, .scene-panel #btn-zoom-in,
+  .scene-panel #btn-follow-ferry, .scene-panel #btn-follow-cablecar,
+  .scene-panel #btn-snapshot, .scene-panel #btn-share,
+  .scene-panel #btn-sound, .scene-panel #btn-help { grid-column: span 3; }
 
   .tour-drawer { inset: auto 0 0; z-index: 40; width: auto; max-height: 52vh; padding: 18px 18px calc(12px + var(--safe-bottom)); border-radius: 20px 20px 0 0; }
   .drawer-btn { min-height: 44px; }
@@ -475,10 +503,17 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .toast { bottom: calc(76px + var(--safe-bottom)); }
 }
 
+/* Upright phones: tour and modes share one full-width row */
+@media (max-width: 560px) {
+  .hud-top-left { right: var(--edge); }
+  .hud-tools { width: 100%; }
+  .hud-tools .pill-group, .hud-tools .seg-btn { flex: 1; }
+}
+
 /* Short, wide windows: panels go down the right side so the model stays in view */
 @media (max-height: 560px) {
   .hud-top-left { flex-direction: row; align-items: center; }
-  .scene-panel { inset: 0 0 0 auto; width: min(380px, 60vw); max-height: none; border-radius: 20px 0 0 20px; }
+  .scene-panel { inset: 0 0 0 auto; width: min(380px, 60vw); min-height: 0; max-height: none; border-radius: 20px 0 0 20px; }
   .tour-drawer { inset: 0 auto 0 0; width: min(340px, 50vw); max-height: none; border-radius: 0 20px 20px 0; overflow-y: auto; }
   .tour-list { overflow: visible; min-height: auto; }
   .fp-hint { top: 72px; }

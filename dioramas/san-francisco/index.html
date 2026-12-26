@@ -128,13 +128,20 @@
     </div>
   </header>
 
-  <button class="pill-btn scene-toggle" id="btn-scene" aria-expanded="false" aria-controls="scene-panel"><svg class="ico" aria-hidden="true"><use href="#i-scene"/></svg>Scene</button>
+  <button class="pill-btn scene-toggle" id="btn-scene" aria-expanded="false" aria-controls="scene-panel"><svg class="ico" aria-hidden="true"><use href="#i-scene"/></svg>Menu</button>
 
-  <!-- Look, time, weather and view tools. A bottom panel on phones, two groups on larger screens -->
-  <section class="scene-panel" id="scene-panel" aria-label="Scene and view">
-    <div class="scene-head"><h2>Scene</h2><button class="close-btn" id="btn-scene-close" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <!-- Season, time, weather and view tools. A bottom panel on phones, sorted into tabs by data-group; two groups on larger screens -->
+  <section class="scene-panel" id="scene-panel" data-tab="scene" aria-label="Menu">
+    <div class="scene-head">
+      <div class="scene-tabs" role="group" aria-label="Menu sections">
+        <button class="seg-btn scene-tab active" data-tab="scene" aria-pressed="true">Scene</button>
+        <button class="seg-btn scene-tab" data-tab="camera" aria-pressed="false">Camera</button>
+        <button class="seg-btn scene-tab" data-tab="more" aria-pressed="false">More</button>
+      </div>
+      <button class="close-btn" id="btn-scene-close" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
     <div class="hud-top-right">
-      <div class="season-pill" role="group" aria-label="Season or holiday">
+      <div class="season-pill" data-group="scene" role="group" aria-label="Season or holiday">
         <button class="season-btn appearance-btn active" data-appearance="normal"><span class="dot sf"></span>Everyday</button>
         <button class="season-btn appearance-btn" data-appearance="valentine"><span class="dot rose"></span>Valentine</button>
         <button class="season-btn appearance-btn" data-appearance="july4"><span class="dot patriot"></span>July 4</button>
@@ -142,43 +149,44 @@
         <button class="season-btn appearance-btn" data-appearance="christmas"><span class="dot xmas"></span>Christmas</button>
         <button class="season-btn appearance-btn" data-appearance="lunar"><span class="dot lunar"></span>Lunar New Year</button>
       </div>
-      <div class="time-pill">
+      <div class="time-pill" data-group="scene">
         <button class="circle-play" id="btn-time-play" aria-label="Play a day" title="Play or pause a whole day in two minutes (T)"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg></button>
         <span class="time-readout" id="time-readout">14:30</span>
         <div class="time-slider-wrap">
           <input type="range" id="time-slider" min="0" max="24" step="0.05" value="14.5" aria-label="Time of day" />
           <div class="time-ticks" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
         </div>
+        <button class="mini-text-btn" id="btn-speed" title="Speed of the day">1×</button>
       </div>
-      <button class="weather-pill-btn" id="btn-live-weather" aria-pressed="false" title="Match San Francisco's weather and time right now">
+      <button class="weather-pill-btn" data-group="scene" id="btn-live-weather" aria-pressed="false" title="Match San Francisco's weather and time right now">
         <span id="weather-ico"><svg class="ico" aria-hidden="true"><use href="#i-partly"/></svg></span><span id="weather-label">Live weather</span>
       </button>
       <div class="extras">
-        <button class="circle-btn" id="btn-sound" aria-pressed="false" title="Sound"><svg class="ico" aria-hidden="true"><use href="#i-mute"/></svg><span class="btn-label">Sound</span></button>
-        <button class="circle-btn" id="btn-share" title="Share this exact view"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg><span class="btn-label">Share view</span></button>
-        <button class="circle-btn" id="btn-help" title="Guide and sources"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg><span class="btn-label">Guide</span></button>
+        <button class="circle-btn" id="btn-sound" data-group="more" aria-pressed="false" title="Sound"><svg class="ico" aria-hidden="true"><use href="#i-mute"/></svg><span class="btn-label">Sound</span></button>
+        <button class="circle-btn" id="btn-share" data-group="more" title="Share this exact view"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg><span class="btn-label">Share view</span></button>
+        <button class="circle-btn" id="btn-help" data-group="more" title="Guide and sources"><svg class="ico" aria-hidden="true"><use href="#i-help"/></svg><span class="btn-label">Guide</span></button>
       </div>
     </div>
 
     <div class="hud-right-rail">
-      <button class="circle-btn compass-btn" id="compass-widget" title="Turn north to the top">
+      <button class="circle-btn compass-btn" id="compass-widget" data-group="camera" title="Turn north to the top">
         <span class="compass-ring" id="compass-ring"><span class="compass-n">N</span><span class="compass-needle"></span></span><span class="btn-label">North up</span>
       </button>
       <div class="rail-stack">
-        <button class="rail-btn" id="btn-zoom-in" title="Zoom in (+)"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="btn-label">Zoom in</span></button>
-        <button class="rail-btn" id="btn-zoom-out" title="Zoom out (−)"><svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg><span class="btn-label">Zoom out</span></button>
+        <button class="rail-btn" id="btn-zoom-in" data-group="camera" title="Zoom in (+)"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="btn-label">Zoom in</span></button>
+        <button class="rail-btn" id="btn-zoom-out" data-group="camera" title="Zoom out (−)"><svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg><span class="btn-label">Zoom out</span></button>
       </div>
       <div class="rail-stack">
-        <button class="rail-btn" id="btn-view-2d3d" title="Look straight down"><span class="rail-text" id="view-2d3d-text">2D</span><span class="btn-label">From above</span></button>
-        <button class="rail-btn" id="btn-auto-orbit" title="Turn slowly by itself"><svg class="ico" aria-hidden="true"><use href="#i-orbit"/></svg><span class="btn-label">Turntable</span></button>
-        <button class="rail-btn" id="btn-level-horizon" title="Lower the camera to a level view"><svg class="ico" aria-hidden="true"><use href="#i-level"/></svg><span class="btn-label">Level view</span></button>
-        <button class="rail-btn" id="btn-reset-view" title="Show the whole model"><svg class="ico" aria-hidden="true"><use href="#i-fit"/></svg><span class="btn-label">Whole model</span></button>
+        <button class="rail-btn" id="btn-view-2d3d" data-group="camera" title="Look straight down"><span class="rail-text" id="view-2d3d-text">2D</span><span class="btn-label">From above</span></button>
+        <button class="rail-btn" id="btn-auto-orbit" data-group="camera" title="Turn slowly by itself"><svg class="ico" aria-hidden="true"><use href="#i-orbit"/></svg><span class="btn-label">Turntable</span></button>
+        <button class="rail-btn" id="btn-level-horizon" data-group="camera" title="Lower the camera to a level view"><svg class="ico" aria-hidden="true"><use href="#i-level"/></svg><span class="btn-label">Level view</span></button>
+        <button class="rail-btn" id="btn-reset-view" data-group="camera" title="Show the whole model"><svg class="ico" aria-hidden="true"><use href="#i-fit"/></svg><span class="btn-label">Whole model</span></button>
       </div>
       <div class="rail-stack">
-        <button class="rail-btn active" id="btn-labels-toggle" title="Landmark labels"><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg><span class="btn-label">Labels</span></button>
-        <button class="rail-btn" id="btn-follow-ferry" title="Follow the bay ferry"><svg class="ico" aria-hidden="true"><use href="#i-ferry"/></svg><span class="btn-label">Follow ferry</span></button>
-        <button class="rail-btn" id="btn-follow-cablecar" title="Ride the cable car"><svg class="ico" aria-hidden="true"><use href="#i-cablecar"/></svg><span class="btn-label">Ride cable car</span></button>
-        <button class="rail-btn" id="btn-snapshot" title="Save a picture (PNG)"><svg class="ico" aria-hidden="true"><use href="#i-camera"/></svg><span class="btn-label">Save picture</span></button>
+        <button class="rail-btn active" id="btn-labels-toggle" data-group="camera" title="Landmark labels"><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg><span class="btn-label">Labels</span></button>
+        <button class="rail-btn" id="btn-follow-ferry" data-group="more" title="Follow the bay ferry"><svg class="ico" aria-hidden="true"><use href="#i-ferry"/></svg><span class="btn-label">Follow ferry</span></button>
+        <button class="rail-btn" id="btn-follow-cablecar" data-group="more" title="Ride the cable car"><svg class="ico" aria-hidden="true"><use href="#i-cablecar"/></svg><span class="btn-label">Ride cable car</span></button>
+        <button class="rail-btn" id="btn-snapshot" data-group="more" title="Save a picture (PNG)"><svg class="ico" aria-hidden="true"><use href="#i-camera"/></svg><span class="btn-label">Save picture</span></button>
       </div>
     </div>
   </section>
@@ -210,7 +218,7 @@
     <span class="keys-only"><strong>Shift</strong> faster</span>
     <span class="keys-only jetpack-only"><strong>Space</strong> up, <strong>Q</strong> down</span>
     <span class="keys-only"><strong>Esc</strong> back to the model</span>
-    <span class="touch-only">Move with the round pad. Drag anywhere else to look.</span>
+    <span class="touch-only">Round pad to move, drag to look</span>
   </div>
 
   <div id="toast" class="toast" role="status"></div>
@@ -231,7 +239,6 @@
     </div>
     <div class="traffic-pill">
       <button class="mini-icon-btn" id="btn-traffic-play" aria-label="Pause traffic and people" title="Pause or resume traffic and people (Space)"><svg class="ico" aria-hidden="true"><use href="#i-pause"/></svg></button>
-      <button class="mini-text-btn" id="btn-speed" title="Speed of the day">1×</button>
     </div>
   </div>
 
