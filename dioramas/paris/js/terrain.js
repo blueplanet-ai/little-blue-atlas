@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { isLite } from './device.js';
 
 /**
  * Watertight Paris architectural museum-diorama terrain:
  * - 10 m Mapzen/USGS SRTM Terrarium elevation offset by the Seine's surface level
- * - River bed carved from OSM water polygons; vertical limestone quay walls along every bank & island
+ * - Ground cut along the OSM water polygons over a flat river bed; vertical limestone quay walls along every bank & island
  * - Contoured 4-edge Parisian limestone geological strata skirt + solid bottom cap
  * - Seine river water shader with ripples, sky Fresnel reflection, sun glint & gentle bank foam
  * - Ornamental park basins (Tuileries, Palais-Royal, Trocadéro) seated cleanly on local ground
@@ -57,25 +58,6 @@ export function buildTerrain(terrainData, context = {}) {
   const group = new THREE.Group();
   group.name = 'TerrainGroup';
 
-  function getElevation(x, z) {
-    const u = (x + hw) / width_m;
-    const v = (z + hd) / depth_m;
-    if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
-    const fx = u * (grid_x - 1);
-    const fz = v * (grid_z - 1);
-    const ix = Math.min(grid_x - 2, Math.max(0, Math.floor(fx)));
-    const iz = Math.min(grid_z - 2, Math.max(0, Math.floor(fz)));
-    const tx = fx - ix;
-    const tz = fz - iz;
-    const h00 = smoothHeights[iz * grid_x + ix];
-    const h10 = smoothHeights[iz * grid_x + (ix + 1)];
-    const h01 = smoothHeights[(iz + 1) * grid_x + ix];
-    const h11 = smoothHeights[(iz + 1) * grid_x + (ix + 1)];
-    const h0 = h00 + (h10 - h00) * tx;
-    const h1 = h01 + (h11 - h01) * tx;
-    return h0 + (h1 - h0) * tz;
-  }
-
   // Exact river test using OSM water polygons for crisp bank checks
   const waterPolys = terrainData.water_polys || [];
   function isPointInRing(x, z, ring) {
@@ -106,6 +88,65 @@ export function buildTerrain(terrainData, context = {}) {
     return false;
   }
 
+  // The 10 m grid is too coarse to follow the river. So the ground carries on level past the bank,
+  // and a finer picture of the water outline cuts it off just behind the quay wall.
+  const MIN_QUAY = 4.8;
+  const landHeights = new Float32Array(smoothHeights.length);
+  let known = new Uint8Array(smoothHeights.length);
+  for (let i = 0; i < smoothHeights.length; i++) {
+    const h = smoothHeights[i];
+    if (h <= 0.35) continue;
+    // Upper quays and bridge ends stand clear of the river; higher ground is unchanged
+    landHeights[i] = h < MIN_QUAY + 2 ? MIN_QUAY + Math.max(0, h) ** 2 / (4 * (MIN_QUAY + 2)) * 1.1 : h;
+    landHeights[i] = Math.max(landHeights[i], h);
+    known[i] = 1;
+  }
+  for (let pass = 0; pass < 6; pass++) {
+    const next = known.slice();
+    for (let iz = 0; iz < grid_z; iz++) {
+      for (let ix = 0; ix < grid_x; ix++) {
+        const i = iz * grid_x + ix;
+        if (known[i]) continue;
+        let sum = 0, count = 0;
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const jx = ix + dx, jz = iz + dz;
+            if (jx < 0 || jz < 0 || jx >= grid_x || jz >= grid_z || !known[jz * grid_x + jx]) continue;
+            sum += landHeights[jz * grid_x + jx];
+            count++;
+          }
+        }
+        if (count) { landHeights[i] = sum / count; next[i] = 1; }
+      }
+    }
+    known = next;
+  }
+  for (let i = 0; i < known.length; i++) if (!known[i]) landHeights[i] = MIN_QUAY;
+
+  function sampleGrid(grid, x, z) {
+    const u = (x + hw) / width_m;
+    const v = (z + hd) / depth_m;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
+    const fx = u * (grid_x - 1);
+    const fz = v * (grid_z - 1);
+    const ix = Math.min(grid_x - 2, Math.floor(fx));
+    const iz = Math.min(grid_z - 2, Math.floor(fz));
+    const tx = fx - ix;
+    const tz = fz - iz;
+    const row = iz * grid_x + ix;
+    const h0 = grid[row] + (grid[row + 1] - grid[row]) * tx;
+    const h1 = grid[row + grid_x] + (grid[row + grid_x + 1] - grid[row + grid_x]) * tx;
+    return h0 + (h1 - h0) * tz;
+  }
+
+  const waterMask = createWaterMask(width_m, depth_m, waterPolys);
+  /** Street level, carried on level across the river. */
+  const getLandElevation = (x, z) => sampleGrid(landHeights, x, z);
+  /** Ground height, dropping straight to the river bed at the quay walls. */
+  const getElevation = (x, z) => (waterMask.isWet(x, z) ? riverbedY : getLandElevation(x, z));
+  /** Rounded banks, for cameras that glide over them. */
+  const getSmoothElevation = (x, z) => sampleGrid(smoothHeights, x, z);
+
   // 1. Main Terrain Mesh (Paris urban limestone/paving palette)
   const geo = new THREE.PlaneGeometry(width_m, depth_m, grid_x - 1, grid_z - 1);
   geo.rotateX(-Math.PI / 2);
@@ -113,10 +154,8 @@ export function buildTerrain(terrainData, context = {}) {
   const pos = geo.attributes.position;
   const surfaceY = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
-    const h = smoothHeights[i];
-    const y = h <= 0.35 ? riverbedY : h;
-    surfaceY[i] = y;
-    pos.setY(i, y);
+    surfaceY[i] = landHeights[i];
+    pos.setY(i, landHeights[i]);
   }
   geo.computeVertexNormals();
   const normalAttr = geo.attributes.normal;
@@ -130,13 +169,11 @@ export function buildTerrain(terrainData, context = {}) {
   const tmpColor = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
-    const h = smoothHeights[i];
+    const h = landHeights[i];
     const vx = pos.getX(i);
     const vz = pos.getZ(i);
-    if (h <= 0.35) {
-      tmpColor.copy(cRiverBed);
-    } else if (h < 4.5) {
-      tmpColor.copy(cQuayStone).lerp(cParisPave, Math.min(1, (h - 0.35) / 4.15));
+    if (h < 6.0) {
+      tmpColor.copy(cQuayStone).lerp(cParisPave, Math.max(0, Math.min(1, (h - MIN_QUAY) / 1.2)) * 0.5 + 0.5);
     } else {
       const t = Math.min(1, (h - 4.5) / 36.0);
       tmpColor.copy(cParisPave).lerp(cHighStone, t);
@@ -171,18 +208,26 @@ export function buildTerrain(terrainData, context = {}) {
   });
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uGroundAO = { value: groundAOTex };
+    shader.uniforms.uWaterMask = { value: waterMask.texture };
     shader.uniforms.uTerrainHalf = { value: new THREE.Vector2(hw, hd) };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nuniform vec2 uTerrainHalf;\nvarying vec2 vTerrainUV;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvTerrainUV = (position.xz + uTerrainHalf) / (uTerrainHalf * 2.0);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uGroundAO;\nvarying vec2 vTerrainUV;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat gAO = texture2D(uGroundAO, clamp(vTerrainUV, 0.0, 1.0)).r;\ndiffuseColor.rgb *= mix(0.76, 1.0, gAO);`);
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uGroundAO;\nuniform sampler2D uWaterMask;\nvarying vec2 vTerrainUV;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nif (texture2D(uWaterMask, vTerrainUV).r > 0.5) discard;\nfloat gAO = texture2D(uGroundAO, clamp(vTerrainUV, 0.0, 1.0)).r;\ndiffuseColor.rgb *= mix(0.76, 1.0, gAO);`);
   };
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
   terrainMesh.receiveShadow = true;
   terrainMesh.name = 'TerrainMesh';
   group.add(terrainMesh);
+
+  const bedGeo = new THREE.PlaneGeometry(width_m, depth_m);
+  bedGeo.rotateX(-Math.PI / 2);
+  const bedMesh = new THREE.Mesh(bedGeo, new THREE.MeshStandardMaterial({ color: cRiverBed, roughness: 0.95 }));
+  bedMesh.position.y = riverbedY;
+  bedMesh.name = 'SeineBed';
+  group.add(bedMesh);
 
   // 2. Vertical Stone Quay Walls along every Seine riverbank & island perimeter
   const quayChains = terrainData.quay_walls || [];
@@ -204,7 +249,7 @@ export function buildTerrain(terrainData, context = {}) {
         const dz = z2 - z1;
         const len = Math.hypot(dx, dz);
         if (len < 0.5) continue;
-        // Sample bank side height a few meters back from the waterline
+        // The wall rises to the street just behind it
         const nx = -dz / len;
         const nz = dx / len;
         const mx = (x1 + x2) * 0.5;
@@ -213,8 +258,8 @@ export function buildTerrain(terrainData, context = {}) {
         const lx = nx * sideSign;
         const lz = nz * sideSign;
 
-        const e1 = Math.max(2.6, Math.min(8.5, getElevation(x1 + lx * 10, z1 + lz * 10) + 0.35));
-        const e2 = Math.max(2.6, Math.min(8.5, getElevation(x2 + lx * 10, z2 + lz * 10) + 0.35));
+        const e1 = getLandElevation(x1 + lx, z1 + lz) + 0.3;
+        const e2 = getLandElevation(x2 + lx, z2 + lz) + 0.3;
         const yBot = riverbedY;
         const u0 = distAcc * 0.12;
         const u1 = (distAcc + len) * 0.12;
@@ -325,22 +370,26 @@ export function buildTerrain(terrainData, context = {}) {
     }
   }
 
-  const northEdge = [];
-  const southEdge = [];
-  for (let ix = 0; ix < grid_x; ix++) {
-    const iN = ix;
-    const iS = (grid_z - 1) * grid_x + ix;
-    northEdge.push({ x: pos.getX(iN), y: surfaceY[iN], z: pos.getZ(iN) });
-    southEdge.push({ x: pos.getX(iS), y: surfaceY[iS], z: pos.getZ(iS) });
-  }
-  const westEdge = [];
-  const eastEdge = [];
-  for (let iz = 0; iz < grid_z; iz++) {
-    const iW = iz * grid_x;
-    const iE = iz * grid_x + (grid_x - 1);
-    westEdge.push({ x: pos.getX(iW), y: surfaceY[iW], z: pos.getZ(iW) });
-    eastEdge.push({ x: pos.getX(iE), y: surfaceY[iE], z: pos.getZ(iE) });
-  }
+  // The slab's cut edges, sampled finely enough to show the quay walls in section
+  const edgeSamples = (along, place) => {
+    const count = Math.ceil(along / 2);
+    const out = [];
+    for (let i = 0; i <= count; i++) {
+      const [x, z] = place(-along / 2 + (along * i) / count);
+      const inX = Math.max(-hw + 0.5, Math.min(hw - 0.5, x));
+      const inZ = Math.max(-hd + 0.5, Math.min(hd - 0.5, z));
+      const y = getElevation(inX, inZ);
+      const last = out[out.length - 1];
+      if (last && Math.abs(last.y - y) > 2) out.push({ x, y: last.y, z });
+      const keep = i === 0 || i === count || i % 5 === 0 || (last && Math.abs(last.y - y) > 2);
+      if (keep) out.push({ x, y, z });
+    }
+    return out;
+  };
+  const northEdge = edgeSamples(width_m, (t) => [t, -hd]);
+  const southEdge = edgeSamples(width_m, (t) => [t, hd]);
+  const westEdge = edgeSamples(depth_m, (t) => [-hw, t]);
+  const eastEdge = edgeSamples(depth_m, (t) => [hw, t]);
 
   addPerimeterEdge(northEdge, true);
   addPerimeterEdge(southEdge, false);
@@ -581,8 +630,52 @@ diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
     waterMesh,
     studioFloor,
     getElevation,
+    getLandElevation,
+    getSmoothElevation,
     isWater,
     updateWater,
+  };
+}
+
+/** A fine picture of the river outline: a texture for the shader and a quick lookup for everything else. */
+function createWaterMask(width_m, depth_m, waterPolys) {
+  const cols = isLite ? 2048 : 4096;
+  const rows = Math.round((cols * depth_m) / width_m);
+  const canvas = document.createElement('canvas');
+  canvas.width = cols;
+  canvas.height = rows;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const px = cols / width_m;
+  ctx.setTransform(px, 0, 0, px, cols / 2, rows / 2);
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.6; // reaches under the coping of the quay walls
+  for (const poly of waterPolys) {
+    ctx.beginPath();
+    for (const ring of [poly.o, ...(poly.i || [])]) {
+      ring.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+    ctx.stroke();
+  }
+  const rgba = ctx.getImageData(0, 0, cols, rows).data;
+  const data = new Uint8Array(cols * rows);
+  for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4];
+  canvas.width = canvas.height = 1;
+  const texture = new THREE.DataTexture(data, cols, rows, THREE.RedFormat);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return {
+    texture,
+    isWet(x, z) {
+      const c = Math.floor((x + width_m / 2) * px);
+      const r = Math.floor((z + depth_m / 2) * px);
+      return c >= 0 && r >= 0 && c < cols && r < rows && data[r * cols + c] > 127;
+    },
   };
 }
 

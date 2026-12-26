@@ -11,7 +11,7 @@ import { OVERVIEW, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
  * - Walk Mode (G), Jetpack Mode (J), and Transit Follow Mode
  */
 export function createCameraController(camera, domElement, getElevation, raycastTargets, spatial = {}) {
-  const { buildingIndex = null, roadIndex = null } = spatial;
+  const { buildingIndex = null, roadIndex = null, getSmoothElevation = getElevation } = spatial;
   const DEFAULT_TARGET = new THREE.Vector3(...OVERVIEW.target);
   const DEFAULT_CAM = new THREE.Vector3();
 
@@ -724,21 +724,21 @@ export function createCameraController(camera, domElement, getElevation, raycast
       // Up close the circled point rides over the hills. From far away that would only nudge the view
       const near = THREE.MathUtils.clamp((2600 - pos.distanceTo(target)) / 2000, 0, 1);
       const restY = target.y - groundLift;
-      const lift = Math.max(0, getElevation(target.x + dx, target.z + dz) - restY) * near;
+      const lift = Math.max(0, getSmoothElevation(target.x + dx, target.z + dz) - restY) * near;
       tmpOffset.set(dx, lift - groundLift, dz);
       target.add(tmpOffset);
       pos.add(tmpOffset);
       groundLift = lift;
     }
 
-    const lowest = Math.max(0, getElevation(pos.x, pos.z)) + MODEL_CLEARANCE;
+    const lowest = Math.max(0, getSmoothElevation(pos.x, pos.z)) + MODEL_CLEARANCE;
     if (pos.y < lowest) {
       // Tip the camera up around the same point, so it keeps its distance
       tmpOffset.copy(pos).sub(target);
       tmpSpherical.setFromVector3(tmpOffset);
       tmpSpherical.phi = Math.acos(THREE.MathUtils.clamp((lowest - target.y) / tmpSpherical.radius, 0, 0.99));
       pos.copy(target).add(tmpOffset.setFromSpherical(tmpSpherical));
-      pos.y = Math.max(pos.y, Math.max(0, getElevation(pos.x, pos.z)) + MODEL_CLEARANCE);
+      pos.y = Math.max(pos.y, Math.max(0, getSmoothElevation(pos.x, pos.z)) + MODEL_CLEARANCE);
       camera.lookAt(target);
     }
   }

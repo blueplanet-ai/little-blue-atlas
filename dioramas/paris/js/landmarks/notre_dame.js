@@ -38,6 +38,13 @@ export function buildNotreDame(getElevation) {
     color: 0x4b433a,
     roughness: 0.94,
   });
+  const lancetMat = new THREE.MeshStandardMaterial({
+    color: 0x232d38,
+    emissive: new THREE.Color(0xffb85c),
+    emissiveIntensity: 0.0,
+    roughness: 0.35,
+  });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x5a3524, roughness: 0.8 });
   const leadRoofMat = new THREE.MeshStandardMaterial({
     color: 0x56606a,
     roughness: 0.56,
@@ -57,14 +64,15 @@ export function buildNotreDame(getElevation) {
     emissive: new THREE.Color(0xffcc55),
     emissiveIntensity: 0.0,
   });
+  const roseTex = createRoseWindowTexture();
   const roseGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x2b3e5e,
-    emissive: new THREE.Color(0xffb85c),
+    color: 0xffffff,
+    emissive: new THREE.Color(0xffd9a0),
     emissiveIntensity: 0.0,
     roughness: 0.25,
-    metalness: 0.25,
-    map: createRoseWindowTexture(),
-    emissiveMap: createRoseWindowTexture(),
+    metalness: 0.0,
+    map: roseTex,
+    emissiveMap: roseTex,
   });
 
   const addBox = (w, h, d, x, y, z, mat = stoneMat, rotZ = 0, rotY = 0) => {
@@ -76,6 +84,47 @@ export function buildNotreDame(getElevation) {
     m.receiveShadow = true;
     root.add(m);
     return m;
+  };
+
+  // Openings are drawn on the XY plane facing +z, then turned to face outwards
+  const place = (mesh, x, y, z, turn) => {
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = turn;
+    root.add(mesh);
+    return mesh;
+  };
+  const pointed = (w, h) => {
+    // Two arcs meeting in a point, as in a Gothic arch
+    const spring = h - w * 0.866;
+    const sh = new THREE.Shape();
+    sh.moveTo(-w / 2, 0);
+    sh.lineTo(-w / 2, spring);
+    sh.absarc(w / 2, spring, w, Math.PI, (Math.PI * 2) / 3, true);
+    sh.absarc(-w / 2, spring, w, Math.PI / 3, 0, true);
+    sh.lineTo(w / 2, 0);
+    return sh;
+  };
+  const addLancet = (w, h, x, y, z, turn) => place(new THREE.Mesh(new THREE.ShapeGeometry(pointed(w, h), 4), lancetMat), x, y, z, turn);
+  const addRose = (r, x, y, z, turn) => {
+    place(new THREE.Mesh(new THREE.CircleGeometry(r, 40), roseGlassMat), x, y, z, turn);
+    place(new THREE.Mesh(new THREE.TorusGeometry(r + 0.25, 0.45, 6, 40), stoneTrimMat), x, y, z, turn);
+  };
+  // Nested arches stepping back into the wall, with two doors and a carved tympanum
+  const addPortal = (x, z, w, h, turn) => {
+    const out = new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn));
+    for (let k = 0; k < 4; k++) {
+      const outer = pointed(w + 3.2 - k * 0.8, h + 2.6 - k * 0.65);
+      outer.holes.push(new THREE.Path(pointed(w + 2.4 - k * 0.8, h + 1.95 - k * 0.65).getPoints(6)));
+      const ring = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.45, bevelEnabled: false, curveSegments: 6 }), k % 2 ? stoneMat : stoneTrimMat);
+      const o = 1.35 - k * 0.42;
+      place(ring, x + out.x * o, 0.6, z + out.z * o, turn);
+    }
+    place(new THREE.Mesh(new THREE.ShapeGeometry(pointed(w, h), 6), stoneTrimMat), x + out.x * 0.1, 0.6, z + out.z * 0.1, turn);
+    for (const e of [-1, 1]) {
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.42, h * 0.52), doorMat);
+      const along = e * w * 0.23;
+      place(door, x + out.x * 0.16 + Math.cos(turn) * along, 0.6 + h * 0.26, z + out.z * 0.16 - Math.sin(turn) * along, turn);
+    }
   };
 
   // Grounding stone plinth (Parvis terrace)
@@ -128,10 +177,10 @@ export function buildNotreDame(getElevation) {
 
   // Transept Gothic gables, pinnacles & famous 13 m Rose Windows
   for (const sz of [-1, 1]) {
-    const rose = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 1.2, 16), roseGlassMat);
-    rose.rotation.x = Math.PI / 2;
-    rose.position.set(-2, 23.5, sz * 27.6);
-    root.add(rose);
+    addRose(6.4, -2, 23.5, sz * 27.55, sz > 0 ? 0 : Math.PI);
+    // A band of tall lancets below the rose, and a gable above
+    for (let k = -3; k <= 3; k++) addLancet(1.5, 7.5, -2 + k * 2.1, 8.6, sz * 27.56, sz > 0 ? 0 : Math.PI);
+    addPortal(-2, sz * 27.5, 5.2, 7.4, sz > 0 ? 0 : Math.PI);
     // Flanking corner turrets/pinnacles
     for (const sx of [-1, 1]) {
       addBox(2.4, 42, 2.4, -2 + sx * 9.5, 21, sz * 27.2, stoneTrimMat);
@@ -143,22 +192,25 @@ export function buildNotreDame(getElevation) {
 
   // 4. Monumental West Facade & Twin 69 m Bell Towers (x = -63 to -46)
   addBox(16, 44, 44, -55, 22, 0, stoneMat);
-  // 3 recessed pointed Gothic portals
-  for (const pz of [-13.5, 0, 13.5]) {
-    const pw = pz === 0 ? 8.2 : 6.8;
-    addBox(3.5, 13.5, pw, -62.4, 6.75, pz, recessMat);
-    const gable = new THREE.Mesh(new THREE.ConeGeometry(pw * 0.62, 6.2, 3), stoneTrimMat);
-    gable.rotation.y = Math.PI / 2;
-    gable.position.set(-63.2, 15.8, pz);
-    root.add(gable);
+  // Three deep portals, the central one of the Last Judgement the tallest
+  const west = -Math.PI / 2;
+  for (const pz of [-14.2, 0, 14.2]) addPortal(-63, pz, pz === 0 ? 8.4 : 7.0, pz === 0 ? 13.2 : 11.6, west);
+  // Gallery of Kings: 28 crowned statues, each under its own little arch
+  addBox(1.4, 0.9, 44.8, -63.3, 17.4, 0, stoneTrimMat);
+  addBox(1.4, 0.9, 44.8, -63.3, 22.4, 0, stoneTrimMat);
+  addBox(0.3, 4.2, 43.6, -63.0, 19.9, 0, recessMat);
+  for (let k = 0; k < 28; k++) {
+    const z = -21 + (k * 42) / 27;
+    const king = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 3.0, 6), stoneMat);
+    king.position.set(-63.5, 19.4, z);
+    const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), stoneMat);
+    head.position.set(-63.5, 21.2, z);
+    root.add(king, head);
+    if (k < 27) addBox(0.5, 4.1, 0.22, -63.5, 19.9, z + 42 / 54, stoneTrimMat);
   }
-  // Gallery of Kings horizontal frieze band
-  addBox(1.8, 3.2, 44.8, -63.1, 20.0, 0, stoneTrimMat);
-  // West Rose Window (10 m diameter)
-  const westRose = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.0, 1.4, 16), roseGlassMat);
-  westRose.rotation.z = Math.PI / 2;
-  westRose.position.set(-63.0, 29.0, 0);
-  root.add(westRose);
+  // West rose, just under 10 m across, between two pairs of tall windows
+  addRose(4.8, -63.15, 29.2, 0, west);
+  for (const e of [-1, 1]) for (const o of [-2.1, 2.1]) addLancet(3.2, 9.5, -63.1, 24.2, e * 14.5 + o, west);
   // Open arcaded Gallery of Chimeras
   addBox(2.0, 2.2, 44.8, -63.1, 36.2, 0, stoneTrimMat);
   addBox(2.0, 2.2, 44.8, -63.1, 43.8, 0, stoneTrimMat);
@@ -186,6 +238,22 @@ export function buildNotreDame(getElevation) {
     addBox(16.6, 2.2, 16.6, -55, 68.8, tz, stoneTrimMat);
   }
 
+  // One arch in the plane x = cx (turned by turn), from radius r0 at height y0 in to r1 at y1
+  const flyer = (cx, cz, turn, dir, r0, r1, y0, y1) => {
+    const sh = new THREE.Shape();
+    const steps = 6;
+    for (let i = 0; i <= steps; i++) { const t = i / steps; sh.lineTo(r0 + (r1 - r0) * t, y0 + (y1 - y0) * t + 1.3); }
+    for (let i = steps; i >= 0; i--) { const t = i / steps; sh.lineTo(r0 + (r1 - r0) * t, y0 + (y1 - y0) * (1 - (1 - t) ** 2) - (1 - t) * 2.4); }
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 1.1, bevelEnabled: false });
+    geo.translate(0, 0, -0.55);
+    geo.rotateY(dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+    const m = new THREE.Mesh(geo, stoneMat);
+    m.position.set(cx, 0, cz);
+    m.rotation.y = turn;
+    m.castShadow = true;
+    return m;
+  };
+
   // 5. Flying Buttresses (Arcs-Boutants) along Nave, Choir & Radiating Apse
   const buttressXs = [-40, -32, -24, -16, 12, 20, 28, 36];
   for (const bx of buttressXs) {
@@ -195,28 +263,31 @@ export function buildNotreDame(getElevation) {
       const pin = new THREE.Mesh(new THREE.ConeGeometry(1.2, 5.2, 4), stoneTrimMat);
       pin.position.set(bx, 28.6, sz * 23.2);
       root.add(pin);
-      // Sweeping upper & lower stone flying arches bridging to clerestory wall
-      const flyerHi = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.3, 13.0), stoneMat);
-      flyerHi.position.set(bx, 27.5, sz * 17.0);
-      flyerHi.rotation.x = sz * -0.42;
-      const flyerLo = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 12.6), stoneMat);
-      flyerLo.position.set(bx, 21.5, sz * 17.0);
-      flyerLo.rotation.x = sz * -0.36;
-      root.add(flyerHi, flyerLo);
+      // Two flying arches, springing from the pier up to the clerestory wall
+      root.add(flyer(bx, 0, 0, sz, 23.2, 11.2, 23.5, 29.5), flyer(bx, 0, 0, sz, 23.2, 11.2, 17.5, 23));
     }
   }
-  // Radiating flying buttresses around the eastern apse
-  for (let k = -2; k <= 2; k++) {
-    const a = (k * Math.PI) / 6;
+  // Clerestory and chapel windows between the buttresses
+  for (const x of [-44, -36, -28, -20, 16, 24, 32]) {
+    for (const sz of [-1, 1]) {
+      addLancet(3.6, 11, x, 21.5, sz * 11.05, sz > 0 ? 0 : Math.PI);
+      addLancet(3.8, 9.5, x, 5, sz * 23.05, sz > 0 ? 0 : Math.PI);
+    }
+  }
+  // The long flyers fanning out around the choir
+  for (let k = -3; k <= 3; k++) {
+    const a = (k * Math.PI) / 7.5;
     const ca = Math.cos(a), sa = Math.sin(a);
-    const px = 40 + ca * 23.2, pz = sa * 23.2;
-    addBox(2.8, 25, 2.4, px, 12.5, pz, stoneTrimMat, 0, -a);
-    const fx = 40 + ca * 17.0, fz = sa * 17.0;
-    const fly = new THREE.Mesh(new THREE.BoxGeometry(12.6, 1.3, 1.4), stoneMat);
-    fly.position.set(fx, 26.5, fz);
-    fly.rotation.y = -a;
-    fly.rotation.z = -0.38;
-    root.add(fly);
+    addBox(3.4, 25, 1.8, 40 + ca * 24.6, 12.5, sa * 24.6, stoneTrimMat, 0, -a);
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(1.1, 5, 4), stoneTrimMat);
+    pin.position.set(40 + ca * 24.6, 27.5, sa * 24.6);
+    root.add(pin, flyer(40, 0, Math.PI / 2 - a, 1, 24, 11, 22.5, 29.5));
+    if (k < 3) {
+      const m = a + Math.PI / 15;
+      const turn = Math.PI / 2 - m;
+      addLancet(3.0, 11, 40 + Math.cos(m) * 11.25, 21.5, Math.sin(m) * 11.25, turn);
+      addLancet(4.2, 9.5, 40 + Math.cos(m) * 23.4, 5, Math.sin(m) * 23.4, turn);
+    }
   }
 
   // 6. Iconic 96 m Crossing Spire (Flèche, Viollet-le-Duc / restored 2024)
@@ -250,7 +321,8 @@ export function buildNotreDame(getElevation) {
     stoneTrimMat.emissiveIntensity = g * 0.28;
     spireMat.emissiveIntensity = g * 0.05;
     goldMat.emissiveIntensity = g * 0.9;
-    roseGlassMat.emissiveIntensity = g * 1.45;
+    roseGlassMat.emissiveIntensity = g * 1.1;
+    lancetMat.emissiveIntensity = g * 0.55;
   }
 
   return { group: root, update, setAppearance };
@@ -282,37 +354,47 @@ function createLimestoneAshlarTexture() {
   return tex;
 }
 
+/** Stained glass in stone tracery: a central eye, twelve inner petals and twenty-four outer ones. */
 function createRoseWindowTexture() {
-  const s = 128;
+  const s = 512;
   const c = document.createElement('canvas');
   c.width = s; c.height = s;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#1e2738';
-  ctx.fillRect(0, 0, s, s);
-  const cx = s / 2, cy = s / 2;
-  const rings = [
-    { r: 58, col: '#b8324a' },
-    { r: 46, col: '#2f5cb8' },
-    { r: 32, col: '#d98a2b' },
-    { r: 18, col: '#3a78c8' },
-    { r: 8, col: '#f2c84b' },
-  ];
-  for (const rg of rings) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, rg.r, 0, Math.PI * 2);
-    ctx.fillStyle = rg.col;
-    ctx.fill();
-  }
-  ctx.strokeStyle = '#1f2329';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(a) * 60, cy + Math.sin(a) * 60);
-    ctx.stroke();
-  }
+  ctx.translate(s / 2, s / 2);
+  ctx.fillStyle = '#d8cbb4';
+  ctx.fillRect(-s / 2, -s / 2, s, s);
+  const glass = ['#7d2f5c', '#2f4f9e', '#a83246', '#3b6db5'];
+  const petals = (count, r0, r1, width, shift) => {
+    for (let i = 0; i < count; i++) {
+      ctx.save();
+      ctx.rotate(((i + shift) / count) * Math.PI * 2);
+      ctx.fillStyle = glass[(i + (count > 12 ? 1 : 0)) % glass.length];
+      ctx.beginPath();
+      ctx.moveTo(r0, -width * 0.32);
+      ctx.lineTo(r1 - width / 2, -width / 2);
+      ctx.arc(r1 - width / 2, 0, width / 2, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(r0, width * 0.32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(244, 205, 110, 0.85)';
+      ctx.beginPath();
+      ctx.arc((r0 + r1) / 2, 0, width * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+  petals(24, 142, 240, 32, 0.5);
+  petals(12, 50, 130, 34, 0);
+  ctx.fillStyle = '#2f4f9e';
+  ctx.beginPath();
+  ctx.arc(0, 0, 36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#eec35c';
+  ctx.beginPath();
+  ctx.arc(0, 0, 16, 0, Math.PI * 2);
+  ctx.fill();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }

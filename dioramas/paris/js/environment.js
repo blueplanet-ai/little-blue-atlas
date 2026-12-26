@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
-import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { createSheet, layPolygon } from './streets.js';
+import { buildThemes } from './themes.js';
+import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 /**
  * Paris daylight rig, OSM park & garden lawns (preserving holes), real OSM boulevard & park trees,
  * drifting morning mist, winter snow/rain, autumn falling leaves, and 14 July fireworks by the Eiffel Tower.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, buildingIndex = null } = spatial;
+  const { roadIndex = null, pathIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -199,97 +201,51 @@ void main() {
   // 2. OSM Parks & Gardens (Champ de Mars, Tuileries, Esplanade des Invalides, Trocadéro, Champs-Élysées)
   const maxParkX = WORLD_WIDTH / 2 - 2.0;
   const maxParkZ = WORLD_DEPTH / 2 - 2.0;
-  const parkPos = [];
-  const parkUV = [];
-
+  const lawns = createSheet();
   for (const park of parksData?.parks || []) {
     const pts = park.p;
-    if (!pts || pts.length < 3) continue;
-    let cx = 0, cz = 0;
-    let outOfBounds = false;
-    for (const [px, pz] of pts) {
-      cx += px; cz += pz;
-      if (Math.abs(px) > maxParkX || Math.abs(pz) > maxParkZ) outOfBounds = true;
-    }
-    cx /= pts.length; cz /= pts.length;
-    if (outOfBounds) continue;
-    const cy = getElevation(cx, cz);
-    if (cy < 0.8) continue;
-
-    let sa = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x1, z1] = pts[i];
-      const [x2, z2] = pts[(i + 1) % pts.length];
-      sa += x1 * z2 - x2 * z1;
-    }
-    const ordered = sa > 0 ? pts.slice().reverse() : pts;
-    const contour2D = ordered.map(([px, pz]) => new THREE.Vector2(px, -pz));
-    const holesRaw = park.i || [];
-    const holes2D = holesRaw.map((h) => h.map(([px, pz]) => new THREE.Vector2(px, -pz)));
-    const allPts = ordered.concat(...holesRaw);
-    try {
-      const tris = THREE.ShapeUtils.triangulateShape(contour2D, holes2D);
-      for (let t = 0; t < tris.length; t++) {
-        const [ia, ib, ic] = tris[t];
-        const pa = allPts[ia], pb = allPts[ib], pc = allPts[ic];
-        if (!pa || !pb || !pc) continue;
-        const triElev = getElevation((pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3);
-        if (triElev < 0.7) continue;
-        const ay = Math.max(1.8, getElevation(pa[0], pa[1])) + 0.16;
-        const by = Math.max(1.8, getElevation(pb[0], pb[1])) + 0.16;
-        const cyv = Math.max(1.8, getElevation(pc[0], pc[1])) + 0.16;
-        const ny = (pb[1] - pa[1]) * (pc[0] - pa[0]) - (pb[0] - pa[0]) * (pc[1] - pa[1]);
-        if (ny >= 0) {
-          parkPos.push(pa[0], ay, pa[1], pb[0], by, pb[1], pc[0], cyv, pc[1]);
-          parkUV.push(pa[0] * 0.04, pa[1] * 0.04, pb[0] * 0.04, pb[1] * 0.04, pc[0] * 0.04, pc[1] * 0.04);
-        } else {
-          parkPos.push(pa[0], ay, pa[1], pc[0], cyv, pc[1], pb[0], by, pb[1]);
-          parkUV.push(pa[0] * 0.04, pa[1] * 0.04, pc[0] * 0.04, pc[1] * 0.04, pb[0] * 0.04, pb[1] * 0.04);
-        }
-      }
-    } catch {
-      // skip degenerate park polygon
-    }
+    if (!pts || pts.length < 3 || pts.some(([x, z]) => Math.abs(x) > maxParkX || Math.abs(z) > maxParkZ)) continue;
+    const middle = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]);
+    if (getElevation(...middle) < 0.8) continue;
+    layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, getElevation(x, z)) + 0.16);
   }
 
-  let parkMat = null;
-  if (parkPos.length > 0) {
-    const parkGeo = new THREE.BufferGeometry();
-    parkGeo.setAttribute('position', new THREE.Float32BufferAttribute(parkPos, 3));
-    parkGeo.setAttribute('uv', new THREE.Float32BufferAttribute(parkUV, 2));
-    parkGeo.computeVertexNormals();
-    parkMat = new THREE.MeshStandardMaterial({
-      color: APPEARANCES.normal.parkColor,
-      map: createParkLawnTexture(),
-      roughness: 0.92,
-      metalness: 0.02,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const parkMesh = new THREE.Mesh(parkGeo, parkMat);
-    parkMesh.receiveShadow = true;
-    parkMesh.name = 'OSMParkLawns';
-    group.add(parkMesh);
-  }
+  const parkMat = new THREE.MeshStandardMaterial({
+    color: APPEARANCES.normal.parkColor,
+    map: createParkLawnTexture(),
+    roughness: 0.92,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  group.add(lawns.mesh('OSMParkLawns', parkMat, 25));
 
-  // 3. Real Parisian street & park trees from OSM (`parksData.trees`), filtered clear of buildings & water
-  const rawTrees = parksData?.trees || [];
-  const treeCoords = [];
-  const treeStride = isLite ? 5 : 3;
-  const maxTrees = isLite ? 1200 : 3400;
+  // 3. Street and park trees mapped in OpenStreetMap, kept off roads, buildings, landmarks and the Métro
   const eiffelPt = latLonToXZ(48.85837, 2.29448);
-
-  for (let i = 0; i < rawTrees.length && treeCoords.length < maxTrees; i += treeStride) {
-    const [tx, tz] = rawTrees[i];
-    if (Math.abs(tx) > maxParkX - 4 || Math.abs(tz) > maxParkZ - 4) continue;
+  const spots = [];
+  const taken = new Set();
+  for (const [mx, mz] of parksData?.trees || []) {
+    if (Math.abs(mx) > maxParkX - 4 || Math.abs(mz) > maxParkZ - 4) continue;
+    // Drawn roads are a little wider than real ones, so a row in the way steps back to the kerb
+    const beside = pathIndex ? pathIndex.moveToKerb(mx, mz, 1.2) || [mx, mz] : [mx, mz];
+    const spot = roadIndex ? roadIndex.moveToKerb(...beside, 2.2) : beside;
+    if (!spot) continue;
+    const [tx, tz] = spot;
+    const key = `${Math.round(tx / 5)},${Math.round(tz / 5)}`;
+    if (taken.has(key)) continue;
     const ty = getElevation(tx, tz);
     if (ty < 1.6) continue;
-    if (Math.hypot(tx - eiffelPt.x, tz - eiffelPt.z) < 72) continue;
-    if (buildingIndex && buildingIndex.isInsideBuilding(tx, tz, 1.5)) continue;
-    if (roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 0.2)) continue;
-    treeCoords.push([tx, ty, tz]);
+    if (buildingIndex && buildingIndex.isInsideBuilding(tx, tz, 2)) continue;
+    if (isBuilt(tx, tz)) continue;
+    taken.add(key);
+    const street = Boolean(roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 9));
+    spots.push([tx, ty, tz, street]);
   }
+  // Thin evenly over the whole city when there are more than the device should draw
+  const maxTrees = isLite ? 4500 : 11900;
+  const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
+  const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
 
   const treeCount = treeCoords.length;
   const puffGeo = isLite ? new THREE.OctahedronGeometry(3.8, 0) : new THREE.IcosahedronGeometry(3.8, 0);
@@ -298,7 +254,7 @@ void main() {
   canopyInst.castShadow = !isLite;
   canopyInst.receiveShadow = true;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, 5);
+  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, isLite ? 3 : 4, 1, true);
   trunkGeo.translate(0, 2.2, 0);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b523e, roughness: 0.95 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeCount));
@@ -306,8 +262,9 @@ void main() {
   const dummy = new THREE.Object3D();
   const treeSpecies = [];
   for (let i = 0; i < treeCount; i++) {
-    const [tx, ty, tz] = treeCoords[i];
-    const sc = 0.72 + ((i * 37) % 11) * 0.055;
+    const [tx, ty, tz, street] = treeCoords[i];
+    const vary = ((i * 37) % 11) / 10;
+    const sc = street ? 0.84 + vary * 0.12 : 0.72 + vary * 0.55; // avenue rows are clipped to one size
     const rot = (i * 2.1) % (Math.PI * 2);
 
     dummy.position.set(tx, ty - 0.2, tz);
@@ -335,19 +292,25 @@ void main() {
   }
   if (treeCount > 0) group.add(canopyInst, trunkInst);
 
+  // Most trees near the Eiffel Tower and Notre-Dame, and a few elsewhere, flower in spring
+  const orchards = [[eiffelPt, 420], [latLonToXZ(48.85297, 2.3499), 210]];
+  const isCherry = treeCoords.map(([x, , z], i) => {
+    const near = orchards.some(([p, reach]) => Math.hypot(p.x - x, p.z - z) < reach);
+    return near ? i % 5 !== 0 : i % 13 === 0;
+  });
   const tmpTreeCol = new THREE.Color();
   const tmpPuffCol = new THREE.Color();
   function applyTreePalette(themeObj) {
-    const pal = themeObj.treePalette;
+    const { treePalette, blossom } = themeObj;
     for (let i = 0; i < treeCount; i++) {
-      tmpTreeCol.setHex(pal[treeSpecies[i]]);
+      tmpTreeCol.setHex(blossom && isCherry[i] ? blossom[treeSpecies[i] % blossom.length] : treePalette[treeSpecies[i]]);
       for (let p = 0; p < 2; p++) {
         tmpPuffCol.copy(tmpTreeCol).multiplyScalar(p === 0 ? 1.04 : 0.92);
         canopyInst.setColorAt(i * 2 + p, tmpPuffCol);
       }
     }
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-    if (parkMat) parkMat.color.setHex(themeObj.parkColor);
+    parkMat.color.setHex(themeObj.parkColor);
   }
   applyTreePalette(APPEARANCES.normal);
 
@@ -403,18 +366,14 @@ void main() {
   const snowMat = new THREE.PointsMaterial({ color: 0xffffff, map: softDotTex, size: 6.5, transparent: true, opacity: 0.0, depthWrite: false });
   group.add(new THREE.Points(snowGeo, snowMat));
 
-  // 7. Autumn Falling Leaves
+  // 7. Falling leaves in autumn, petals in spring
   const leavesCount = 720;
   const leavesPos = new Float32Array(leavesCount * 3);
   const leavesCol = new Float32Array(leavesCount * 3);
-  const leafPal = [0xc85a2e, 0xe08d34, 0x9e3422, 0xe6b544];
-  const lCol = new THREE.Color();
   for (let i = 0; i < leavesCount; i++) {
     leavesPos[i * 3] = (Math.random() - 0.5) * WORLD_WIDTH * 0.94;
     leavesPos[i * 3 + 1] = Math.random() * 460;
     leavesPos[i * 3 + 2] = (Math.random() - 0.5) * WORLD_DEPTH * 0.94;
-    lCol.setHex(leafPal[i % leafPal.length]);
-    leavesCol[i * 3] = lCol.r; leavesCol[i * 3 + 1] = lCol.g; leavesCol[i * 3 + 2] = lCol.b;
   }
   const leavesGeo = new THREE.BufferGeometry();
   leavesGeo.setAttribute('position', new THREE.BufferAttribute(leavesPos, 3));
@@ -437,7 +396,7 @@ void main() {
   const fwPalette = [0x2f74ff, 0xffffff, 0xff3b3b, 0xffd24c];
   const fwBursts = [];
   for (let b = 0; b < fwCenters.length; b++) {
-    const pCount = 54;
+    const pCount = 140;
     const basePos = new Float32Array(pCount * 3);
     const dirs = new Float32Array(pCount * 3);
     for (let k = 0; k < pCount; k++) {
@@ -453,7 +412,7 @@ void main() {
     const mat = new THREE.PointsMaterial({
       color: fwPalette[b % fwPalette.length],
       map: softDotTex,
-      size: 24.0,
+      size: 19.0,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
@@ -473,26 +432,32 @@ void main() {
   group.add(fireworksGroup);
   scene.add(group);
 
-  let currentSeason = 'spring';
-  let currentAppearance = 'normal';
-  let useSeasonOverride = false;
-  let liveWeather = null;
+  const themes = buildThemes({
+    trees: treeCoords,
+    heightAt: getElevation,
+    isOnRoad: (x, z, pad) => Boolean(roadIndex?.isOnRoadAsphalt(x, z, pad)),
+    isBuilding: (x, z) => Boolean(buildingIndex?.isInsideBuilding(x, z, 0)),
+    dotTexture: softDotTex,
+  });
+  group.add(themes.group);
 
-  function setSeason(seasonKey) {
-    if (!SEASONS[seasonKey]) return;
-    currentSeason = seasonKey;
-    useSeasonOverride = true;
-    applyTreePalette(SEASONS[seasonKey]);
-    fireworksGroup.visible = false;
-  }
+  let currentAppearance = 'normal';
+  let liveWeather = null;
 
   function setAppearance(themeId) {
     if (!APPEARANCES[themeId]) return;
     currentAppearance = themeId;
-    useSeasonOverride = false;
     const app = APPEARANCES[themeId];
     applyTreePalette(app);
-    fireworksGroup.visible = Boolean(app.fireworks);
+    themes.set(themeId);
+    if (app.leafPalette) {
+      const attr = leavesGeo.attributes.color;
+      for (let i = 0; i < leavesCount; i++) {
+        tmpTreeCol.setHex(app.leafPalette[i % app.leafPalette.length]);
+        attr.setXYZ(i, tmpTreeCol.r, tmpTreeCol.g, tmpTreeCol.b);
+      }
+      attr.needsUpdate = true;
+    }
   }
 
   function setLiveWeather(weather) {
@@ -550,7 +515,7 @@ void main() {
     const nightFactor = 1 - dayFactor;
     const twilight = Math.exp(-Math.pow((sunElev - 0.04) * 5.0, 2));
 
-    const activeTheme = useSeasonOverride ? SEASONS[currentSeason] : APPEARANCES[currentAppearance];
+    const activeTheme = APPEARANCES[currentAppearance];
     const skyCfg = APPEARANCES[currentAppearance]?.sky || APPEARANCES.normal.sky;
     const isOvercast = liveWeather ? liveWeather.isOvercast : (currentAppearance === 'christmas');
     const twilightAtten = isOvercast ? 0.38 : 1.0;
@@ -622,7 +587,7 @@ void main() {
       }
     }
 
-    const effRain = liveWeather ? liveWeather.rainIntensity : (activeTheme.rainIntensity || 0);
+    const effRain = liveWeather ? liveWeather.rainIntensity : 0;
     rainMat.opacity = effRain * 0.55;
     if (effRain > 0.01) {
       const arr = rainGeo.attributes.position.array;
@@ -666,6 +631,9 @@ void main() {
       leavesGeo.attributes.position.needsUpdate = true;
     }
 
+    themes.update(elapsed, nightFactor);
+
+    fireworksGroup.visible = Boolean(activeTheme.fireworks) && nightFactor > 0.5;
     if (fireworksGroup.visible) {
       for (const fw of fwBursts) {
         const localT = (elapsed + fw.phase) % fw.period;
@@ -686,7 +654,7 @@ void main() {
     return { dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
-  return { skyDome, cloudGroup, setSeason, setAppearance, setLiveWeather, updateEnvironment };
+  return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment };
 }
 
 function createSoftPuffTexture() {

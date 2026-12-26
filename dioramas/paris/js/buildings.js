@@ -18,7 +18,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85826, lon: 2.29448, r: 94 }, // Eiffel Tower
   { lat: 48.85298, lon: 2.35003, hw: 70, hd: 34, rot: (-26.2 * Math.PI) / 180 }, // Notre-Dame de Paris
   { lat: 48.86077, lon: 2.33709, hw: 212, hd: 154, rot: (-18.8 * Math.PI) / 180 }, // Louvre Cour Carrée, Denon & Richelieu
-  { lat: 48.86170, lon: 2.33363, hw: 138, hd: 38, rot: (-18.8 * Math.PI) / 180 }, // Louvre Marsan western north arm
+  { lat: 48.86256, lon: 2.33503, hw: 246, hd: 24, rot: (-25.7 * Math.PI) / 180 }, // Louvre range along the Rue de Rivoli
   { lat: 48.85923, lon: 2.33195, hw: 138, hd: 34, rot: (-18.8 * Math.PI) / 180 }, // Louvre Flore western south arm
   { lat: 48.87379, lon: 2.29503, r: 44 }, // Arc de Triomphe
   { lat: 48.86200, lon: 2.28868, hw: 205, hd: 58, rot: Math.PI / 4 }, // Trocadéro / Palais de Chaillot
@@ -26,7 +26,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.86600, lon: 2.31479, hw: 62, hd: 72, rot: (-4.5 * Math.PI) / 180 }, // Petit Palais
   { lat: 48.86364, lon: 2.31355, hw: 30, hd: 84, rot: (-4.5 * Math.PI) / 180 }, // Pont Alexandre III abutments
   { lat: 48.85596, lon: 2.31261, hw: 138, hd: 150, rot: (-4.5 * Math.PI) / 180 }, // Les Invalides & Dôme
-  { lat: 48.86563, lon: 2.32124, hw: 112, hd: 118, rot: (-18.5 * Math.PI) / 180 }, // Place de la Concorde
+  { lat: 48.86547, lon: 2.32113, hw: 112, hd: 118, rot: (-18.5 * Math.PI) / 180 }, // Place de la Concorde
   { lat: 48.85994, lon: 2.32673, hw: 94, hd: 44, rot: (-24.1 * Math.PI) / 180 }, // Musée d'Orsay
   { lat: 48.87196, lon: 2.33172, hw: 58, hd: 84, rot: (15.0 * Math.PI) / 180 }, // Palais Garnier
 ];
