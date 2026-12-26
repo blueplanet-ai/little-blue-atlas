@@ -77,8 +77,8 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   // without it, people follow the ground.
   const squares = [
     { id: 'union-square', count: 30, areas: [[-20, 20, -35, -21], [-20, 20, 25, 37]] },
-    { lat: 37.77945, lon: -122.41755, count: 44, areas: [[-60, 38, -38, -7], [-60, 38, 19, 52]] }, // Civic Center Plaza
-    { id: 'ghirardelli-square', count: 22, areas: [[-19, 19, -16, -12], [-19, 19, 9, 14]], floors: [[-7, -9, 0.5], [-7, 12, 0.5]] },
+    { lat: 37.77945, lon: -122.41755, count: 44, areas: [[-52, 46, -24, -13], [-52, 46, 13, 24]] }, // Civic Center Plaza
+    { id: 'ghirardelli-square', count: 22, areas: [[-19, 19, -16, -12], [-19, 19, 9, 14]], terraceLifts: [0.55, 2.55] },
   ];
   const gridCos = Math.cos(0.156);
   const gridSin = Math.sin(0.156);
@@ -86,7 +86,8 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     const place = sq.id ? LANDMARKS.find((l) => l.id === sq.id) : sq;
     const c = latLonToXZ(place.lat, place.lon);
     const toWorld = (lx, lz) => [c.x + lx * gridCos + lz * gridSin, c.z - lx * gridSin + lz * gridCos];
-    const floorYs = sq.floors?.map(([fx, fz, lift]) => getElevation(...toWorld(fx, fz)) + lift);
+    const ghirBaseY = sq.terraceLifts ? Math.max(1.2, getElevation(c.x, c.z) - 1.0) : null;
+    const floorYs = sq.terraceLifts?.map((lift) => ghirBaseY + lift);
     for (let i = 0; i < sq.count; i++) {
       const [xa, xb, za, zb] = sq.areas[i % 2];
       const pick = (n, from, to) => from + (((i + 1) * n) % 100) / 100 * (to - from);

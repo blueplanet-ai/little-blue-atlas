@@ -1740,12 +1740,16 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     group.add(pilingInst);
   }
 
-  // 3b. Continuous Embarcadero Concrete Seawall & Stone Promenade Apron (closes SRTM shoreline notches)
+  // 3b. Continuous Embarcadero Concrete Seawall & Stone Promenade Apron (textured, closes SRTM shoreline notches)
   const ferryCenter = latLonToXZ(37.7955, -122.3937);
   const seawallGeoms = [];
+  const seawallBollards = [];
+  const seawallBenches = [];
   const swTopY = 2.32;
   const swBotY = -2.2;
   const inlandPt = latLonToXZ(37.795356, -122.407979);
+  let swSegDist = 0;
+  let lastFurnDist = -999;
   for (const r of roads) {
     if ((r.n || '').toLowerCase() !== 'the embarcadero' || !r.p || r.p.length < 2) continue;
     const roadW = getRoadWidth(r);
@@ -1762,6 +1766,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       const fwdX = segDx / segLen;
       const fwdZ = segDz / segLen;
       const steps = Math.max(1, Math.ceil(segLen / 14.0));
+      const subLen = segLen / steps;
       for (let s = 0; s < steps; s++) {
         const t0 = s / steps;
         const t1 = (s + 1) / steps;
@@ -1788,6 +1793,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
         const pBx = x1 + nx * d1, pBz = z1 + nz * d1;
         const pCx = x2 + nx * d1, pCz = z2 + nz * d1;
         const pDx = x2 + nx * d0, pDz = z2 + nz * d0;
+        const u0 = swSegDist / 10.0;
+        const u1 = (swSegDist + subLen) / 10.0;
+        swSegDist += subLen;
         const crossY = nz * fwdX - nx * fwdZ;
         const topVerts = crossY >= 0
           ? [
@@ -1798,24 +1806,37 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
               pAx, swTopY, pAz, pCx, swTopY, pCz, pBx, swTopY, pBz,
               pAx, swTopY, pAz, pDx, swTopY, pDz, pCx, swTopY, pCz,
             ];
+        const topUvs = crossY >= 0
+          ? [u0, 0, u0, 1, u1, 1, u0, 0, u1, 1, u1, 0]
+          : [u0, 0, u1, 1, u0, 1, u0, 0, u1, 0, u1, 1];
         const wallVerts = [
           pBx, swTopY, pBz, pBx, swBotY, pBz, pCx, swBotY, pCz,
           pBx, swTopY, pBz, pCx, swBotY, pCz, pCx, swTopY, pCz,
         ];
+        const wallUvs = [u0, 1, u0, 0, u1, 0, u0, 1, u1, 0, u1, 1];
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(topVerts.concat(wallVerts), 3));
-        g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(24).fill(0), 2));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(topUvs.concat(wallUvs), 2));
         g.computeVertexNormals();
         seawallGeoms.push(g);
+
+        if (swSegDist - lastFurnDist >= 28.0) {
+          lastFurnDist = swSegDist;
+          const yaw = Math.atan2(fwdX, fwdZ);
+          seawallBollards.push({ x: pBx - nx * 1.1, z: pBz - nz * 1.1 });
+          seawallBenches.push({ x: pAx + nx * 2.2, z: pAz + nz * 2.2, yaw });
+        }
       }
     }
   }
   if (seawallGeoms.length > 0) {
     const mergedSeawall = mergeGeometries(seawallGeoms, false);
     seawallGeoms.forEach((g) => g.dispose());
+    const seawallTex = createSeawallTexture();
     const seawallMat = new THREE.MeshStandardMaterial({
-      color: 0xb6afa3,
-      roughness: 0.90,
+      color: 0xffffff,
+      map: seawallTex,
+      roughness: 0.88,
       metalness: 0.04,
       side: THREE.DoubleSide,
     });
@@ -1823,6 +1844,38 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     seawallMesh.receiveShadow = true;
     seawallMesh.name = 'EmbarcaderoSeawall';
     group.add(seawallMesh);
+
+    if (seawallBollards.length > 0) {
+      const fDummy = new THREE.Object3D();
+      const bolMat = new THREE.MeshStandardMaterial({ color: 0x262c32, roughness: 0.55, metalness: 0.6 });
+      const bolPost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.30, 0.95, 7), bolMat, seawallBollards.length);
+      const bolCap = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36, 0.34, 0.22, 7), bolMat, seawallBollards.length);
+      seawallBollards.forEach(({ x, z }, i) => {
+        fDummy.rotation.set(0, 0, 0);
+        fDummy.scale.set(1, 1, 1);
+        fDummy.position.set(x, swTopY + 0.48, z);
+        fDummy.updateMatrix();
+        bolPost.setMatrixAt(i, fDummy.matrix);
+        fDummy.position.set(x, swTopY + 0.98, z);
+        fDummy.updateMatrix();
+        bolCap.setMatrixAt(i, fDummy.matrix);
+      });
+      group.add(bolPost, bolCap);
+    }
+
+    if (seawallBenches.length > 0) {
+      const fDummy = new THREE.Object3D();
+      const benchMat = new THREE.MeshStandardMaterial({ color: 0x7c5334, roughness: 0.82 });
+      const benchInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.75, 0.65, 2.8), benchMat, seawallBenches.length);
+      seawallBenches.forEach(({ x, z, yaw }, i) => {
+        fDummy.position.set(x, swTopY + 0.32, z);
+        fDummy.rotation.set(0, yaw, 0);
+        fDummy.scale.set(1, 1, 1);
+        fDummy.updateMatrix();
+        benchInst.setMatrixAt(i, fDummy.matrix);
+      });
+      group.add(benchInst);
+    }
   }
 
   /** Drapes a 2D street line over the terrain. */
@@ -2097,6 +2150,13 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
   ussPampanito.position.set(pampPt.x, 0.65, pampPt.z);
   ussPampanito.rotation.y = 0.895;
   shipsGroup.add(ussPampanito);
+
+  const mooredShips = [
+    { mesh: sfBelle, baseY: 0.65, phase: 0.0 },
+    { mesh: santaRosa, baseY: 0.65, phase: 1.7 },
+    { mesh: jeremiahOBrien, baseY: 0.65, phase: 3.1 },
+    { mesh: ussPampanito, baseY: 0.65, phase: 4.5 },
+  ];
 
   group.add(shipsGroup);
 
@@ -2626,7 +2686,13 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       sb.mesh.lookAt(tmpNext.x, 1.1, tmpNext.z);
     }
 
-    if (playing) bridgeTraffic.update(dt);
+    if (playing) {
+      bridgeTraffic.update(dt);
+      for (const s of mooredShips) {
+        s.mesh.position.y = s.baseY + Math.sin(strobeClock * 0.85 + s.phase) * 0.075;
+        s.mesh.rotation.z = Math.sin(strobeClock * 0.68 + s.phase * 1.7) * 0.015;
+      }
+    }
 
     // Update realistic multi-part instanced SF vehicles: constant direction, exact road deck, smooth edge fade
     for (let i = 0; i < carCount; i++) {
@@ -2695,6 +2761,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     cableCar, caliCar, streetcar, streetcar2, ferry, ferry2, jet,
     ...muniBuses.map((b) => b.mesh),
     ...sailboats.map((s) => s.mesh),
+    ...mooredShips.map((s) => s.mesh),
   ]);
   mergeStatic(group, movers);
   movers.forEach((mover) => mergeStatic(mover));
@@ -3931,4 +3998,45 @@ function createMooredSubmarine() {
   g.add(planes);
 
   return g;
+}
+
+function createSeawallTexture() {
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext('2d');
+  // Light granite concrete slab base
+  ctx.fillStyle = '#c2bcb0';
+  ctx.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 32) {
+    const off = ((y / 32) % 2) * 32;
+    for (let x = -32; x < s + 32; x += 64) {
+      const h = Math.sin(x * 17.3 + y * 43.1) * 43758.5453;
+      const t = h - Math.floor(h);
+      const tone = Math.round(182 + t * 24);
+      ctx.fillStyle = `rgb(${tone},${tone - 5},${tone - 12})`;
+      ctx.fillRect(x + off + 1, y + 1, 62, 30);
+    }
+    ctx.fillStyle = 'rgba(72,68,60,0.28)';
+    ctx.fillRect(0, y, s, 2);
+  }
+  // Vertical expansion joints
+  for (let x = 0; x < s; x += 64) {
+    ctx.fillStyle = 'rgba(72,68,60,0.22)';
+    ctx.fillRect(x, 0, 2, s);
+  }
+  // Subtle shoreline darkening near v = 0 (canvas bottom y = s)
+  const g = ctx.createLinearGradient(0, s * 0.55, 0, s);
+  g.addColorStop(0, 'rgba(38,44,46,0.0)');
+  g.addColorStop(1, 'rgba(38,44,46,0.38)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, s * 0.55, s, s * 0.45);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

@@ -991,7 +991,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
 
     // Collect rooftop mechanical detail candidates (skip pitched roofs so HVAC never pokes through!)
     if (!addPitchedHippedRoof && detailSpanX > 10 && detailSpanZ > 10 && height > 9 && i % 3 === 0) {
-      rooftopCandidates.push({ cx, yTop: detailTopY, cz, spanX: detailSpanX, spanZ: detailSpanZ, seed: i });
+      rooftopCandidates.push({ cx, yTop: detailTopY, cz, spanX: detailSpanX, spanZ: detailSpanZ, seed: i, style, height });
     }
 
     builtCount++;
@@ -1235,7 +1235,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     group.add(pMesh);
   }
 
-  // 3. Instanced Rooftop Mechanical Details (penthouses, HVAC, solar panels, water tanks)
+  // 3. Instanced Rooftop Mechanical & Architectural Details (penthouses, solar, tanks, skylights, chimneys, cedar towers)
   const capCount = Math.min(900, rooftopCandidates.length);
   if (capCount > 0) {
     const phGeo = new THREE.BoxGeometry(4.2, 2.8, 3.6);
@@ -1250,6 +1250,10 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const tankGeo = new THREE.CylinderGeometry(0.95, 0.95, 1.8, 8);
     const tankMat = new THREE.MeshStandardMaterial({ color: 0x3a84bd, roughness: 0.45 });
     const tankInst = new THREE.InstancedMesh(tankGeo, tankMat, Math.ceil(capCount / 3));
+
+    const skylightSpots = [];
+    const chimneySpots = [];
+    const cedarTowerSpots = [];
 
     const dummy = new THREE.Object3D();
     let si = 0;
@@ -1278,8 +1282,74 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
         dummy.updateMatrix();
         tankInst.setMatrixAt(ti++, dummy.matrix);
       }
+      if (i % 3 === 1) {
+        skylightSpots.push({ x: c.cx - 2.6 * sc, y: c.yTop + 0.28, z: c.cz - 2.2 * sc, sc, ry: (c.seed % 2) * (Math.PI / 2) });
+      }
+      if ((c.style === 0 || c.style === 2 || c.style === 5) && i % 2 === 1) {
+        chimneySpots.push({ x: c.cx + 3.4 * sc, y: c.yTop + 1.05, z: c.cz + 2.4 * sc, sc: Math.min(1.25, sc) });
+      }
+      if (c.height >= 16 && c.height <= 58 && i % 5 === 0) {
+        cedarTowerSpots.push({ x: c.cx - 3.6 * sc, y: c.yTop, z: c.cz - 3.0 * sc, sc: Math.min(1.2, sc) });
+      }
     }
     group.add(phInst, solarInst, tankInst);
+
+    if (skylightSpots.length > 0) {
+      const skyMat = new THREE.MeshStandardMaterial({
+        color: 0x456b86,
+        emissive: 0xffd28c,
+        emissiveIntensity: 0.0,
+        roughness: 0.16,
+        metalness: 0.58,
+      });
+      wallMaterials.push({ mat: skyMat, max: 0.45 });
+      const skyInst = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.55, 2.4), skyMat, skylightSpots.length);
+      skylightSpots.forEach((s, idx) => {
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(0, s.ry, 0);
+        dummy.scale.set(s.sc, 1, s.sc);
+        dummy.updateMatrix();
+        skyInst.setMatrixAt(idx, dummy.matrix);
+      });
+      group.add(skyInst);
+    }
+
+    if (chimneySpots.length > 0) {
+      const chimMat = new THREE.MeshStandardMaterial({ color: 0x9b5a44, roughness: 0.9 });
+      const chimInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 2.1, 0.95), chimMat, chimneySpots.length);
+      chimInst.castShadow = true;
+      chimneySpots.forEach((s, idx) => {
+        dummy.position.set(s.x, s.y, s.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(s.sc, s.sc, s.sc);
+        dummy.updateMatrix();
+        chimInst.setMatrixAt(idx, dummy.matrix);
+      });
+      group.add(chimInst);
+    }
+
+    if (cedarTowerSpots.length > 0) {
+      const cedarMat = new THREE.MeshStandardMaterial({ color: 0x8f6644, roughness: 0.88 });
+      const capMat = new THREE.MeshStandardMaterial({ color: 0x48423c, roughness: 0.78 });
+      const barrelInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.35, 1.45, 2.6, 10), cedarMat, cedarTowerSpots.length);
+      const coneInst = new THREE.InstancedMesh(new THREE.ConeGeometry(1.55, 1.1, 10), capMat, cedarTowerSpots.length);
+      const baseInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 1.4, 2.1), capMat, cedarTowerSpots.length);
+      barrelInst.castShadow = true;
+      cedarTowerSpots.forEach((s, idx) => {
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(s.sc, s.sc, s.sc);
+        dummy.position.set(s.x, s.y + 0.7 * s.sc, s.z);
+        dummy.updateMatrix();
+        baseInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(s.x, s.y + 2.7 * s.sc, s.z);
+        dummy.updateMatrix();
+        barrelInst.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(s.x, s.y + 4.55 * s.sc, s.z);
+        dummy.updateMatrix();
+        coneInst.setMatrixAt(idx, dummy.matrix);
+      });
+      group.add(baseInst, barrelInst, coneInst);
+    }
   }
 
   function setAppearance(themeId) {

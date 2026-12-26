@@ -139,7 +139,9 @@ export function createBridgeTraffic(kit, mats) {
   function update(dt) {
     cars.forEach((c, i) => {
       c.z = (c.z + c.dir * c.speed * dt + length) % length;
-      const grow = THREE.MathUtils.smoothstep(Math.min(c.z, length - c.z), 2, 24);
+      const westFade = THREE.MathUtils.smoothstep(c.z, 33, 54);
+      const eastFade = THREE.MathUtils.smoothstep(length - c.z, 4, 24);
+      const grow = westFade * eastFade;
       pose.position.set(c.x, c.y, c.z);
       pose.rotation.y = c.dir > 0 ? 0 : Math.PI;
       pose.scale.set(1.15 * grow, c.tall * grow, c.long * grow);

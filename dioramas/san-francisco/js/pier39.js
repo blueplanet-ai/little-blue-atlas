@@ -110,6 +110,73 @@ export function createSeaLionGeometry() {
   return { torsoGeo: mergeGeometries([body, tail]), neckHeadGeo: mergeGeometries([neck, head, snout]) };
 }
 
+/** Streamlined swimming sea lion facing +Z, seated at the waterline (y = 0). */
+export function createSwimmingSeaLionGeometry() {
+  const torso = new THREE.SphereGeometry(0.28, 10, 7).scale(0.85, 0.52, 2.35).translate(0, -0.04, -0.15);
+  const hind = new THREE.ConeGeometry(0.18, 0.62, 6).rotateX(-Math.PI / 2).scale(1.25, 0.35, 1).translate(0, -0.07, -0.98);
+  const flippers = [-1, 1].map((side) =>
+    new THREE.BoxGeometry(0.54, 0.055, 0.22).rotateY(side * -0.45).translate(side * 0.34, -0.06, 0.12)
+  );
+  const neck = new THREE.CylinderGeometry(0.11, 0.20, 0.62, 7).rotateX(0.72).translate(0, 0.14, 0.52);
+  const head = new THREE.SphereGeometry(0.16, 8, 6).scale(0.9, 0.88, 1.15).translate(0, 0.35, 0.78);
+  const snout = new THREE.CylinderGeometry(0.055, 0.11, 0.26, 6).rotateX(Math.PI / 2 - 0.18).translate(0, 0.34, 0.98);
+  return mergeGeometries([torso, hind, ...flippers, neck, head, snout]);
+}
+
+/** Soft feathered V-shaped foam ripple wake opening astern behind a swimming sea lion. */
+export function createSwimWakeTexture() {
+  const w = 128;
+  const h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w / 2;
+  // Subtle bow ripple right around the swimmer's chest/head
+  const bow = ctx.createRadialGradient(cx, 34, 2, cx, 34, 22);
+  bow.addColorStop(0, 'rgba(240, 250, 255, 0.48)');
+  bow.addColorStop(0.55, 'rgba(220, 242, 255, 0.20)');
+  bow.addColorStop(1, 'rgba(220, 242, 255, 0)');
+  ctx.fillStyle = bow;
+  ctx.beginPath();
+  ctx.arc(cx, 34, 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Feathered V-wake arms opening toward the bottom edge (astern after rotateX(-PI/2) + rotateY(PI))
+  for (let y = 32; y < h - 10; y += 2) {
+    const t = (y - 32) / (h - 42);
+    const fade = Math.pow(1 - t, 1.45) * Math.min(1, t * 5.0 + 0.15);
+    const spread = 8 + t * 44;
+    const radius = 6 + t * 18;
+    for (const side of [-1, 1]) {
+      const gx = cx + side * spread;
+      const g = ctx.createRadialGradient(gx, y, 0, gx, y, radius);
+      g.addColorStop(0, `rgba(242, 250, 255, ${(fade * 0.56).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(220, 242, 255, ${(fade * 0.22).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(220, 242, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(gx, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Faint central turbulence trail
+    const trail = ctx.createRadialGradient(cx, y, 0, cx, y, 8 + t * 10);
+    trail.addColorStop(0, `rgba(232, 246, 255, ${(fade * 0.22).toFixed(3)})`);
+    trail.addColorStop(1, 'rgba(232, 246, 255, 0)');
+    ctx.fillStyle = trail;
+    ctx.beginPath();
+    ctx.arc(cx, y, 8 + t * 10, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 /** Pier polygons from the map in Pier 39's own coordinates. */
 function localPiers(roadsData, p39) {
   const cos = Math.cos(p39.rotation.y);
@@ -224,18 +291,30 @@ export function addPier39Sights({
   // --- Entrance: side arches and marquee bulbs, sea lion bronze, flower beds ---
   const bulbs = [];
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(1.0, 6.4, 1.0), darkTimberMat, side * 19, 3.4, 132, 0, true);
-    add(new THREE.TorusGeometry(4.6, 0.45, 6, 20, Math.PI), railWoodMat, side * 14.2, 6.2, 132, 0, true);
+    add(new THREE.BoxGeometry(1.0, 6.4, 1.0), darkTimberMat, side * 19, deck + 3.2, 132, 0, true);
+    add(new THREE.TorusGeometry(4.6, 0.45, 6, 20, Math.PI), railWoodMat, side * 14.2, deck + 6.2, 132, 0, true);
     for (let k = 0; k <= 10; k++) {
       const a = (k / 10) * Math.PI;
-      bulbs.push({ x: side * 14.2 + Math.cos(a) * 4.6, y: 6.2 + Math.sin(a) * 4.6, z: 132.6 });
+      bulbs.push({ x: side * 14.2 + Math.cos(a) * 4.6, y: deck + 6.2 + Math.sin(a) * 4.6, z: 132.6 });
     }
   }
   for (let k = 0; k <= 16; k++) {
     const x = -10 + (k / 16) * 20;
-    bulbs.push({ x, y: 10.65, z: 132.75 }, { x, y: 7.35, z: 132.75 });
+    bulbs.push({ x, y: deck + 10.65, z: 132.75 }, { x, y: deck + 7.35, z: 132.75 });
   }
   scatter(new THREE.SphereGeometry(0.2, 6, 5), lampMat, bulbs);
+
+  // Entrance Plaza Information Kiosk (east side, clear of Christmas tree & flower beds)
+  {
+    const kx = 13.5;
+    const kz = 114.5;
+    add(new THREE.BoxGeometry(4.4, 3.0, 4.4), shopMat, kx, deck + 1.5, kz, 0, true);
+    add(new THREE.BoxGeometry(5.2, 0.25, 5.2), darkTimberMat, kx, deck + 1.15, kz);
+    const kRoof = add(new THREE.ConeGeometry(3.8, 1.8, 4), roofMat, kx, deck + 3.9, kz, Math.PI / 4, true);
+    kRoof.material = roofMat.clone();
+    kRoof.material.color.setHex(0x4b748f);
+    addSign('PIER 39 INFO', '#1e4268', '#fff7e6', 3.8, kx, deck + 2.65, kz + 2.35, 0, 48);
+  }
 
   // "Guardians of the Gate", the bronze sea lion family at the entrance
   const bronze = new THREE.MeshStandardMaterial({ color: 0x6e5334, roughness: 0.42, metalness: 0.6 });
@@ -289,16 +368,53 @@ export function addPier39Sights({
   nightMaterials.push({ mat: glassMat, max: 1.1 });
   for (const [side, text, bg] of [[-1, 'FOG HARBOR FISH HOUSE', '#1d3f5c'], [1, 'HARD ROCK CAFE', '#5b2320']]) {
     const x = side * 16.6;
-    add(new THREE.BoxGeometry(11.4, 3.2, 3.4), glassMat, x, 6.4, 99.4, 0, true);
-    add(new THREE.BoxGeometry(12.2, 0.35, 4.2), railWoodMat, x, 4.65, 99.6, 0, true);
-    add(new THREE.BoxGeometry(12.2, 0.35, 4.2), darkTimberMat, x, 8.15, 99.6, 0, true);
-    for (const px of [-5.6, 0, 5.6]) add(post(3.6, 0.16), darkTimberMat, x + px, 2.85, 101.2);
-    addSign(text, bg, '#fff7e6', 10.5, x, 9.5, 101.4, 0, 36);
+    add(new THREE.BoxGeometry(11.4, 3.2, 3.4), glassMat, x, deck + 6.2, 99.4, 0, true);
+    add(new THREE.BoxGeometry(12.2, 0.35, 4.2), railWoodMat, x, deck + 4.45, 99.6, 0, true);
+    add(new THREE.BoxGeometry(12.2, 0.35, 4.2), darkTimberMat, x, deck + 7.95, 99.6, 0, true);
+    for (const px of [-5.6, 0, 5.6]) add(post(4.4, 0.16), darkTimberMat, x + px, deck + 2.25, 101.2);
+    addSign(text, bg, '#fff7e6', 10.5, x, deck + 9.3, 101.4, 0, 36);
   }
-  addSign('WIPEOUT BAR & GRILL', '#1f7f86', '#fff7e6', 7.6, -16.6, 3.6, 101.6, 0, 40);
+  addSign('WIPEOUT BAR & GRILL', '#1f7f86', '#fff7e6', 7.6, -16.6, deck + 3.6, 101.6, 0, 40);
   // Bay End restaurant and a mid-pier favourite
-  addSign('BUBBA GUMP SHRIMP CO.', '#a8322c', '#fff7e6', 11, -14.55, 6.5, -126, Math.PI / 2, 36);
-  addSign('SWISS LOUIS', '#2c5a3c', '#fff7e6', 7, -10.3, 7.1, 19, Math.PI / 2, 48);
+  addSign('BUBBA GUMP SHRIMP CO.', '#a8322c', '#fff7e6', 11, -14.55, deck + 6.4, -126, Math.PI / 2, 36);
+  addSign('SWISS LOUIS', '#2c5a3c', '#fff7e6', 7, -10.3, deck + 6.9, 19, Math.PI / 2, 48);
+
+  // Bay End wrap-around restaurant decks, railings, awnings & cross-gable accents (Bubba Gump & East Pavilion)
+  const pavAccentRoofMat = roofMat.clone();
+  pavAccentRoofMat.color.setHex(0x66798a);
+  for (const side of [-1, 1]) {
+    const px = side * 20;
+    const deckX = px + side * 6.8;
+    // Projecting bay-side dining deck
+    add(scaleUV(new THREE.BoxGeometry(3.6, 0.45, 19.6), 0.4, 2.2), deckWoodMat, deckX, deck + 0.22, -126);
+    add(new THREE.BoxGeometry(0.2, 1.0, 19.6), railWoodMat, px + side * 8.5, deck + 0.9, -126);
+    for (const dz of [-9.7, 9.7]) {
+      add(new THREE.BoxGeometry(3.6, 1.0, 0.2), railWoodMat, deckX, deck + 0.9, -126 + dz);
+    }
+    // Striped awnings along both promenade and bay-view sides
+    const promAwning = add(createAwningGeometry(15.2, 2.1, 0.8, 0.45), awningMats[side < 0 ? 0 : 1], px - side * 5.25, deck + 3.8, -126, side < 0 ? 0 : Math.PI, true);
+    promAwning.castShadow = true;
+    const bayAwning = add(createAwningGeometry(15.2, 2.4, 0.85, 0.45), awningMats[side < 0 ? 1 : 2], px + side * 5.25, deck + 3.8, -126, side < 0 ? Math.PI : 0, true);
+    bayAwning.castShadow = true;
+    // Cross-gable roof accent
+    const cg = add(createGableRoofGeometry(6.8, 2.2, 12.2), pavAccentRoofMat, px, deck + 7.2, -126, Math.PI / 2, true);
+    cg.castShadow = true;
+  }
+
+  // Twin curved exterior stair flights hugging the Carousel base up to its second level
+  const brassRailMat = new THREE.MeshStandardMaterial({ color: 0xd9b14e, roughness: 0.35, metalness: 0.6 });
+  for (const side of [-1, 1]) {
+    const startA = side * 0.55;
+    const endA = side * 1.48;
+    const stairR = 9.85;
+    for (let k = 0; k < 10; k++) {
+      const f = k / 9;
+      const a = startA + (endA - startA) * f;
+      const sy = deck + 1.4 + f * 3.1;
+      add(new THREE.BoxGeometry(1.5, 0.24, 0.85), deckWoodMat, Math.sin(a) * stairR, sy, -110 + Math.cos(a) * stairR, a);
+      add(post(0.95, 0.06), brassRailMat, Math.sin(a) * (stairR + 0.68), sy + 0.52, -110 + Math.cos(a) * (stairR + 0.68));
+    }
+  }
 
   // Patio umbrellas and tables: Wipeout, the Bay End pavilions and the overlook
   const umbrellaSpots = [
@@ -317,7 +433,7 @@ export function addPier39Sights({
   const treads = [];
   const musicalTreads = [];
   const STEPS = 12;
-  const landingY = 4.72;
+  const landingY = deck + 4.57;
   for (const s of shops.filter((shop) => shop.hasStairs)) {
     const musical = s.i === 2 && s.side > 0;
     const x = s.side * 6.65;
@@ -340,7 +456,7 @@ export function addPier39Sights({
       add(post(landingY - deck, 0.14), darkTimberMat, x + edge * 0.85, (deck + landingY) / 2, top - 2.2);
     }
     add(new THREE.BoxGeometry(2.7, 0.9, 0.12), railWoodMat, x, landingY + 0.5, top - 2.45);
-    if (musical) addSign('MUSICAL STAIRS', '#23262b', '#ffffff', 2.9, x, 6.3, top - 2.3, 0, 52);
+    if (musical) addSign('MUSICAL STAIRS', '#23262b', '#ffffff', 2.9, x, deck + 6.1, top - 2.3, 0, 52);
   }
   const treadGeo = new THREE.BoxGeometry(2.5, 0.18, 0.62);
   scatter(treadGeo, deckWoodMat, treads);
@@ -359,7 +475,7 @@ export function addPier39Sights({
     const pts = [];
     for (let j = 0; j <= 10; j++) {
       const u = j / 10;
-      const at = new THREE.Vector3(dir * (-9.6 + u * 19.2), 8.35 - Math.sin(u * Math.PI) * 1.2, z0 - u * 12.6);
+      const at = new THREE.Vector3(dir * (-9.6 + u * 19.2), deck + 8.15 - Math.sin(u * Math.PI) * 1.2, z0 - u * 12.6);
       pts.push(at);
       if (j < 10) stringBulbs.push({ x: at.x, y: at.y - 0.14, z: at.z });
     }
@@ -370,7 +486,7 @@ export function addPier39Sights({
   // --- Roofline flags ---
   const flagColors = [0x2d7ab8, 0xe8483c, 0xf2c238, 0x48a862];
   const flagSpots = shops.map((s, n) => ({
-    x: s.side * (10.5 + s.depth / 2), y: 8.8 * s.tall + 3.8 * s.pitch, z: s.z + 8.8, color: flagColors[n % 4],
+    x: s.side * (10.5 + s.depth / 2), y: deck + 8.8 * s.tall + 3.8 * s.pitch, z: s.z + 8.8, color: flagColors[n % 4],
   }));
   scatter(post(3, 0.07), railWoodMat, flagSpots.map(({ x, y, z }) => ({ x, y: y + 1.4, z })));
   const flagGeo = new THREE.PlaneGeometry(1.9, 1.1).translate(0.95, 0, 0);
@@ -388,17 +504,60 @@ export function addPier39Sights({
 
   // --- Dormers on the marina side of the pavilions without a cross gable ---
   const dormers = shops.filter((s) => !s.crossGable).flatMap((s) => [-5, 5].map((dz) => ({
-    x: s.side * (10.5 + s.depth * 0.8), y: 8.8 * s.tall + 1.2, z: s.z + dz,
+    x: s.side * (10.5 + s.depth * 0.8), y: deck + 8.8 * s.tall + 1.2, z: s.z + dz,
   })));
   scatter(new THREE.BoxGeometry(2.6, 2.0, 2.6), shopMat, dormers.map((o) => ({ ...o, color: 0xe9e2d4 })), true);
   scatter(createGableRoofGeometry(3.2, 1.1, 3.0), roofMat, dormers.map((o) => ({ ...o, y: o.y + 1.0, ry: Math.PI / 2, color: 0x66798a })));
 
-  // --- K-Dock: raised viewing deck behind the lower one ---
-  add(scaleUV(new THREE.BoxGeometry(6, 1.3, 40), 0.7, 4.4), deckWoodMat, -31.4, 1.4, -78);
-  add(new THREE.BoxGeometry(0.16, 0.14, 40), railWoodMat, -34.2, 3.1, -78);
-  scatter(new THREE.BoxGeometry(0.16, 1.05, 0.16), railWoodMat, Array.from({ length: 11 }, (_, k) => ({ x: -34.2, y: 2.55, z: -98 + k * 4 })));
+  // --- K-Dock: raised viewing deck behind the lower one + Sea Lion Center pavilion ---
+  add(scaleUV(new THREE.BoxGeometry(6, 1.9, 40), 0.7, 4.4), deckWoodMat, -31.4, deck + 0.95, -78);
+  add(new THREE.BoxGeometry(0.16, 0.14, 40), railWoodMat, -34.2, deck + 2.95, -78);
+  scatter(new THREE.BoxGeometry(0.16, 1.05, 0.16), railWoodMat, Array.from({ length: 11 }, (_, k) => ({ x: -34.2, y: deck + 2.45, z: -98 + k * 4 })));
   for (const [dz, k] of [[20.4, 0], [21.1, 1], [-20.4, 0], [-21.1, 1]]) {
-    add(new THREE.BoxGeometry(6, 0.9 - k * 0.45, 0.7), darkTimberMat, -31.4, 1.2 - k * 0.22, -78 + dz);
+    add(new THREE.BoxGeometry(6, 1.2 - k * 0.55, 0.7), darkTimberMat, -31.4, deck + (0.6 - k * 0.27), -78 + dz);
+  }
+
+  // Sea Lion Center interpretive pavilion seated on the raised K-Dock deck
+  {
+    const slX = -30.5;
+    const slZ = -66;
+    const slBaseY = deck + 1.9;
+    add(new THREE.BoxGeometry(5.4, 3.8, 9.5), shopMat, slX, slBaseY + 1.9, slZ, 0, true);
+    const slWin = add(new THREE.BoxGeometry(0.2, 1.4, 7.6), glassMat, slX - 2.72, slBaseY + 2.1, slZ);
+    slWin.castShadow = false;
+    const slRoof = add(createGableRoofGeometry(6.4, 1.6, 10.4), roofMat, slX, slBaseY + 3.8, slZ, 0, true);
+    slRoof.material = roofMat.clone();
+    slRoof.material.color.setHex(0x3f7b8a);
+    addSign('SEA LION CENTER', '#1d4f63', '#e8f7fa', 6.4, slX - 2.85, slBaseY + 3.3, slZ, -Math.PI / 2, 42);
+  }
+
+  // --- Creosote-timber wave-attenuator breakwaters enclosing East & West Marinas ---
+  {
+    const bwMat = paint(0x473a2f, 0.94);
+    const bwSegments = [
+      // East Marina outer & north walls (leaving south entrance channel open)
+      { x: 166, z: -11.5, w: 2.2, l: 233 },
+      { x: 100, z: -128, w: 132, l: 2.2 },
+      // West Marina outer & north walls (clear of Pier 41 & K-Dock swimming loops)
+      { x: -114, z: -78, w: 2.2, l: 136 },
+      { x: -79, z: -146, w: 70, l: 2.2 },
+    ];
+    const bwPiles = [];
+    for (const seg of bwSegments) {
+      add(new THREE.BoxGeometry(seg.w, 2.4, seg.l), bwMat, seg.x, -0.7, seg.z, 0, true);
+      if (seg.l > seg.w) {
+        for (let pz = seg.z - seg.l / 2; pz <= seg.z + seg.l / 2; pz += 10) {
+          bwPiles.push({ x: seg.x - 1.25, y: -0.2, z: pz });
+          bwPiles.push({ x: seg.x + 1.25, y: -0.2, z: pz });
+        }
+      } else {
+        for (let px = seg.x - seg.w / 2; px <= seg.x + seg.w / 2; px += 10) {
+          bwPiles.push({ x: px, y: -0.2, z: seg.z - 1.25 });
+          bwPiles.push({ x: px, y: -0.2, z: seg.z + 1.25 });
+        }
+      }
+    }
+    scatter(new THREE.CylinderGeometry(0.32, 0.36, 4.2, 5), darkTimberMat, bwPiles);
   }
 
   // --- Alcatraz overlook: telescopes along the rail and pergolas over the outer benches ---

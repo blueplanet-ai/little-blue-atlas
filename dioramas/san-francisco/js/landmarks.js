@@ -4,7 +4,8 @@ import { LANDMARKS, APPEARANCES, PIER39_DECK, BAY_BRIDGE, latLonToXZ } from './c
 import { isLite, prefersCalm } from './device.js';
 import {
   WHITE, scaleUV, createGableRoofGeometry, createAwningGeometry, createCarouselHorseGeometry,
-  createStarsAndStripesTexture, createSeaLionGeometry, addPier39Sights, layoutMarina, kDockFloats,
+  createStarsAndStripesTexture, createSeaLionGeometry, createSwimmingSeaLionGeometry, createSwimWakeTexture,
+  addPier39Sights, layoutMarina, kDockFloats,
 } from './pier39.js';
 import { createNightHalos } from './living.js';
 import { createSignTexture } from './street_details.js';
@@ -2053,7 +2054,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     p39.rotation.y = PIER39_DECK.bearing; // exact bearing matching real OSM Pier 39 (+Z south Entrance Plaza -> -Z north Bay End tip)
 
     const shopTex = createPierShopFacadeTexture();
-    const shopColors = [0xd67c5c, 0x5c8da6, 0xe2c37c, 0x6c9c74, 0xc96b6b, 0x7c8db0];
+    const shopColors = [0xf0e6d8, 0xe4d7c4, 0xf5efe6, 0xd8cbb8, 0xeadbc8, 0xdfd3c2];
     const shopMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: shopTex.map,
@@ -2189,7 +2190,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const p39SignTex = createSignTexture('PIER 39', '#1e4268', '#fff7e6', 62);
     const archMat = new THREE.MeshStandardMaterial({ color: 0x6b4f38, roughness: 0.82 });
     const archPostL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 9.4, 1.2), archMat);
-    archPostL.position.set(-9.4, 4.7, 132);
+    archPostL.position.set(-9.4, deckTop + 4.7, 132);
     const archPostR = archPostL.clone();
     archPostR.position.x = 9.4;
     const archBoardMat = new THREE.MeshStandardMaterial({
@@ -2202,12 +2203,12 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: archBoardMat, max: 1.0 });
     // Front and back carry the sign; the edges stay plain timber
     const archBoard = new THREE.Mesh(new THREE.BoxGeometry(20.8, 3.0, 1.3), [archMat, archMat, archMat, archMat, archBoardMat, archBoardMat]);
-    archBoard.position.set(0, 9.0, 132);
+    archBoard.position.set(0, deckTop + 9.0, 132);
     p39.add(archPostL, archPostR, archBoard);
 
     // Aquarium of the Bay teal-glass wave-roof pavilion (east side of Entrance Plaza)
     const aqGroup = new THREE.Group();
-    aqGroup.position.set(32, 0.2, 112);
+    aqGroup.position.set(32, deckTop - 0.1, 112);
     const aqTex = createAquariumGlassTexture();
     const aqGlassMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -2282,27 +2283,27 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const x = s.side * (10.5 + s.depth / 2);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(s.depth / 12, s.tall, 1);
-      dummy.position.set(x, 4.4 * s.tall, s.z);
+      dummy.position.set(x, deckTop + 4.4 * s.tall, s.z);
       dummy.updateMatrix();
       shopInst.setMatrixAt(n, dummy.matrix);
-      // Part-way to white, so the paint tints the wood instead of hiding it
-      tmpCol.setHex(shopColors[(s.i + (s.side > 0 ? 3 : 0)) % shopColors.length]).lerp(WHITE, 0.4);
+      // Part-way to white, so natural weathered cedar tints the planks cleanly
+      tmpCol.setHex(shopColors[(s.i + (s.side > 0 ? 3 : 0)) % shopColors.length]).lerp(WHITE, 0.25);
       shopInst.setColorAt(n, tmpCol);
 
       dummy.scale.set(1, 1, 1);
-      dummy.position.set(s.side * 9.3, 4.5, s.z);
+      dummy.position.set(s.side * 9.3, deckTop + 4.35, s.z);
       dummy.updateMatrix();
       balconyInst.setMatrixAt(n, dummy.matrix);
 
       // Leave a gap in the balcony rail where a staircase arrives
       dummy.scale.z = s.hasStairs ? 0.87 : 1;
-      dummy.position.set(s.side * 8.1, 5.2, s.z + (s.hasStairs ? 1.3 : 0));
+      dummy.position.set(s.side * 8.1, deckTop + 5.05, s.z + (s.hasStairs ? 1.3 : 0));
       dummy.updateMatrix();
       balRailInst.setMatrixAt(n, dummy.matrix);
 
       tmpCol.setHex(roofColors[(s.i + (s.side > 0 ? 2 : 0)) % roofColors.length]);
       dummy.scale.set(s.depth / 12, s.pitch, 1);
-      dummy.position.set(x, 8.8 * s.tall, s.z);
+      dummy.position.set(x, deckTop + 8.8 * s.tall, s.z);
       dummy.updateMatrix();
       gableInst.setMatrixAt(n, dummy.matrix);
       gableInst.setColorAt(n, tmpCol);
@@ -2314,7 +2315,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         gableInst.setColorAt(gIdx++, tmpCol);
       }
 
-      awningSpots[n % 3].push([s.side * (10.5 + s.depth), 4.35 * s.tall, s.z, s.side], [s.side * 10.5, 8.3 * s.tall, s.z, -s.side]);
+      awningSpots[n % 3].push([s.side * (10.5 + s.depth), deckTop + 4.25 * s.tall, s.z, s.side], [s.side * 10.5, deckTop + 8.1 * s.tall, s.z, -s.side]);
     });
     if (shopInst.instanceColor) shopInst.instanceColor.needsUpdate = true;
     p39.add(shopInst, balconyInst, balRailInst, gableInst);
@@ -2339,9 +2340,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     // 2 Elevated wooden Level-2 pedestrian footbridges crossing the central boardwalk
     for (const fz of [30, -28]) {
       const bridge = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(21, 0.55, 3.6), 21 / PLANK_TILE, 3.6 / PLANK_TILE), deckWoodMat);
-      bridge.position.set(0, 4.6, fz);
+      bridge.position.set(0, deckTop + 4.45, fz);
       const bRailN = new THREE.Mesh(new THREE.BoxGeometry(21, 1.0, 0.25), railWoodMat);
-      bRailN.position.set(0, 5.3, fz - 1.65);
+      bRailN.position.set(0, deckTop + 5.15, fz - 1.65);
       const bRailS = bRailN.clone();
       bRailS.position.z = fz + 1.65;
       p39.add(bridge, bRailN, bRailS);
@@ -2359,7 +2360,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const rz = 78 - row * 23;
       const ropePts = [];
       for (let k = 0; k <= 10; k++) {
-        ropePts.push(new THREE.Vector3(-8.4 + (k / 10) * 16.8, 8.6 - Math.sin((k / 10) * Math.PI) * 1.3, rz));
+        ropePts.push(new THREE.Vector3(-8.4 + (k / 10) * 16.8, deckTop + 8.4 - Math.sin((k / 10) * Math.PI) * 1.3, rz));
       }
       const ropeCurve = new THREE.CatmullRomCurve3(ropePts);
       p39.add(new THREE.Mesh(new THREE.TubeGeometry(ropeCurve, 12, 0.05, 4), ropeMat));
@@ -2370,7 +2371,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       // Posts on the balcony edge carry each string
       for (const px of [-8.4, 8.4]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.2, 5), railWoodMat);
-        post.position.set(px, 6.6, rz);
+        post.position.set(px, deckTop + 6.4, rz);
         p39.add(post);
       }
     }
@@ -2392,9 +2393,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     for (let lz = 112; lz >= -146; lz -= 28) {
       for (const lx of [-8.8, 8.8]) {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 5.4, 5), darkTimberMat);
-        pole.position.set(lx, 3.0, lz);
+        pole.position.set(lx, deckTop + 2.7, lz);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.42, 6, 6), pierLampMat);
-        globe.position.set(lx, 5.9, lz);
+        globe.position.set(lx, deckTop + 5.6, lz);
         p39.add(pole, globe);
       }
     }
@@ -2483,14 +2484,14 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     for (const sx of [-20, 20]) {
       const pav = new THREE.Mesh(
         new THREE.BoxGeometry(10.5, 7.2, 18),
-        new THREE.MeshStandardMaterial({ color: new THREE.Color(sx < 0 ? 0x5c8da6 : 0xc96b6b).lerp(WHITE, 0.4), map: shopTex.map, emissive: 0xffd996, emissiveMap: shopTex.emissiveMap, emissiveIntensity: 0.0, roughness: 0.78 })
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(sx < 0 ? 0xe8dfd2 : 0xddd2c2).lerp(WHITE, 0.25), map: shopTex.map, emissive: 0xffd996, emissiveMap: shopTex.emissiveMap, emissiveIntensity: 0.0, roughness: 0.78 })
       );
       nightMaterials.push({ mat: pav.material, max: 1.05 });
-      pav.position.set(sx, 3.8, -126);
+      pav.position.set(sx, deckTop + 3.6, -126);
       pav.castShadow = true;
       const pRoof = new THREE.Mesh(gableGeo, pavRoofMat);
       pRoof.scale.set(0.88, 0.9, 0.92);
-      pRoof.position.set(sx, 7.4, -126);
+      pRoof.position.set(sx, deckTop + 7.2, -126);
       pRoof.castShadow = true;
       p39.add(pav, pRoof);
     }
@@ -2511,17 +2512,17 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // ICONIC K-DOCK SEA LION & SEAL COLONY (Open West Marina water clear of Pier 39 deck: x = -54..-84, z = -42..-116)
     const kOverlook = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(18, 0.7, 58), 18 / PLANK_TILE, 58 / PLANK_TILE), deckWoodMat);
-    kOverlook.position.set(-37, 0.4, -78);
+    kOverlook.position.set(-37, deckTop - 0.35, -78);
     kOverlook.receiveShadow = true;
     const kRailW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, 58), railWoodMat);
-    kRailW.position.set(-45.8, 1.08, -78);
+    kRailW.position.set(-45.8, deckTop + 0.65, -78);
     const kSignTex = createSignTexture('K-DOCK · SEA LIONS', '#244b66', '#fff8e6');
     const kSign = new THREE.Mesh(
       new THREE.BoxGeometry(0.45, 1.9, 10.5),
       new THREE.MeshStandardMaterial({ map: kSignTex, emissiveMap: kSignTex, emissive: 0xffe8b8, emissiveIntensity: 0.2 })
     );
-    kSign.position.set(-45.7, 3.2, -78);
-    const kPost1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.2, 0.32), darkTimberMat); kPost1.position.set(-45.7, 1.6, -82.6);
+    kSign.position.set(-45.7, deckTop + 2.75, -78);
+    const kPost1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.2, 0.32), darkTimberMat); kPost1.position.set(-45.7, deckTop + 1.3, -82.6);
     const kPost2 = kPost1.clone(); kPost2.position.z = -73.4;
     p39.add(kOverlook, kRailW, kSign, kPost1, kPost2);
 
@@ -2574,7 +2575,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     kDockFloats(roadsData, p39).forEach(([fx, fz], f) => {
       for (let k = 0; k < 3; k++) {
         sealData.push({
-          sx: fx + (k - 1) * 0.85, sy: 0.47, sz: fz + ((f + k) % 3 - 1) * 1.3, yaw: f * 1.7 + k * 2.2,
+          sx: fx + (k - 1) * 0.85, sy: 0.24, sz: fz + ((f + k) % 3 - 1) * 1.3, yaw: f * 1.7 + k * 2.2,
           sc: 0.8 + ((f * 5 + k * 3) % 7) * 0.05, barking: (f + k) % 4 === 0, coat: sealCoats[(f + k) % sealCoats.length],
         });
       }
@@ -2642,33 +2643,47 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       for (const inst of [bargeInst, torsoInst, neckInst, flipInst]) inst.instanceMatrix.needsUpdate = true;
     });
 
-    // 8 sea lions swimming small loops in the open water around K-Dock, each inside its own ripple ring
-    const rippleMat = new THREE.MeshBasicMaterial({ color: 0xeaf6ff, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+    // 8 sculpted sea lions swimming small loops in the open water around K-Dock with soft feathered wakes
+    const wakeMat = new THREE.MeshBasicMaterial({
+      map: createSwimWakeTexture(),
+      transparent: true,
+      opacity: 0.52,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
     // [centre x, centre z, loop half-width, loop half-length], kept clear of the barges and walkways
     const swimLoops = [
       [-48.6, -62, 0.9, 6], [-62, -33, 5, 2.4], [-88, -42, 3, 2.5], [-88, -76, 3, 5],
       [-88, -95, 3, 5], [-54, -136, 5, 3], [-53, -122, 4, 3], [-98, -86, 3, 6],
     ];
-    const swimGeo = new THREE.SphereGeometry(0.46, 8, 6);
-    swimGeo.scale(0.9, 1.1, 1.5);
-    const ringGeo = new THREE.RingGeometry(0.85, 1.35, 16);
-    ringGeo.rotateX(-Math.PI / 2);
-    const swimInst = new THREE.InstancedMesh(swimGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }), swimLoops.length);
-    const ringInst = new THREE.InstancedMesh(ringGeo, rippleMat, swimLoops.length);
-    swimLoops.forEach((_, idx) => swimInst.setColorAt(idx, tmpCol.setHex(sealCoats[(idx + 2) % 4])));
+    const swimGeo = createSwimmingSeaLionGeometry();
+    const wakeGeo = new THREE.PlaneGeometry(2.6, 5.4);
+    wakeGeo.rotateX(-Math.PI / 2);
+    wakeGeo.rotateY(Math.PI); // bow/canvas-top at +Z, V-wake opens astern along -Z
+    wakeGeo.translate(0, 0, -1.6);
+    const wetSealCoats = [0x362b24, 0x2b231e, 0x45352a, 0x241e1a];
+    const swimInst = new THREE.InstancedMesh(swimGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.08 }), swimLoops.length);
+    const ringInst = new THREE.InstancedMesh(wakeGeo, wakeMat, swimLoops.length);
+    swimLoops.forEach((_, idx) => swimInst.setColorAt(idx, tmpCol.setHex(wetSealCoats[idx % wetSealCoats.length])));
     p39.add(swimInst, ringInst);
     pier39Animators.push((t) => {
       swimLoops.forEach(([cx, cz, rx, rz], idx) => {
         const a = t * (0.2 + (idx % 3) * 0.04) + idx * 1.9;
-        const dive = Math.max(0, Math.sin(t * 0.45 + idx * 2.3) - 0.72) / 0.28; // under water now and then
-        animDummy.position.set(cx + Math.sin(a) * rx, -1.35 - dive * 1.4, cz + Math.cos(a) * rz);
-        animDummy.rotation.set(dive * 0.6, Math.atan2(Math.cos(a) * rx, -Math.sin(a) * rz), 0);
-        animDummy.scale.set(1, 1, 1);
+        const rawDive = Math.max(0, Math.sin(t * 0.45 + idx * 2.3) - 0.58) / 0.42;
+        const smoothDive = rawDive * rawDive * (3 - 2 * rawDive);
+        const surfBob = Math.sin(t * 2.3 + idx * 1.4) * 0.035;
+        const yaw = Math.atan2(Math.cos(a) * rx, -Math.sin(a) * rz);
+        const pitch = Math.sin(t * 2.3 + idx * 1.4 - 0.6) * 0.08 + smoothDive * 0.52;
+        animDummy.position.set(cx + Math.sin(a) * rx, -1.55 + surfBob - smoothDive * 0.92, cz + Math.cos(a) * rz);
+        animDummy.rotation.set(pitch, yaw, Math.sin(t * 1.6 + idx) * 0.06);
+        animDummy.scale.setScalar(0.92 + (idx % 3) * 0.08);
         animDummy.updateMatrix();
         swimInst.setMatrixAt(idx, animDummy.matrix);
-        animDummy.position.y = -1.48;
-        animDummy.rotation.x = 0;
-        animDummy.scale.setScalar(1 + dive * 0.9 + 0.08 * Math.sin(t * 2.6 + idx));
+
+        const wakeScale = (1.0 - smoothDive * 0.45) * (0.94 + 0.06 * Math.sin(t * 2.6 + idx));
+        animDummy.position.set(cx + Math.sin(a) * rx, -1.50, cz + Math.cos(a) * rz);
+        animDummy.rotation.set(0, yaw, 0);
+        animDummy.scale.set(wakeScale, 1, wakeScale);
         animDummy.updateMatrix();
         ringInst.setMatrixAt(idx, animDummy.matrix);
       });
@@ -2698,17 +2713,32 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     sailGeo.scale(0.12, 1, 1);
     sailGeo.translate(0, 5.4, -0.9);
 
-    // Boats and finger piers follow the marina's real slips from the map
+    // Boats and finger piers follow the marina's real slips from the map (floating at boat waterline!)
     const { boatSpots, fingers } = layoutMarina(roadsData, p39);
     const fingerInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.4, 1), raftMat, fingers.length);
+    const fingerPileSpots = [];
     dummy.scale.set(1, 1, 1);
     fingers.forEach((f, idx) => {
-      dummy.position.set(f.x, -0.1, f.z);
+      dummy.position.set(f.x, -1.25, f.z);
       dummy.rotation.set(0, f.yaw, 0);
       dummy.scale.set(f.width || 1.1, f.width ? 1.1 : 1, f.length);
       dummy.updateMatrix();
       fingerInst.setMatrixAt(idx, dummy.matrix);
+      const halfL = f.length * 0.46;
+      const sx = Math.sin(f.yaw) * halfL;
+      const cz = Math.cos(f.yaw) * halfL;
+      fingerPileSpots.push([f.x + sx, f.z + cz]);
+      if (f.width || idx % 2 === 0) fingerPileSpots.push([f.x - sx, f.z - cz]);
     });
+    const fingerPileInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.28, 3.6, 5), darkTimberMat, fingerPileSpots.length);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    fingerPileSpots.forEach(([px, pz], idx) => {
+      dummy.position.set(px, -0.3, pz);
+      dummy.updateMatrix();
+      fingerPileInst.setMatrixAt(idx, dummy.matrix);
+    });
+    p39.add(fingerPileInst);
     const yachts = boatSpots.filter((b) => !b.cruiser);
     const cruisers = boatSpots.filter((b) => b.cruiser);
     const cabinGeo = new THREE.BoxGeometry(1.9, 1.1, 3.4);
@@ -2754,12 +2784,12 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       new THREE.TorusGeometry(2.3, 0.55, 6, 14),
       new THREE.MeshStandardMaterial({ color: 0x22663a, roughness: 0.8 })
     );
-    p39Wreath.position.set(0, 12.6, 132.6);
+    p39Wreath.position.set(0, deckTop + 12.6, 132.6);
     const p39Bow = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 1.3, 0.7),
       new THREE.MeshStandardMaterial({ color: 0xc92a2a, emissive: 0xaa1a1a, emissiveIntensity: 0.65 })
     );
-    p39Bow.position.set(0, 10.6, 132.8);
+    p39Bow.position.set(0, deckTop + 10.6, 132.8);
     p39Xmas.add(p39Wreath, p39Bow);
 
     // Iconic 60-ft (18.5 m) Pier 39 Musical Christmas Tree in open Entrance Plaza
@@ -2798,29 +2828,29 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const eaveLightMat = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
     for (const s of shops) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 19.8), eaveLightMat);
-      strip.position.set(s.side * (10.5 - s.depth * 0.075), 8.8 * s.tall, s.z);
+      strip.position.set(s.side * (10.5 - s.depth * 0.075), deckTop + 8.8 * s.tall, s.z);
       p39Xmas.add(strip);
     }
     for (const sx of [-13.9, 13.9]) {
       const pStrip = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 18.2), eaveLightMat);
-      pStrip.position.set(sx, 7.4, -126);
+      pStrip.position.set(sx, deckTop + 7.2, -126);
       p39Xmas.add(pStrip);
     }
     const archStrip = new THREE.Mesh(new THREE.BoxGeometry(20.8, 0.38, 1.5), eaveLightMat);
-    archStrip.position.set(0, 10.6, 132);
+    archStrip.position.set(0, deckTop + 10.6, 132);
     const carRing = new THREE.Mesh(new THREE.TorusGeometry(10.0, 0.28, 5, 24), eaveLightMat);
     carRing.rotation.x = Math.PI / 2;
     carRing.position.set(0, deckTop + 7.1, -110);
     const kRailGlow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 58), eaveLightMat);
-    kRailGlow.position.set(-45.8, 1.72, -78);
+    kRailGlow.position.set(-45.8, deckTop + 1.25, -78);
     p39Xmas.add(archStrip, carRing, kRailGlow);
     christmasProps.add(p39Xmas);
 
-    for (const gx of [-7, 7]) addGlow(p39, [gx, 9, 133], 12, 0xffdca0, 0.38);
+    for (const gx of [-7, 7]) addGlow(p39, [gx, deckTop + 9, 133], 12, 0xffdca0, 0.38);
     addGlow(p39, [0, deckTop + 7, -110], 21, 0xffd08a, 0.55);
-    addGlow(p39, [20, 6, 112], 20, 0x4fd0ea, 0.3);
+    addGlow(p39, [20, deckTop + 5.8, 112], 20, 0x4fd0ea, 0.3);
     for (let lz = 112; lz >= -146; lz -= 28) {
-      for (const lx of [-8.8, 8.8]) addGlow(p39, [lx, 5.9, lz], 5, 0xffd693, 0.5);
+      for (const lx of [-8.8, 8.8]) addGlow(p39, [lx, deckTop + 5.6, lz], 5, 0xffd693, 0.5);
     }
     for (const fn of pier39Animators) fn(0); // place everything before the first frame
     group.add(p39);
@@ -6662,6 +6692,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const tBoomInst = new THREE.InstancedMesh(trawlerBoomGeo, steelMat, 22);
     const tDummy = new THREE.Object3D();
     const tCol = new THREE.Color();
+    const wharfTrawlers = [];
     for (let fi = 0; fi < 22; fi++) {
       let fPt;
       let rot;
@@ -6679,25 +6710,36 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         fPt = latLonToXZ(37.80935 + rowIdx * 0.00027, -122.41930 + colIdx * 0.00028);
         rot = rowIdx === 0 ? 0.25 : Math.PI + 0.25;
       }
-      tDummy.position.set(fPt.x, 1.15, fPt.z);
-      tDummy.rotation.set(0, rot, 0);
-      tDummy.scale.set(1, 1, 1);
-      tDummy.updateMatrix();
-      tHullInst.setMatrixAt(fi, tDummy.matrix);
+      wharfTrawlers.push({ x: fPt.x, z: fPt.z, rot, phase: fi * 1.15 });
       tCol.setHex(boatColors[fi % boatColors.length]);
       tHullInst.setColorAt(fi, tCol);
-
-      tDummy.position.set(fPt.x, 2.65, fPt.z + (Math.cos(rot) > 0 ? -1.4 : 1.4));
-      tDummy.updateMatrix();
-      tCabInst.setMatrixAt(fi, tDummy.matrix);
-
-      tDummy.position.set(fPt.x, 4.9, fPt.z);
-      tDummy.rotation.set(0, rot, 0.18);
-      tDummy.updateMatrix();
-      tBoomInst.setMatrixAt(fi, tDummy.matrix);
     }
     if (tHullInst.instanceColor) tHullInst.instanceColor.needsUpdate = true;
     group.add(tHullInst, tCabInst, tBoomInst);
+    pier39Animators.push((t) => {
+      wharfTrawlers.forEach((tr, fi) => {
+        const bob = Math.sin(t * 0.85 + tr.phase) * 0.08;
+        const roll = Math.sin(t * 0.68 + tr.phase * 1.4) * 0.032;
+        tDummy.position.set(tr.x, 1.15 + bob, tr.z);
+        tDummy.rotation.set(0, tr.rot, roll);
+        tDummy.scale.set(1, 1, 1);
+        tDummy.updateMatrix();
+        tHullInst.setMatrixAt(fi, tDummy.matrix);
+
+        tDummy.position.set(tr.x, 2.65 + bob, tr.z + (Math.cos(tr.rot) > 0 ? -1.4 : 1.4));
+        tDummy.rotation.set(0, tr.rot, roll);
+        tDummy.updateMatrix();
+        tCabInst.setMatrixAt(fi, tDummy.matrix);
+
+        tDummy.position.set(tr.x, 4.9 + bob, tr.z);
+        tDummy.rotation.set(0, tr.rot, 0.18 + roll);
+        tDummy.updateMatrix();
+        tBoomInst.setMatrixAt(fi, tDummy.matrix);
+      });
+      tHullInst.instanceMatrix.needsUpdate = true;
+      tCabInst.instanceMatrix.needsUpdate = true;
+      tBoomInst.instanceMatrix.needsUpdate = true;
+    });
 
     // Powell-Hyde Cable Car Wooden Turntable at Victorian Park (Hyde & Beach)
     const ttPt = latLonToXZ(37.80685, -122.42095);
@@ -6754,6 +6796,15 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     caThayer.position.set(thayerPt.x, 0.65, thayerPt.z);
     caThayer.rotation.y = hydePierRotY;
     hydeShips.add(caThayer);
+
+    const hydeFleet = [balclutha, eureka, caThayer];
+    hydeFleet.forEach((ship) => animatedNodes.add(ship));
+    pier39Animators.push((t) => {
+      hydeFleet.forEach((ship, i) => {
+        ship.position.y = 0.65 + Math.sin(t * 0.8 + i * 1.9) * 0.07;
+        ship.rotation.z = Math.sin(t * 0.65 + i * 2.3) * 0.014;
+      });
+    });
 
     group.add(hydeShips);
   }
