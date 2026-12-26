@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { mergeStatic } from './batch.js';
-import { LANDMARKS, APPEARANCES, latLonToXZ } from './config.js';
+import { LANDMARKS, APPEARANCES, PIER39_DECK, BAY_BRIDGE, latLonToXZ } from './config.js';
+import { isLite, prefersCalm } from './device.js';
+import {
+  WHITE, scaleUV, createGableRoofGeometry, createAwningGeometry, createCarouselHorseGeometry,
+  createStarsAndStripesTexture, createSeaLionGeometry, addPier39Sights, layoutMarina, kDockFloats,
+} from './pier39.js';
+import { createNightHalos } from './living.js';
 import { createSignTexture } from './street_details.js';
+import { createFerryMesh } from './roads_transit.js';
 
 /**
  * High-detail architectural hero landmarks matching the Seoul Station diorama standard:
@@ -21,6 +28,12 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
 
   const nightMaterials = [];
   const uplightMaterials = [];
+  const animatedNodes = new Set();
+  const pier39Animators = [];
+  const animDummy = new THREE.Object3D();
+  // Lights that get a soft halo at night: [parent, local position, radius, colour, strength]
+  const glowSpots = [];
+  const addGlow = (parent, at, radius, color, strength) => glowSpots.push([parent, new THREE.Vector3(...at), radius, color, strength]);
   const christmasProps = new THREE.Group();
   christmasProps.name = 'ChristmasPropsGroup';
   christmasProps.visible = false;
@@ -559,6 +572,7 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
       bz.position.set(cx, cy, cz);
       bz.rotation.y = ry;
       fb.add(c, bz);
+      addGlow(c, [0, 0, 0.6], 13, 0xffdf9a, 0.5);
     });
 
     // Open Arched Belfry Pavilion (4 corner piers + recessed glowing holiday chamber + golden-bronze bell)
@@ -1644,8 +1658,8 @@ totalEmissiveRadiance = ledCol * louverMod * litAmt * uGain;`
 
   // 5. BAY BRIDGE WEST SPAN (Double-deck Warren truss + Art Deco X-braced tower + Bay Lights shimmer)
   {
-    const anchor = latLonToXZ(37.7869, -122.3924);
-    const eastEdge = latLonToXZ(37.7901, -122.3867);
+    const anchor = latLonToXZ(...BAY_BRIDGE.west);
+    const eastEdge = latLonToXZ(...BAY_BRIDGE.east);
 
     const bridgeGroup = new THREE.Group();
     const steelMat = new THREE.MeshStandardMaterial({ color: 0xc4ced6, roughness: 0.36, metalness: 0.68 });
@@ -1750,8 +1764,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     };
 
     // Double-Deck Roadway: Upper Deck (painted 5-lane highway) + Lower Deck + Barrier Rails
-    const deckY = 58;
-    const lowerDeckY = 48.5;
+    const deckY = BAY_BRIDGE.upperDeckY;
+    const lowerDeckY = BAY_BRIDGE.lowerDeckY;
     highwayTex.repeat.set(1, Math.max(4, spanLen / 38));
 
     const upperDeck = new THREE.Mesh(
@@ -2035,22 +2049,40 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const { x, z } = byId('pier-39');
     const p39 = new THREE.Group();
     p39.name = 'Pier39Hero';
-    p39.position.set(x, 2.2, z);
-    p39.rotation.y = 0.3009; // exact bearing matching real OSM Pier 39 (+Z south Entrance Plaza -> -Z north Bay End tip)
+    p39.position.set(x, PIER39_DECK.baseY, z);
+    p39.rotation.y = PIER39_DECK.bearing; // exact bearing matching real OSM Pier 39 (+Z south Entrance Plaza -> -Z north Bay End tip)
 
     const shopTex = createPierShopFacadeTexture();
     const shopColors = [0xd67c5c, 0x5c8da6, 0xe2c37c, 0x6c9c74, 0xc96b6b, 0x7c8db0];
     const shopMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: shopTex.map,
+      bumpMap: isLite ? null : shopTex.bumpMap,
+      bumpScale: 1.4,
       emissive: 0xffd996,
       emissiveMap: shopTex.emissiveMap,
       emissiveIntensity: 0.0,
       roughness: 0.78,
     });
     nightMaterials.push({ mat: shopMat, max: 1.15 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b4852, roughness: 0.7 });
-    const deckWoodMat = new THREE.MeshStandardMaterial({ color: 0x8f775d, roughness: 0.9 });
+    const seamTex = createStandingSeamRoofTexture();
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: seamTex.map,
+      bumpMap: isLite ? null : seamTex.bumpMap,
+      bumpScale: 1.2,
+      roughness: 0.56,
+      metalness: 0.18,
+    });
+    const plankTex = createBoardwalkPlankTexture();
+    const deckWoodMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: plankTex.map,
+      bumpMap: isLite ? null : plankTex.bumpMap,
+      bumpScale: 1.2,
+      roughness: 0.9,
+    });
+    const PLANK_TILE = 9; // metres of deck covered by one repeat of the plank texture
     const darkTimberMat = new THREE.MeshStandardMaterial({ color: 0x584636, roughness: 0.94 });
     const railWoodMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.8 });
     const pierLampMat = new THREE.MeshStandardMaterial({
@@ -2061,41 +2093,100 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: pierLampMat, max: 1.9 });
     const dummy = new THREE.Object3D();
     const tmpCol = new THREE.Color();
+    animDummy.rotation.order = 'YXZ'; // turn first, then lean, so sea lions lean the way they face
 
-    // Unified main timber promenade deck (~292 m long) + semicircular Bay End Alcatraz Overlook Terrace
-    const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(46, 0.7, 292), deckWoodMat);
-    boardwalk.position.set(0, 0.05, -12);
-    boardwalk.receiveShadow = true;
-    p39.add(boardwalk);
+    // Main timber promenade deck + semicircular Bay End overlook. The deck top sits just above the
+    // highest ground under the pier, otherwise sand shows through the planks.
+    const deckTop = PIER39_DECK.top;
+    const deckThick = 1.4;
+    const addDeck = (width, zSouth, zNorth) => {
+      const length = zSouth - zNorth;
+      const deck = new THREE.Mesh(
+        scaleUV(new THREE.BoxGeometry(width, deckThick, length), width / PLANK_TILE, length / PLANK_TILE),
+        deckWoodMat
+      );
+      deck.position.set(0, deckTop - deckThick / 2, (zSouth + zNorth) / 2);
+      deck.receiveShadow = true;
+      p39.add(deck);
+    };
+    addDeck(46, PIER39_DECK.south, 90);
+    addDeck(PIER39_DECK.halfWidth * 2, 90, PIER39_DECK.north);
 
     const overlookDeck = new THREE.Mesh(
-      new THREE.CylinderGeometry(28, 29, 0.7, 24, 1, false, Math.PI * 0.5, Math.PI),
+      scaleUV(new THREE.CylinderGeometry(28, 28, deckThick, 32, 1, false, Math.PI * 0.5, Math.PI), 56 / PLANK_TILE, 56 / PLANK_TILE),
       deckWoodMat
     );
-    overlookDeck.position.set(0, 0.05, -152);
+    overlookDeck.position.set(0, deckTop - deckThick / 2, -152);
     overlookDeck.receiveShadow = true;
     p39.add(overlookDeck);
 
+    // Side walkway railings with posts, and pilings holding the deck over the water
+    const edgePosts = [];
+    for (const side of [-1, 1]) {
+      const zEnd = -152;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 86 - zEnd), railWoodMat);
+      rail.position.set(side * 27.6, deckTop + 1.1, (86 + zEnd) / 2);
+      const midRail = rail.clone();
+      midRail.position.y = deckTop + 0.6;
+      p39.add(rail, midRail);
+      for (let pz = 86; pz >= zEnd; pz -= 7) edgePosts.push([side * 27.6, pz]);
+    }
+    for (let k = 1; k < 12; k++) {
+      const a = (k / 12) * Math.PI;
+      edgePosts.push([Math.cos(a) * 27.2, -152 - Math.sin(a) * 27.2]);
+    }
+    const railPostInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 1.15, 0.24), railWoodMat, edgePosts.length);
+    const deckPileInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.44, 4.2, 6), darkTimberMat, edgePosts.length);
+    edgePosts.forEach(([px, pz], idx) => {
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.position.set(px, deckTop + 0.57, pz);
+      dummy.updateMatrix();
+      railPostInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.y = -1.9;
+      dummy.updateMatrix();
+      deckPileInst.setMatrixAt(idx, dummy.matrix);
+    });
+    p39.add(railPostInst, deckPileInst);
+
     // Curved overlook perimeter railing, flagpole & warm benches at northern Bay End tip
     const overlookRail = new THREE.Mesh(
-      new THREE.TorusGeometry(27.2, 0.25, 5, 24, Math.PI),
+      new THREE.TorusGeometry(27.2, 0.14, 5, 32, Math.PI),
       railWoodMat
     );
     overlookRail.rotation.x = Math.PI / 2;
     overlookRail.rotation.z = Math.PI;
-    overlookRail.position.set(0, 1.35, -152);
+    overlookRail.position.set(0, deckTop + 1.1, -152);
     p39.add(overlookRail);
     const tipPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 16, 6), railWoodMat);
     tipPole.position.set(0, 8.2, -172);
     p39.add(tipPole);
+    const flagGeo = new THREE.PlaneGeometry(5.2, 2.8, 10, 1);
+    flagGeo.translate(2.6, 0, 0);
+    const tipFlag = new THREE.Mesh(
+      flagGeo,
+      new THREE.MeshStandardMaterial({ map: createStarsAndStripesTexture(), side: THREE.DoubleSide, roughness: 0.8 })
+    );
+    tipFlag.position.set(0.15, 14.6, -172);
+    tipFlag.rotation.y = -0.5;
+    animatedNodes.add(tipFlag);
+    p39.add(tipFlag);
+    pier39Animators.push((t) => {
+      const pos = flagGeo.attributes.position;
+      for (let v = 0; v < pos.count; v++) {
+        const fx = pos.getX(v);
+        pos.setZ(v, Math.sin(fx * 1.7 - t * 4.2) * 0.09 * fx);
+      }
+      pos.needsUpdate = true;
+    });
     for (const bx of [-12, 0, 12]) {
       const bench = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.7, 1.2), darkTimberMat);
-      bench.position.set(bx, 0.75, -162);
+      bench.position.set(bx, deckTop + 0.35, -162);
       p39.add(bench);
     }
 
     // Entrance "PIER 39" wooden archway at south Entrance Plaza (z = +132)
-    const p39SignTex = createSignTexture('PIER 39', '#1e4268', '#fff7e6');
+    const p39SignTex = createSignTexture('PIER 39', '#1e4268', '#fff7e6', 62);
     const archMat = new THREE.MeshStandardMaterial({ color: 0x6b4f38, roughness: 0.82 });
     const archPostL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 9.4, 1.2), archMat);
     archPostL.position.set(-9.4, 4.7, 132);
@@ -2109,21 +2200,27 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       roughness: 0.45,
     });
     nightMaterials.push({ mat: archBoardMat, max: 1.0 });
-    const archBoard = new THREE.Mesh(new THREE.BoxGeometry(20.8, 3.0, 1.3), archBoardMat);
+    // Front and back carry the sign; the edges stay plain timber
+    const archBoard = new THREE.Mesh(new THREE.BoxGeometry(20.8, 3.0, 1.3), [archMat, archMat, archMat, archMat, archBoardMat, archBoardMat]);
     archBoard.position.set(0, 9.0, 132);
     p39.add(archPostL, archPostR, archBoard);
 
     // Aquarium of the Bay teal-glass wave-roof pavilion (east side of Entrance Plaza)
     const aqGroup = new THREE.Group();
     aqGroup.position.set(32, 0.2, 112);
+    const aqTex = createAquariumGlassTexture();
     const aqGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x1e6b85,
-      roughness: 0.18,
-      metalness: 0.52,
-      emissive: 0x2688a8,
+      color: 0xffffff,
+      map: aqTex.map,
+      bumpMap: isLite ? null : aqTex.bumpMap,
+      bumpScale: 1.2,
+      roughness: 0.22,
+      metalness: 0.35,
+      emissive: 0xffffff,
+      emissiveMap: aqTex.emissiveMap,
       emissiveIntensity: 0.0,
     });
-    nightMaterials.push({ mat: aqGlassMat, max: 0.42 });
+    nightMaterials.push({ mat: aqGlassMat, max: 0.95 });
     const aqBody = new THREE.Mesh(new THREE.BoxGeometry(22, 10.2, 26), aqGlassMat);
     aqBody.position.y = 5.1;
     aqBody.castShadow = true;
@@ -2131,8 +2228,12 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     aqWaveGeo.rotateZ(Math.PI / 2);
     aqWaveGeo.rotateY(Math.PI / 2);
     aqWaveGeo.scale(1.0, 0.34, 1.0);
-    const aqRoof = new THREE.Mesh(aqWaveGeo, new THREE.MeshStandardMaterial({ color: 0x1c4f66, roughness: 0.42, metalness: 0.32 }));
+    const aqRoof = new THREE.Mesh(
+      scaleUV(aqWaveGeo, 3, 4),
+      new THREE.MeshStandardMaterial({ color: 0x5f9fb4, map: seamTex.map, roughness: 0.42, metalness: 0.25 })
+    );
     aqRoof.position.y = 10.2;
+    aqRoof.castShadow = true;
     const aqSignTex = createSignTexture('AQUARIUM OF THE BAY', '#0d4a66', '#e6f9ff');
     const aqSign = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 2.6, 20),
@@ -2144,47 +2245,100 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Full-Length Two-Story Wooden Village (8 pairs = 16 colorful gabled shops from z = +88 to -73)
     const shopCount = 16;
-    const shopInst = new THREE.InstancedMesh(new THREE.BoxGeometry(12, 8.8, 19.5), shopMat, shopCount);
-    shopInst.castShadow = true;
-    const balconyInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 0.45, 19.8), deckWoodMat, shopCount);
-    const balRailInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 1.0, 19.8), railWoodMat, shopCount);
-    const gableGeo = new THREE.CylinderGeometry(6.9, 6.9, 20.0, 3);
-    gableGeo.rotateX(-Math.PI / 2);
-    gableGeo.scale(1.04, 0.54, 1.0);
-    const gableInst = new THREE.InstancedMesh(gableGeo, roofMat, shopCount);
-
-    let sIdx = 0;
+    // Each pavilion has its own depth, height and roof pitch; the promenade side stays in line
+    const shops = [];
     for (let i = 0; i < 8; i++) {
-      const sz = 88 - i * 23;
-      for (const side of [-16.5, 16.5]) {
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.position.set(side, 4.4, sz);
-        dummy.updateMatrix();
-        shopInst.setMatrixAt(sIdx, dummy.matrix);
-        tmpCol.setHex(shopColors[(i + (side > 0 ? 3 : 0)) % shopColors.length]);
-        shopInst.setColorAt(sIdx, tmpCol);
-
-        dummy.position.set(side - Math.sign(side) * 7.2, 4.5, sz);
-        dummy.updateMatrix();
-        balconyInst.setMatrixAt(sIdx, dummy.matrix);
-
-        dummy.position.set(side - Math.sign(side) * 8.4, 5.2, sz);
-        dummy.updateMatrix();
-        balRailInst.setMatrixAt(sIdx, dummy.matrix);
-
-        dummy.position.set(side, 10.67, sz);
-        dummy.updateMatrix();
-        gableInst.setMatrixAt(sIdx, dummy.matrix);
-        sIdx++;
+      for (const side of [-1, 1]) {
+        const n = i * 2 + (side > 0 ? 1 : 0);
+        shops.push({
+          i, side, z: 88 - i * 23,
+          depth: [12, 13.6, 11.4, 13, 12.4][n % 5],
+          tall: [1, 1.1, 0.95, 1.06][(n * 3) % 4],
+          pitch: [1, 1.2, 0.88, 1.1, 0.95][(n * 2) % 5],
+          crossGable: n % 3 !== 1,
+          hasStairs: i === 2 || i === 4,
+        });
       }
     }
+    const crossCount = shops.filter((s) => s.crossGable).length;
+    const shopInst = new THREE.InstancedMesh(new THREE.BoxGeometry(12, 8.8, 19.5), shopMat, shopCount);
+    shopInst.castShadow = true;
+    const balconyInst = new THREE.InstancedMesh(scaleUV(new THREE.BoxGeometry(2.8, 0.45, 19.8), 2.8 / PLANK_TILE, 19.8 / PLANK_TILE), deckWoodMat, shopCount);
+    const balRailInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 1.0, 19.8), railWoodMat, shopCount);
+    const gableGeo = createGableRoofGeometry(13.8, 3.8, 20);
+    const gableInst = new THREE.InstancedMesh(gableGeo, roofMat, shopCount + crossCount);
+    gableInst.castShadow = true;
+    const roofColors = [0x66798a, 0x7c8a78, 0x8a6a5c, 0x5f7f8c];
+
+    // Striped awnings: over the street-level windows on the water side, and over the balcony windows inside
+    const awningMats = [['#b8323a', '#f8f1e0'], ['#24588f', '#f8f1e0'], ['#2f7a58', '#f8f1e0']].map(
+      ([a, c]) => new THREE.MeshStandardMaterial({ map: createStripedAwningTexture(a, c), side: THREE.DoubleSide, roughness: 0.82 })
+    );
+    const awningGeo = createAwningGeometry(18.4, 2.1, 0.8, 0.5);
+    const awningSpots = awningMats.map(() => []);
+
+    let gIdx = shopCount;
+    shops.forEach((s, n) => {
+      const x = s.side * (10.5 + s.depth / 2);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(s.depth / 12, s.tall, 1);
+      dummy.position.set(x, 4.4 * s.tall, s.z);
+      dummy.updateMatrix();
+      shopInst.setMatrixAt(n, dummy.matrix);
+      // Part-way to white, so the paint tints the wood instead of hiding it
+      tmpCol.setHex(shopColors[(s.i + (s.side > 0 ? 3 : 0)) % shopColors.length]).lerp(WHITE, 0.4);
+      shopInst.setColorAt(n, tmpCol);
+
+      dummy.scale.set(1, 1, 1);
+      dummy.position.set(s.side * 9.3, 4.5, s.z);
+      dummy.updateMatrix();
+      balconyInst.setMatrixAt(n, dummy.matrix);
+
+      // Leave a gap in the balcony rail where a staircase arrives
+      dummy.scale.z = s.hasStairs ? 0.87 : 1;
+      dummy.position.set(s.side * 8.1, 5.2, s.z + (s.hasStairs ? 1.3 : 0));
+      dummy.updateMatrix();
+      balRailInst.setMatrixAt(n, dummy.matrix);
+
+      tmpCol.setHex(roofColors[(s.i + (s.side > 0 ? 2 : 0)) % roofColors.length]);
+      dummy.scale.set(s.depth / 12, s.pitch, 1);
+      dummy.position.set(x, 8.8 * s.tall, s.z);
+      dummy.updateMatrix();
+      gableInst.setMatrixAt(n, dummy.matrix);
+      gableInst.setColorAt(n, tmpCol);
+      if (s.crossGable) {
+        dummy.rotation.y = Math.PI / 2;
+        dummy.scale.set(0.56, s.pitch * 0.84, (s.depth + 2.2) / 20);
+        dummy.updateMatrix();
+        gableInst.setMatrixAt(gIdx, dummy.matrix);
+        gableInst.setColorAt(gIdx++, tmpCol);
+      }
+
+      awningSpots[n % 3].push([s.side * (10.5 + s.depth), 4.35 * s.tall, s.z, s.side], [s.side * 10.5, 8.3 * s.tall, s.z, -s.side]);
+    });
     if (shopInst.instanceColor) shopInst.instanceColor.needsUpdate = true;
     p39.add(shopInst, balconyInst, balRailInst, gableInst);
+    awningSpots.forEach((spots, m) => {
+      const awningInst = new THREE.InstancedMesh(awningGeo, awningMats[m], spots.length);
+      awningInst.castShadow = true;
+      spots.forEach(([ax, ay, az, out], idx) => {
+        dummy.position.set(ax, ay, az);
+        dummy.rotation.set(0, out > 0 ? 0 : Math.PI, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        awningInst.setMatrixAt(idx, dummy.matrix);
+      });
+      p39.add(awningInst);
+    });
+
+    addPier39Sights({
+      p39, dummy, tmpCol, shops, shopMat, roofMat, deckWoodMat, darkTimberMat, railWoodMat, awningMats,
+      lampMat: pierLampMat, nightMaterials, animate: (fn) => pier39Animators.push(fn),
+    });
 
     // 2 Elevated wooden Level-2 pedestrian footbridges crossing the central boardwalk
     for (const fz of [30, -28]) {
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(21, 0.55, 3.6), deckWoodMat);
+      const bridge = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(21, 0.55, 3.6), 21 / PLANK_TILE, 3.6 / PLANK_TILE), deckWoodMat);
       bridge.position.set(0, 4.6, fz);
       const bRailN = new THREE.Mesh(new THREE.BoxGeometry(21, 1.0, 0.25), railWoodMat);
       bRailN.position.set(0, 5.3, fz - 1.65);
@@ -2193,29 +2347,46 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       p39.add(bridge, bRailN, bRailS);
     }
 
-    // 8 Festive colorful pennant garland rows zigzagging along the full boardwalk
+    // 8 rows of colorful pennants strung between the balconies, fluttering in the bay breeze
     const penColors = [0xe8483c, 0xf2c238, 0x2d7ab8, 0x48a862, 0xf7f5f0];
     const penGeo = new THREE.ConeGeometry(0.55, 1.35, 3);
     penGeo.rotateX(Math.PI);
-    const penInst = new THREE.InstancedMesh(penGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 }), 56);
-    let penI = 0;
+    penGeo.scale(1, 1, 0.25);
+    penGeo.translate(0, -0.68, 0); // hang from the string
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.9 });
+    const pennants = [];
     for (let row = 0; row < 8; row++) {
-      const rz = 82 - row * 22;
-      for (let k = 0; k < 7; k++) {
-        const px = -8.6 + (k / 6) * 17.2;
-        const sag = -Math.sin((k / 6) * Math.PI) * 1.15;
-        dummy.position.set(px, 8.9 + sag, rz + (k % 2 === 0 ? 1.5 : -1.5));
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        penInst.setMatrixAt(penI, dummy.matrix);
-        tmpCol.setHex(penColors[(row + k) % penColors.length]);
-        penInst.setColorAt(penI, tmpCol);
-        penI++;
+      const rz = 78 - row * 23;
+      const ropePts = [];
+      for (let k = 0; k <= 10; k++) {
+        ropePts.push(new THREE.Vector3(-8.4 + (k / 10) * 16.8, 8.6 - Math.sin((k / 10) * Math.PI) * 1.3, rz));
+      }
+      const ropeCurve = new THREE.CatmullRomCurve3(ropePts);
+      p39.add(new THREE.Mesh(new THREE.TubeGeometry(ropeCurve, 12, 0.05, 4), ropeMat));
+      for (let k = 0; k < 9; k++) {
+        const at = ropeCurve.getPoint((k + 1) / 10);
+        pennants.push([at.x, at.y, at.z, penColors[(row + k) % penColors.length]]);
+      }
+      // Posts on the balcony edge carry each string
+      for (const px of [-8.4, 8.4]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.2, 5), railWoodMat);
+        post.position.set(px, 6.6, rz);
+        p39.add(post);
       }
     }
-    if (penInst.instanceColor) penInst.instanceColor.needsUpdate = true;
+    const penInst = new THREE.InstancedMesh(penGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 }), pennants.length);
+    pennants.forEach((pen, idx) => penInst.setColorAt(idx, tmpCol.setHex(pen[3])));
     p39.add(penInst);
+    pier39Animators.push((t) => {
+      animDummy.scale.set(1, 1, 1);
+      pennants.forEach(([px, py, pz], idx) => {
+        animDummy.position.set(px, py, pz);
+        animDummy.rotation.set(0.28 + Math.sin(t * 3.4 + idx * 1.7) * 0.26, 0, Math.sin(t * 2.3 + idx) * 0.08);
+        animDummy.updateMatrix();
+        penInst.setMatrixAt(idx, animDummy.matrix);
+      });
+      penInst.instanceMatrix.needsUpdate = true;
+    });
 
     // Warm pier globe streetlamps lining the central promenade
     for (let lz = 112; lz >= -146; lz -= 28) {
@@ -2230,7 +2401,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // True Northern Bay End Tip: Double-decker San Francisco Carousel + flanking pavilions + performance stage
     const carouselGroup = new THREE.Group();
-    carouselGroup.position.set(0, 0.45, -110);
+    carouselGroup.position.set(0, deckTop, -110);
     const carBase = new THREE.Mesh(new THREE.CylinderGeometry(9.0, 9.6, 1.4, 16), railWoodMat);
     carBase.position.y = 0.7;
     const carCoreMat = new THREE.MeshStandardMaterial({
@@ -2239,39 +2410,108 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       emissiveIntensity: 0.45,
     });
     nightMaterials.push({ mat: carCoreMat, max: 1.55 });
-    const carCore = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 6.0, 6.2, 14), carCoreMat);
+    // Everything above the base turns together
+    const rotor = new THREE.Group();
+    rotor.name = 'Pier39CarouselRotor';
+    animatedNodes.add(rotor);
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b14e, roughness: 0.35, metalness: 0.6 });
+    const carCore = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 6.2, 14), carCoreMat);
     carCore.position.y = 4.4;
-    const carRoofTex = createCarouselRoofTexture();
+    const lowerFloor = new THREE.Mesh(new THREE.CylinderGeometry(8.7, 8.7, 0.2, 28), darkTimberMat);
+    lowerFloor.position.y = 1.5;
+    const upperFloor = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 0.24, 28), railWoodMat);
+    upperFloor.position.y = 4.5;
+    const upperTrim = new THREE.Mesh(new THREE.TorusGeometry(8.2, 0.2, 5, 32), brassMat);
+    upperTrim.rotation.x = Math.PI / 2;
+    upperTrim.position.y = 4.5;
     const carRoof = new THREE.Mesh(
-      new THREE.ConeGeometry(10.2, 5.6, 14),
-      new THREE.MeshStandardMaterial({ map: carRoofTex, roughness: 0.52 })
+      new THREE.ConeGeometry(10.2, 5.6, 32),
+      new THREE.MeshStandardMaterial({ map: createCarouselRoofTexture(), roughness: 0.52 })
     );
     carRoof.position.y = 9.9;
     carRoof.castShadow = true;
-    carouselGroup.add(carBase, carCore, carRoof);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), brassMat);
+    finial.position.y = 12.9;
+    rotor.add(carCore, lowerFloor, upperFloor, upperTrim, carRoof, finial);
+
+    const horses = [];
+    for (const [count, radius, floorY] of [[12, 6.7, 1.6], [10, 6.3, 4.62]]) {
+      for (let k = 0; k < count; k++) {
+        const a = (k / count) * Math.PI * 2;
+        const hx = Math.sin(a) * radius;
+        const hz = Math.cos(a) * radius;
+        horses.push({ x: hx, y: floorY + 0.35, z: hz, yaw: a + Math.PI / 2, phase: k * Math.PI });
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 5), brassMat);
+        pole.position.set(hx, floorY + 1.4, hz);
+        rotor.add(pole);
+      }
+    }
+    const horseInst = new THREE.InstancedMesh(
+      createCarouselHorseGeometry(),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }),
+      horses.length
+    );
+    const horseColors = [0xfaf6ec, 0xc98f58, 0x4a3a32, 0xe8d3b0];
+    horses.forEach((_, idx) => horseInst.setColorAt(idx, tmpCol.setHex(horseColors[idx % horseColors.length])));
+    const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 6, 5), pierLampMat, 32);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2;
+      dummy.position.set(Math.sin(a) * 10.1, 7.05, Math.cos(a) * 10.1);
+      dummy.updateMatrix();
+      bulbInst.setMatrixAt(k, dummy.matrix);
+    }
+    rotor.add(horseInst, bulbInst);
+    carouselGroup.add(carBase, rotor);
     p39.add(carouselGroup);
+    pier39Animators.push((t) => {
+      rotor.rotation.y = (t * 0.26) % (Math.PI * 2);
+      animDummy.scale.set(1, 1, 1);
+      horses.forEach((h, idx) => {
+        animDummy.position.set(h.x, h.y + Math.sin(t * 1.9 + h.phase) * 0.24, h.z);
+        animDummy.rotation.set(0, h.yaw, 0);
+        animDummy.updateMatrix();
+        horseInst.setMatrixAt(idx, animDummy.matrix);
+      });
+      horseInst.instanceMatrix.needsUpdate = true;
+    });
 
     // Flanking Bay End waterfront restaurant pavilions + outdoor performance stage
+    const pavRoofMat = roofMat.clone();
+    pavRoofMat.color.setHex(roofColors[0]);
     for (const sx of [-20, 20]) {
       const pav = new THREE.Mesh(
         new THREE.BoxGeometry(10.5, 7.2, 18),
-        new THREE.MeshStandardMaterial({ color: sx < 0 ? 0x5c8da6 : 0xc96b6b, map: shopTex.map, emissive: 0xffd996, emissiveMap: shopTex.emissiveMap, emissiveIntensity: 0.0, roughness: 0.78 })
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(sx < 0 ? 0x5c8da6 : 0xc96b6b).lerp(WHITE, 0.4), map: shopTex.map, emissive: 0xffd996, emissiveMap: shopTex.emissiveMap, emissiveIntensity: 0.0, roughness: 0.78 })
       );
       nightMaterials.push({ mat: pav.material, max: 1.05 });
       pav.position.set(sx, 3.8, -126);
       pav.castShadow = true;
-      const pRoof = new THREE.Mesh(gableGeo, roofMat);
+      const pRoof = new THREE.Mesh(gableGeo, pavRoofMat);
       pRoof.scale.set(0.88, 0.9, 0.92);
-      pRoof.position.set(sx, 9.0, -126);
+      pRoof.position.set(sx, 7.4, -126);
+      pRoof.castShadow = true;
       p39.add(pav, pRoof);
     }
     const stageDeck = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 8.5), darkTimberMat);
-    stageDeck.position.set(0, 0.65, -142);
+    stageDeck.position.set(0, deckTop + 0.45, -142);
     p39.add(stageDeck);
+    // Striped canopy over the back half of the stage
+    const stageCanopy = new THREE.Mesh(createAwningGeometry(14, 4.6, 1.0, 0.5), awningMats[1]);
+    stageCanopy.rotation.y = -Math.PI / 2;
+    stageCanopy.position.set(0, deckTop + 5.4, -146);
+    stageCanopy.castShadow = true;
+    p39.add(stageCanopy);
+    for (const [px, pz, h] of [[-6.8, -145.9, 5.4], [6.8, -145.9, 5.4], [-6.8, -141.5, 4.4], [6.8, -141.5, 4.4]]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, h, 6), railWoodMat);
+      post.position.set(px, deckTop + h / 2, pz);
+      p39.add(post);
+    }
 
     // ICONIC K-DOCK SEA LION & SEAL COLONY (Open West Marina water clear of Pier 39 deck: x = -54..-84, z = -42..-116)
-    const kOverlook = new THREE.Mesh(new THREE.BoxGeometry(16.0, 0.7, 58), deckWoodMat);
-    kOverlook.position.set(-38.0, 0.18, -78);
+    const kOverlook = new THREE.Mesh(scaleUV(new THREE.BoxGeometry(18, 0.7, 58), 18 / PLANK_TILE, 58 / PLANK_TILE), deckWoodMat);
+    kOverlook.position.set(-37, 0.4, -78);
     kOverlook.receiveShadow = true;
     const kRailW = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, 58), railWoodMat);
     kRailW.position.set(-45.8, 1.08, -78);
@@ -2292,10 +2532,6 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     for (const rx of [-58, -73]) {
       for (const rz of [-48, -68, -88, -108]) {
         raftCenters.push([rx, rz]);
-        const barge = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.55, 15.5), raftMat);
-        barge.position.set(rx, -1.4, rz);
-        barge.receiveShadow = true;
-        p39.add(barge);
         for (const [ox, oz] of [[-5.6, -7.6], [5.6, -7.6], [-5.6, 7.6], [5.6, 7.6]]) {
           const pil = new THREE.Mesh(pilingGeo, darkTimberMat);
           pil.position.set(rx + ox, -0.1, rz + oz);
@@ -2307,6 +2543,10 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       spine.position.set(rx + 6.4, -1.38, -78);
       p39.add(spine);
     }
+
+    const bargeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(11.5, 0.55, 15.5), raftMat, raftCenters.length);
+    bargeInst.receiveShadow = true;
+    p39.add(bargeInst);
 
     // ~80 sculpted multi-part California sea lions & harbor seals (torso + lifted barking neck/head + splayed flippers)
     const sealCoats = [0x9c7852, 0x7d5838, 0x59402e, 0x3d332c];
@@ -2321,22 +2561,38 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         const yaw = a + ((k % 3) - 1) * 0.7;
         const sc = 0.82 + ((rIdx * 7 + k * 13) % 10) * 0.045;
         const barking = k % 3 === 0;
-        sealData.push({ sx, sy: -0.85, sz, yaw, sc, barking, coat: sealCoats[(rIdx + k) % sealCoats.length] });
+        sealData.push({ sx, sy: -0.85, sz, raft: rIdx, yaw, sc, barking, coat: sealCoats[(rIdx + k) % sealCoats.length] });
       }
     });
 
-    const torsoGeo = new THREE.CapsuleGeometry(0.46, 1.45, 5, 8);
-    torsoGeo.rotateX(Math.PI / 2);
-    torsoGeo.scale(1.0, 0.72, 1.15);
-    const neckHeadGeo = new THREE.CapsuleGeometry(0.28, 0.85, 5, 7);
+    const { torsoGeo, neckHeadGeo } = createSeaLionGeometry();
     const flipperGeo = new THREE.BoxGeometry(1.75, 0.14, 0.48);
 
     const sealMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.08 });
+    // More of them on the real K-Dock floats just north of the barges
+    const bargeSeals = sealData.length;
+    kDockFloats(roadsData, p39).forEach(([fx, fz], f) => {
+      for (let k = 0; k < 3; k++) {
+        sealData.push({
+          sx: fx + (k - 1) * 0.85, sy: 0.47, sz: fz + ((f + k) % 3 - 1) * 1.3, yaw: f * 1.7 + k * 2.2,
+          sc: 0.8 + ((f * 5 + k * 3) % 7) * 0.05, barking: (f + k) % 4 === 0, coat: sealCoats[(f + k) % sealCoats.length],
+        });
+      }
+    });
+
     const torsoInst = new THREE.InstancedMesh(torsoGeo, sealMat, sealData.length);
     const neckInst = new THREE.InstancedMesh(neckHeadGeo, sealMat, sealData.length);
     const flipInst = new THREE.InstancedMesh(flipperGeo, sealMat, sealData.length);
     torsoInst.castShadow = true;
 
+    const poseNeck = (s, idx, lean, lift = 0) => {
+      const reach = 0.95 * s.sc;
+      animDummy.position.set(s.sx + Math.sin(s.yaw) * reach, s.sy + lift + (s.barking ? 0.52 : 0.25) * s.sc, s.sz + Math.cos(s.yaw) * reach);
+      animDummy.rotation.set(lean, s.yaw, 0);
+      animDummy.scale.setScalar(s.sc);
+      animDummy.updateMatrix();
+      neckInst.setMatrixAt(idx, animDummy.matrix);
+    };
     sealData.forEach((s, idx) => {
       tmpCol.setHex(s.coat);
       dummy.position.set(s.sx, s.sy, s.sz);
@@ -2348,11 +2604,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
       const fwdX = Math.sin(s.yaw);
       const fwdZ = Math.cos(s.yaw);
-      dummy.position.set(s.sx + fwdX * 0.95 * s.sc, s.sy + (s.barking ? 0.52 : 0.25) * s.sc, s.sz + fwdZ * 0.95 * s.sc);
-      dummy.rotation.set(s.barking ? -0.35 : -0.95, s.yaw, 0);
-      dummy.scale.set(s.sc, s.sc, s.sc);
-      dummy.updateMatrix();
-      neckInst.setMatrixAt(idx, dummy.matrix);
+      poseNeck(s, idx, s.barking ? 0.35 : 0.95);
       neckInst.setColorAt(idx, tmpCol);
 
       dummy.position.set(s.sx + fwdX * 0.35 * s.sc, s.sy - 0.12 * s.sc, s.sz + fwdZ * 0.35 * s.sc);
@@ -2366,21 +2618,62 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     if (neckInst.instanceColor) neckInst.instanceColor.needsUpdate = true;
     if (flipInst.instanceColor) flipInst.instanceColor.needsUpdate = true;
     p39.add(torsoInst, neckInst, flipInst);
+    // The barges ride the swell with their sea lions aboard. Barkers throw their heads back in
+    // short bursts, each on its own rhythm.
+    const heave = raftCenters.map(() => 0);
+    const torsoY = sealData.map((_, idx) => torsoInst.instanceMatrix.array[idx * 16 + 13]);
+    const flipY = sealData.map((_, idx) => flipInst.instanceMatrix.array[idx * 16 + 13]);
+    pier39Animators.push((t) => {
+      animDummy.rotation.set(0, 0, 0);
+      animDummy.scale.set(1, 1, 1);
+      raftCenters.forEach(([rx, rz], r) => {
+        heave[r] = Math.sin(t * 0.8 + r * 1.4) * 0.09;
+        animDummy.position.set(rx, -1.4 + heave[r], rz);
+        animDummy.updateMatrix();
+        bargeInst.setMatrixAt(r, animDummy.matrix);
+      });
+      sealData.forEach((s, idx) => {
+        const lift = idx < bargeSeals ? heave[s.raft] : 0;
+        torsoInst.instanceMatrix.array[idx * 16 + 13] = torsoY[idx] + lift;
+        flipInst.instanceMatrix.array[idx * 16 + 13] = flipY[idx] + lift;
+        const burst = s.barking ? Math.max(0, Math.sin(t * 0.7 + idx * 2.1)) : 0;
+        poseNeck(s, idx, s.barking ? 0.4 - burst * (0.3 + 0.22 * Math.sin(t * 9 + idx)) : 0.95, lift);
+      });
+      for (const inst of [bargeInst, torsoInst, neckInst, flipInst]) inst.instanceMatrix.needsUpdate = true;
+    });
 
-    // 8 swimming sea lions in open water around K-Dock with translucent white ripple rings
-    const rippleMat = new THREE.MeshBasicMaterial({ color: 0xeaf6ff, transparent: true, opacity: 0.42, side: THREE.DoubleSide });
-    const swimCoords = [
-      [-51, -62], [-66, -34], [-85, -55], [-86, -78],
-      [-84, -100], [-66, -124], [-52, -122], [-88, -90],
+    // 8 sea lions swimming small loops in the open water around K-Dock, each inside its own ripple ring
+    const rippleMat = new THREE.MeshBasicMaterial({ color: 0xeaf6ff, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+    // [centre x, centre z, loop half-width, loop half-length], kept clear of the barges and walkways
+    const swimLoops = [
+      [-48.6, -62, 0.9, 6], [-62, -33, 5, 2.4], [-88, -42, 3, 2.5], [-88, -76, 3, 5],
+      [-88, -95, 3, 5], [-54, -136, 5, 3], [-53, -122, 4, 3], [-98, -86, 3, 6],
     ];
-    swimCoords.forEach(([sx, sz], idx) => {
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 7, 6), new THREE.MeshStandardMaterial({ color: sealCoats[(idx + 2) % 4], roughness: 0.35 }));
-      head.position.set(sx, -1.35, sz);
-      head.scale.set(0.95, 1.15, 1.3);
-      const rip = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.35, 14), rippleMat);
-      rip.rotation.x = -Math.PI / 2;
-      rip.position.set(sx, -1.48, sz);
-      p39.add(head, rip);
+    const swimGeo = new THREE.SphereGeometry(0.46, 8, 6);
+    swimGeo.scale(0.9, 1.1, 1.5);
+    const ringGeo = new THREE.RingGeometry(0.85, 1.35, 16);
+    ringGeo.rotateX(-Math.PI / 2);
+    const swimInst = new THREE.InstancedMesh(swimGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }), swimLoops.length);
+    const ringInst = new THREE.InstancedMesh(ringGeo, rippleMat, swimLoops.length);
+    swimLoops.forEach((_, idx) => swimInst.setColorAt(idx, tmpCol.setHex(sealCoats[(idx + 2) % 4])));
+    p39.add(swimInst, ringInst);
+    pier39Animators.push((t) => {
+      swimLoops.forEach(([cx, cz, rx, rz], idx) => {
+        const a = t * (0.2 + (idx % 3) * 0.04) + idx * 1.9;
+        const dive = Math.max(0, Math.sin(t * 0.45 + idx * 2.3) - 0.72) / 0.28; // under water now and then
+        animDummy.position.set(cx + Math.sin(a) * rx, -1.35 - dive * 1.4, cz + Math.cos(a) * rz);
+        animDummy.rotation.set(dive * 0.6, Math.atan2(Math.cos(a) * rx, -Math.sin(a) * rz), 0);
+        animDummy.scale.set(1, 1, 1);
+        animDummy.updateMatrix();
+        swimInst.setMatrixAt(idx, animDummy.matrix);
+        animDummy.position.y = -1.48;
+        animDummy.rotation.x = 0;
+        animDummy.scale.setScalar(1 + dive * 0.9 + 0.08 * Math.sin(t * 2.6 + idx));
+        animDummy.updateMatrix();
+        ringInst.setMatrixAt(idx, animDummy.matrix);
+      });
+      swimInst.instanceMatrix.needsUpdate = true;
+      ringInst.instanceMatrix.needsUpdate = true;
     });
 
     // 20 Sculpted Pointed-Bow Moored Sailboats aligned strictly to real OSM East (C–F) & West (I–J) Marina slips
@@ -2405,30 +2698,53 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     sailGeo.scale(0.12, 1, 1);
     sailGeo.translate(0, 5.4, -0.9);
 
-    const boatSpots = [
-      // East Marina (C, D, E, F Docks)
-      [56, 48, 0.0], [72, 48, 0.0], [88, 48, 0.0],
-      [56, 16, 0.0], [74, 16, 0.0], [92, 16, 0.0],
-      [58, -18, 0.0], [76, -18, 0.0], [94, -18, 0.0],
-      [62, -52, 0.0], [80, -52, 0.0], [98, -52, 0.0],
-      [68, -78, 0.0], [86, -78, 0.0],
-      // West Marina (I & J Docks — clear of K-Dock sea lions!)
-      [-64, 4, Math.PI], [-78, 4, Math.PI], [-64, -18, Math.PI],
-      [-78, -18, Math.PI], [-82, -50, Math.PI], [-82, -68, Math.PI],
-    ];
-    const hullInst = new THREE.InstancedMesh(hullGeo, hullMat, boatSpots.length);
-    const mastInst = new THREE.InstancedMesh(mastGeo, mastMat, boatSpots.length);
-    const sailInst = new THREE.InstancedMesh(sailGeo, sailMat, boatSpots.length);
-    boatSpots.forEach(([bx, bz, rot], idx) => {
-      dummy.position.set(bx, -1.35, bz);
-      dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(1, 1, 1);
+    // Boats and finger piers follow the marina's real slips from the map
+    const { boatSpots, fingers } = layoutMarina(roadsData, p39);
+    const fingerInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.4, 1), raftMat, fingers.length);
+    dummy.scale.set(1, 1, 1);
+    fingers.forEach((f, idx) => {
+      dummy.position.set(f.x, -0.1, f.z);
+      dummy.rotation.set(0, f.yaw, 0);
+      dummy.scale.set(f.width || 1.1, f.width ? 1.1 : 1, f.length);
       dummy.updateMatrix();
-      hullInst.setMatrixAt(idx, dummy.matrix);
-      mastInst.setMatrixAt(idx, dummy.matrix);
-      sailInst.setMatrixAt(idx, dummy.matrix);
+      fingerInst.setMatrixAt(idx, dummy.matrix);
     });
-    p39.add(hullInst, mastInst, sailInst);
+    const yachts = boatSpots.filter((b) => !b.cruiser);
+    const cruisers = boatSpots.filter((b) => b.cruiser);
+    const cabinGeo = new THREE.BoxGeometry(1.9, 1.1, 3.4);
+    cabinGeo.translate(0, 1.6, 0.4);
+    const cabinGlassGeo = new THREE.BoxGeometry(1.96, 0.42, 3.0);
+    cabinGlassGeo.translate(0, 1.75, 0.5);
+    const cabinGlassMat = new THREE.MeshStandardMaterial({ color: 0x24394a, roughness: 0.2, metalness: 0.4 });
+    const hullInst = new THREE.InstancedMesh(hullGeo, hullMat, boatSpots.length);
+    const boatParts = [
+      [hullInst, boatSpots],
+      [new THREE.InstancedMesh(mastGeo, mastMat, yachts.length), yachts],
+      [new THREE.InstancedMesh(sailGeo, sailMat, yachts.length), yachts],
+      [new THREE.InstancedMesh(cabinGeo, hullMat, cruisers.length), cruisers],
+      [new THREE.InstancedMesh(cabinGlassGeo, cabinGlassMat, cruisers.length), cruisers],
+    ];
+    const hullColors = [0xffffff, 0xffffff, 0x35597f, 0xffffff, 0xa84b42];
+    boatSpots.forEach((_, idx) => hullInst.setColorAt(idx, tmpCol.setHex(hullColors[idx % hullColors.length])));
+    p39.add(fingerInst, ...boatParts.map(([inst]) => inst));
+    pier39Animators.push((t) => {
+      animDummy.scale.set(1, 1, 1);
+      for (const [inst, boats] of boatParts) {
+        boats.forEach((b, idx) => {
+          animDummy.position.set(b.x, -1.35 + Math.sin(t * 0.9 + b.phase) * 0.1, b.z);
+          animDummy.rotation.set(Math.sin(t * 0.7 + b.phase) * 0.015, b.yaw, Math.sin(t * 0.8 + b.phase * 2.1) * 0.045);
+          animDummy.updateMatrix();
+          inst.setMatrixAt(idx, animDummy.matrix);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+      }
+    });
+
+    // Tour catamaran moored between the Pier 41 gates next door
+    const tourBoat = createFerryMesh(nightMaterials, false);
+    tourBoat.position.set(-91, -1.7, 44);
+    tourBoat.rotation.y = Math.PI;
+    p39.add(tourBoat);
 
     // Full-Length Christmas Pier 39: archway wreath + 60-ft Musical Tree + full village & K-Dock lights
     const p39Xmas = new THREE.Group();
@@ -2448,7 +2764,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Iconic 60-ft (18.5 m) Pier 39 Musical Christmas Tree in open Entrance Plaza
     const p39Tree = new THREE.Group();
-    p39Tree.position.set(0, 0.25, 112);
+    p39Tree.position.set(0, deckTop, 112);
     const p39PineMat = new THREE.MeshStandardMaterial({ color: 0x174d2c, roughness: 0.85 });
     const p39Base = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, 1.8, 10), new THREE.MeshStandardMaterial({ color: 0x4b525a, roughness: 0.85 }));
     p39Base.position.y = 0.9;
@@ -2480,29 +2796,33 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Full-length warm-white roofline string lights along ALL 16 village shops + Bay End pavilions + Carousel + K-Dock
     const eaveLightMat = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
-    for (let i = 0; i < 8; i++) {
-      const sz = 88 - i * 23;
-      for (const sx of [-10.3, 10.3]) {
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 19.8), eaveLightMat);
-        strip.position.set(sx, 8.95, sz);
-        p39Xmas.add(strip);
-      }
+    for (const s of shops) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 19.8), eaveLightMat);
+      strip.position.set(s.side * (10.5 - s.depth * 0.075), 8.8 * s.tall, s.z);
+      p39Xmas.add(strip);
     }
-    for (const sx of [-14.7, 14.7]) {
+    for (const sx of [-13.9, 13.9]) {
       const pStrip = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 18.2), eaveLightMat);
-      pStrip.position.set(sx, 7.6, -126);
+      pStrip.position.set(sx, 7.4, -126);
       p39Xmas.add(pStrip);
     }
     const archStrip = new THREE.Mesh(new THREE.BoxGeometry(20.8, 0.38, 1.5), eaveLightMat);
     archStrip.position.set(0, 10.6, 132);
     const carRing = new THREE.Mesh(new THREE.TorusGeometry(10.0, 0.28, 5, 24), eaveLightMat);
     carRing.rotation.x = Math.PI / 2;
-    carRing.position.set(0, 7.5, -110);
+    carRing.position.set(0, deckTop + 7.1, -110);
     const kRailGlow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 58), eaveLightMat);
     kRailGlow.position.set(-45.8, 1.72, -78);
     p39Xmas.add(archStrip, carRing, kRailGlow);
     christmasProps.add(p39Xmas);
 
+    for (const gx of [-7, 7]) addGlow(p39, [gx, 9, 133], 12, 0xffdca0, 0.38);
+    addGlow(p39, [0, deckTop + 7, -110], 21, 0xffd08a, 0.55);
+    addGlow(p39, [20, 6, 112], 20, 0x4fd0ea, 0.3);
+    for (let lz = 112; lz >= -146; lz -= 28) {
+      for (const lx of [-8.8, 8.8]) addGlow(p39, [lx, 5.9, lz], 5, 0xffd693, 0.5);
+    }
+    for (const fn of pier39Animators) fn(0); // place everything before the first frame
     group.add(p39);
   }
 
@@ -6126,6 +6446,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     signBoardS.position.set(0, 6.2, 0.2);
     gantry.add(signBoard, signBoardS);
     ghir.add(gantry);
+    for (const gx of [-15, 0, 15]) addGlow(gantry, [gx, 6.2, -0.6], 17, 0xffd28a, 0.3);
 
     // Central Courtyard: Ruth Asawa Mermaid Fountain, olive/sycamore trees & warm globe lamps
     const ftnRim = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.8, 1.35, 24), ghirTrimMat);
@@ -6327,6 +6648,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       wfGate.add(stand, pole, umb);
     }
     group.add(wfGate);
+    addGlow(wfGate, [0, 13.4, 0], 13, 0xffa765, 0.5);
 
     // Fisherman's Wharf Crab Fishing Fleet (22 colorful trawlers in verified open water basins!)
     const boatColors = [0xd93830, 0xf4f4f0, 0x24568a, 0x2e7548, 0xe8b434];
@@ -6932,9 +7254,17 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const pulse = 0.7 + 0.3 * Math.sin(elapsed * 1.8);
       bayBridgeLightsMat.emissiveIntensity = 0.1 + nightFactor * 1.6 * pulse;
     }
+    halos.update(nightFactor);
+    if (!prefersCalm) for (const fn of pier39Animators) fn(elapsed);
   }
 
-  mergeStatic(group);
+  group.updateMatrixWorld(true);
+  const halos = createNightHalos(glowSpots.map(([parent, at, radius, color, strength]) => ({
+    position: parent.localToWorld(at), radius, color, strength,
+  })));
+  mergeStatic(group, animatedNodes);
+  group.add(halos.points);
+  animatedNodes.forEach((node) => mergeStatic(node, animatedNodes));
 
   return { group, updateLandmarks, setAppearance };
 }
@@ -7845,47 +8175,295 @@ function createArtDecoConcreteTexture() {
 }
 
 function createPierShopFacadeTexture() {
+  const s = 512;
+  const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
+  const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
+  const eC = document.createElement('canvas'); eC.width = s; eC.height = s;
+  const e = eC.getContext('2d');
+
+  // Reclaimed vertical-plank redwood/cedar driftwood siding
+  const plankTones = ['#9e846a', '#8e745c', '#a89076', '#7f6853', '#967e66', '#927b64'];
+  b.fillStyle = '#909090'; b.fillRect(0, 0, s, s);
+  e.fillStyle = '#000000'; e.fillRect(0, 0, s, s);
+
+  const plankW = 16;
+  for (let x = 0; x < s; x += plankW) {
+    const h = Math.sin(x * 13.7 + 4.1) * 43758.5453;
+    const t = h - Math.floor(h);
+    const toneIdx = Math.floor(t * plankTones.length);
+    d.fillStyle = plankTones[toneIdx];
+    d.fillRect(x, 0, plankW, s);
+    const bt = Math.round(135 + t * 48);
+    b.fillStyle = `rgb(${bt},${bt},${bt})`;
+    b.fillRect(x + 1, 0, plankW - 2, s);
+    // Subtle vertical wood grain streaks
+    d.fillStyle = t > 0.5 ? 'rgba(255,245,230,0.06)' : 'rgba(42,30,20,0.08)';
+    d.fillRect(x + 3, 0, 2, s);
+    d.fillRect(x + 10, 0, 1.5, s);
+    // Crisp dark board-and-batten seam
+    d.fillStyle = 'rgba(38,28,20,0.42)';
+    d.fillRect(x, 0, 2, s);
+    b.fillStyle = '#383838';
+    b.fillRect(x, 0, 2, s);
+  }
+  // Subtle salt-air lower weathering & horizontal floor belt trim
+  const grad = d.createLinearGradient(0, s * 0.72, 0, s);
+  grad.addColorStop(0, 'rgba(38,30,24,0.0)');
+  grad.addColorStop(1, 'rgba(38,30,24,0.22)');
+  d.fillStyle = grad; d.fillRect(0, s * 0.72, s, s * 0.28);
+  d.fillStyle = '#dfd6c6'; d.fillRect(0, 246, s, 10);
+  d.fillStyle = 'rgba(42,30,20,0.35)'; d.fillRect(0, 256, s, 3);
+  b.fillStyle = '#d8d8d8'; b.fillRect(0, 246, s, 10);
+
+  // Two-story coastal shopfront fenestration (Level-2 multi-pane + Level-1 wide display windows)
+  const glowPalette = ['#ffcf7a', '#ffd98c', '#ffe4a4', '#ffc768'];
+  // Level 2 windows
+  for (let i = 0; i < 4; i++) {
+    const wx = 26 + i * 124;
+    const wy = 66;
+    const ww = 76;
+    const wh = 128;
+    const h = Math.sin(i * 41.3 + 7.2) * 43758.5453;
+    const t = h - Math.floor(h);
+    d.fillStyle = '#ebe4d6'; d.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+    d.fillStyle = '#243544'; d.fillRect(wx, wy, ww, wh);
+    b.fillStyle = '#525252'; b.fillRect(wx, wy, ww, wh);
+    if (t > 0.22) {
+      e.fillStyle = glowPalette[i % glowPalette.length];
+      e.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+    }
+    // Crisp window mullions
+    d.fillStyle = '#ebe4d6';
+    d.fillRect(wx + ww / 2 - 2.5, wy, 5, wh);
+    d.fillRect(wx, wy + wh * 0.34, ww, 4);
+    d.fillRect(wx, wy + wh * 0.67, ww, 4);
+    e.fillStyle = '#000000';
+    e.fillRect(wx + ww / 2 - 2.5, wy, 5, wh);
+    e.fillRect(wx, wy + wh * 0.34, ww, 4);
+    e.fillRect(wx, wy + wh * 0.67, ww, 4);
+  }
+  // Level 1 wide storefront display windows
+  for (let i = 0; i < 3; i++) {
+    const wx = 22 + i * 164;
+    const wy = 290;
+    const ww = 136;
+    const wh = 166;
+    d.fillStyle = '#ebe4d6'; d.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
+    d.fillStyle = '#6c5642'; d.fillRect(wx - 8, wy + wh + 8, ww + 16, 48);
+    d.fillStyle = '#1e2f3d'; d.fillRect(wx, wy, ww, wh);
+    b.fillStyle = '#484848'; b.fillRect(wx, wy, ww, wh);
+    // Almost all Level-1 shops lit warmly at dusk/night
+    e.fillStyle = glowPalette[(i + 1) % glowPalette.length];
+    e.fillRect(wx + 4, wy + 4, ww - 8, wh - 8);
+    // Storefront transom & vertical mullions
+    d.fillStyle = '#ebe4d6';
+    d.fillRect(wx, wy + 42, ww, 5);
+    d.fillRect(wx + ww / 3 - 2, wy, 4, wh);
+    d.fillRect(wx + (ww * 2) / 3 - 2, wy, 4, wh);
+    e.fillStyle = '#000000';
+    e.fillRect(wx, wy + 42, ww, 5);
+    e.fillRect(wx + ww / 3 - 2, wy, 4, wh);
+    e.fillRect(wx + (ww * 2) / 3 - 2, wy, 4, wh);
+  }
+
+  const wrap = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false), emissiveMap: wrap(eC, true) };
+}
+
+function createBoardwalkPlankTexture() {
+  const s = 512;
+  const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
+  const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
+  const tones = ['#9b856d', '#8d7861', '#a79279', '#836e58', '#968068'];
+  b.fillStyle = '#909090'; b.fillRect(0, 0, s, s);
+  const pH = 16;
+  for (let y = 0; y < s; y += pH) {
+    const row = y / pH;
+    const h = Math.sin(row * 19.7 + 2.3) * 43758.5453;
+    const t = h - Math.floor(h);
+    d.fillStyle = tones[Math.floor(t * tones.length)];
+    d.fillRect(0, y, s, pH);
+    const bv = Math.round(135 + t * 44);
+    b.fillStyle = `rgb(${bv},${bv},${bv})`;
+    b.fillRect(0, y + 1, s, pH - 2);
+    // Subtle grain line
+    d.fillStyle = 'rgba(255,244,228,0.06)';
+    d.fillRect(0, y + 5, s, 2);
+    // Dark seam between planks
+    d.fillStyle = 'rgba(42,32,22,0.48)';
+    d.fillRect(0, y, s, 2);
+    b.fillStyle = '#303030';
+    b.fillRect(0, y, s, 2);
+    // Staggered butt joints & joist bolt dots
+    const jointX = ((row * 137) % (s - 64)) + 32;
+    d.fillStyle = 'rgba(38,28,20,0.45)';
+    d.fillRect(jointX, y, 2, pH);
+    d.fillStyle = 'rgba(35,28,22,0.5)';
+    d.fillRect(jointX - 7, y + 4, 2, 2);
+    d.fillRect(jointX - 7, y + 10, 2, 2);
+    d.fillRect(jointX + 6, y + 4, 2, 2);
+    d.fillRect(jointX + 6, y + 10, 2, 2);
+  }
+  const wrap = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false) };
+}
+
+function createStandingSeamRoofTexture() {
   const s = 256;
   const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
   const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
+  d.fillStyle = '#d4dae0'; d.fillRect(0, 0, s, s);
+  b.fillStyle = '#808080'; b.fillRect(0, 0, s, s);
+  for (let x = 0; x < s; x += 16) {
+    const h = Math.sin(x * 11.3 + 5.7) * 43758.5453;
+    const t = h - Math.floor(h);
+    const v = Math.round(196 + t * 28);
+    d.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+    d.fillRect(x + 2, 0, 14, s);
+    // Standing seam rib
+    d.fillStyle = 'rgba(32,42,54,0.34)'; d.fillRect(x, 0, 2, s);
+    d.fillStyle = 'rgba(255,255,255,0.28)'; d.fillRect(x + 2, 0, 2, s);
+    b.fillStyle = '#e0e0e0'; b.fillRect(x, 0, 2.5, s);
+    b.fillStyle = '#505050'; b.fillRect(x + 2.5, 0, 1.5, s);
+  }
+  // Subtle salt-air horizontal lap lines
+  for (let y = 0; y < s; y += 64) {
+    d.fillStyle = 'rgba(40,50,62,0.14)'; d.fillRect(0, y, s, 2);
+  }
+  const wrap = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false) };
+}
+
+function createStripedAwningTexture(hexA, hexB) {
+  const s = 128;
+  const c = document.createElement('canvas'); c.width = s; c.height = s;
+  const ctx = c.getContext('2d');
+  const stripes = 8;
+  const sw = s / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? hexA : hexB;
+    ctx.fillRect(i * sw, 0, sw + 0.5, s);
+  }
+  // Subtle scalloped bottom trim shadow
+  ctx.fillStyle = 'rgba(20,24,28,0.22)';
+  for (let i = 0; i < stripes; i++) {
+    ctx.beginPath();
+    ctx.arc(i * sw + sw / 2, s - 6, sw * 0.55, 0, Math.PI, false);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+function createAquariumGlassTexture() {
+  const s = 256;
+  const dC = document.createElement('canvas'); dC.width = s; dC.height = s;
+  const d = dC.getContext('2d');
+  const bC = document.createElement('canvas'); bC.width = s; bC.height = s;
+  const b = bC.getContext('2d');
   const eC = document.createElement('canvas'); eC.width = s; eC.height = s;
   const e = eC.getContext('2d');
-  d.fillStyle = '#dfd8ca'; d.fillRect(0, 0, s, s);
+
+  const grad = d.createLinearGradient(0, 0, 0, s);
+  grad.addColorStop(0.0, '#1e7898');
+  grad.addColorStop(0.5, '#195f7c');
+  grad.addColorStop(1.0, '#123e54');
+  d.fillStyle = grad; d.fillRect(0, 0, s, s);
+  b.fillStyle = '#707070'; b.fillRect(0, 0, s, s);
   e.fillStyle = '#000000'; e.fillRect(0, 0, s, s);
-  // Horizontal clapboard siding lines
-  d.fillStyle = 'rgba(60,48,36,0.16)';
-  for (let y = 0; y < s; y += 10) d.fillRect(0, y, s, 1.5);
-  // Two-story warm boardwalk shop windows
-  for (const rowY of [40, 148]) {
-    for (let cx = 20; cx < s; cx += 58) {
-      d.fillStyle = '#f5f1e6'; d.fillRect(cx - 4, rowY - 4, 38, 62);
-      d.fillStyle = '#2d4050'; d.fillRect(cx, rowY, 30, 54);
-      e.fillStyle = '#ffd588'; e.fillRect(cx + 2, rowY + 2, 26, 50);
-      d.fillStyle = '#e8e2d4'; d.fillRect(cx + 14, rowY, 2.5, 54); d.fillRect(cx, rowY + 26, 30, 2.5);
-      e.fillStyle = '#000000'; e.fillRect(cx + 14, rowY, 2.5, 54); e.fillRect(cx, rowY + 26, 30, 2.5);
-    }
+
+  // Glowing Pacific aqua interior gallery bands
+  const eGrad = e.createLinearGradient(0, 32, 0, s - 28);
+  eGrad.addColorStop(0.0, '#2bb8d6');
+  eGrad.addColorStop(0.5, '#4ee2f5');
+  eGrad.addColorStop(1.0, '#1d86a8');
+  e.fillStyle = eGrad;
+  e.fillRect(0, 36, s, 86);
+  e.fillRect(0, 148, s, 80);
+
+  // Vertical ribbed glass fins & aluminum mullions
+  for (let x = 0; x < s; x += 16) {
+    d.fillStyle = 'rgba(210,242,250,0.42)'; d.fillRect(x, 0, 3, s);
+    d.fillStyle = 'rgba(10,36,52,0.35)'; d.fillRect(x + 3, 0, 2, s);
+    b.fillStyle = '#e0e0e0'; b.fillRect(x, 0, 3, s);
+    e.fillStyle = '#000000'; e.fillRect(x, 0, 3, s);
   }
-  const wrap = (cv) => {
+  // Horizontal transom ribs
+  for (const ty of [34, 124, 146, 228]) {
+    d.fillStyle = 'rgba(215,235,244,0.65)'; d.fillRect(0, ty, s, 5);
+    b.fillStyle = '#c8c8c8'; b.fillRect(0, ty, s, 5);
+    e.fillStyle = '#000000'; e.fillRect(0, ty, s, 5);
+  }
+
+  const wrap = (cv, srgb) => {
     const t = new THREE.CanvasTexture(cv);
-    t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; return t;
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    t.repeat.set(2, 1); t.anisotropy = 4;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
   };
-  return { map: wrap(dC), emissiveMap: wrap(eC) };
+  return { map: wrap(dC, true), bumpMap: wrap(bC, false), emissiveMap: wrap(eC, true) };
 }
 
 function createCarouselRoofTexture() {
-  const s = 256;
-  const c = document.createElement('canvas'); c.width = s; c.height = s;
+  const w = 512;
+  const h = 256;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d');
-  const segs = 12;
-  const w = s / segs;
+  const segs = 16;
+  const sw = w / segs;
+  const palette = ['#b22830', '#faf2de', '#1d4580', '#faf2de'];
   for (let i = 0; i < segs; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#2b5f9e' : '#f7f2e4';
-    ctx.fillRect(i * w, 0, w + 1, s);
+    ctx.fillStyle = palette[i % palette.length];
+    ctx.fillRect(i * sw, 0, sw + 1, h);
+    // Thin gilded radial seam trim
+    ctx.fillStyle = '#d4a942';
+    ctx.fillRect(i * sw, 0, 2, h);
   }
+  // Ornate gold-leaf scalloped valence band along bottom rim
+  ctx.fillStyle = '#1b3158';
+  ctx.fillRect(0, h - 42, w, 42);
   ctx.fillStyle = '#d9b14e';
-  ctx.fillRect(0, s - 18, s, 18);
+  ctx.fillRect(0, h - 44, w, 6);
+  for (let i = 0; i < segs; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#b22830' : '#d9b14e';
+    ctx.beginPath();
+    ctx.arc(i * sw + sw / 2, h - 20, sw * 0.48, 0, Math.PI, false);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath();
+    ctx.arc(i * sw + sw / 2, h - 22, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 

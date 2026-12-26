@@ -5,6 +5,9 @@ Downtown San Francisco and the bay in Three.js, built from **OpenStreetMap** bui
 ## Landmarks
 Ferry Building, Salesforce Tower, Transamerica Pyramid, Bay Bridge (West Span), Nob Hill and Grace Cathedral, Coit Tower, Lombard Street, Pier 39 and Fisherman's Wharf, Union Square, City Hall and Civic Center, Ghirardelli Square and Aquatic Park.
 
+## What moves
+Cable cars, streetcars, buses, cars (also on both decks of the Bay Bridge), ferries and sailboats, people, seagulls, and at Pier 39 the carousel, sea lions, flags and moored boats. `js/pier39.js` holds Pier 39's shapes and sights, `js/living.js` the gulls, bridge traffic and night halos.
+
 ## Controls
 - **Model**: drag to turn, scroll or pinch to zoom, right-drag or two fingers to slide, double-click to fly to a spot.
 - **Walk (`G`) and Jetpack (`J`)**: `WASD` or the on-screen pad to move, drag to look, `Shift` to go faster, `Space`/`E` up and `Q` down with the jetpack, `Esc` to return. Walkers stop at walls.

@@ -11,7 +11,8 @@ import { buildEnvironment } from './environment.js';
 import { createCameraController } from './controls.js';
 import { initUI } from './ui.js';
 import { initQAHarness } from './qa.js';
-import { QUALITY } from './device.js';
+import { QUALITY, prefersCalm } from './device.js';
+import { createGulls } from './living.js';
 import { readSharedView } from './share.js';
 import { createSound } from './sound.js';
 
@@ -94,15 +95,19 @@ async function boot() {
     const landmarks = buildLandmarks(terrain.getElevation, roadsData, buildingIndex);
     scene.add(landmarks.group);
 
-    // 4. OSM-Snapped Crosswalks, Traffic Signals, Muni Shelters, Palms & BART Canopies
+    // 4. Multi-Mode SF Transit (Cable Cars, F-Market Streetcar, Muni Buses, Ferry, Sailboats & Traffic)
     setProgress(86, 'Painting the crosswalks…');
     await yieldFrame();
-    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex);
-    scene.add(streetDetails.group);
-
-    // 5. Multi-Mode SF Transit (Cable Cars, F-Market Streetcar, Muni Buses, Ferry, Sailboats & Traffic)
     const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex);
     scene.add(transit.group);
+
+    // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any
+    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals);
+    scene.add(streetDetails.group);
+
+    // Seagulls over the waterfront
+    const gulls = createGulls();
+    scene.add(gulls.group);
 
     // 6. Animated Pedestrians (strictly on sidewalks, pedestrian plazas & OSM parks)
     setProgress(93, 'Letting people out for a walk…');
@@ -242,6 +247,7 @@ async function boot() {
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);
       streetDetails.updateStreetDetails(elapsed);
+      gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
       transit.updateTransit(dt, state.trafficPlaying, nightFactor);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor);
       ui.updateHUD();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createBridgeTraffic } from './living.js';
 import { mergeStatic } from './batch.js';
 import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
 import { createPolylinePath } from './spatial.js';
@@ -2057,9 +2058,10 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
   const sailboatCurve = new THREE.CatmullRomCurve3(sailboatPts, true, 'catmullrom', 0.35);
 
   const sailAccents = [0xfffaf0, 0xeb8060, 0x4b9aa6, 0xf2e4c4];
+  const sailWakeMat = new THREE.MeshBasicMaterial({ map: createFerryWakeTexture(), transparent: true, opacity: 0.6, depthWrite: false });
   const sailboats = [];
   for (let i = 0; i < 4; i++) {
-    const sb = createCruisingSailboat(sailAccents[i % sailAccents.length]);
+    const sb = createCruisingSailboat(sailAccents[i % sailAccents.length], sailWakeMat);
     group.add(sb);
     sailboats.push({ mesh: sb, t: (i * 0.25 + 0.08) % 1 });
   }
@@ -2499,6 +2501,12 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     if (roofAccInst) group.add(roofAccInst);
   }
 
+  const bridgeTraffic = createBridgeTraffic(
+    { bodyGeo, cabinGeo, wheelGeo, headlightGeo, taillightGeo },
+    { body: bodyMat, cabin: cabinMat, wheel: wheelMat, headlight: headlightMat, taillight: taillightMat }
+  );
+  group.add(bridgeTraffic.group);
+
   const dummy = new THREE.Object3D();
   const tmpPos = new THREE.Vector3();
   const tmpNext = new THREE.Vector3();
@@ -2618,6 +2626,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       sb.mesh.lookAt(tmpNext.x, 1.1, tmpNext.z);
     }
 
+    if (playing) bridgeTraffic.update(dt);
+
     // Update realistic multi-part instanced SF vehicles: constant direction, exact road deck, smooth edge fade
     for (let i = 0; i < carCount; i++) {
       const m = carMeta[i];
@@ -2689,7 +2699,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
   mergeStatic(group, movers);
   movers.forEach((mover) => mergeStatic(mover));
 
-  return { group, cableCar, ferry, updateTransit };
+  return { group, cableCar, ferry, updateTransit, signals: signalPlacements };
 }
 
 /**
@@ -3131,7 +3141,7 @@ function createMuniBusMesh(accentHex, nightMats = []) {
   return g;
 }
 
-function createFerryMesh(nightMats = []) {
+export function createFerryMesh(nightMats = [], underWay = true) {
   const g = new THREE.Group();
   const hullMat = new THREE.MeshStandardMaterial({ color: 0x1a456e, roughness: 0.34, metalness: 0.24 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x8e2e26, roughness: 0.55 });
@@ -3251,6 +3261,8 @@ function createFerryMesh(nightMats = []) {
   stbdLight.position.set(-4.5, 9.6, 4.8);
   g.add(deck1, win1, stripe, deck2, win2, bridge, bridgeWin, mast, radarDome, mastLight, portLight, stbdLight);
 
+  if (!underWay) return g;
+
   // Soft feathered procedural Kelvin V-wake & twin stern foam wash (ZERO blocky triangles!)
   const wakeTex = createFerryWakeTexture();
   const wakeMat = new THREE.MeshBasicMaterial({
@@ -3261,6 +3273,7 @@ function createFerryMesh(nightMats = []) {
   });
   const wakeGeo = new THREE.PlaneGeometry(26, 46);
   wakeGeo.rotateX(-Math.PI / 2);
+  wakeGeo.rotateY(Math.PI); // the V opens behind the boat
   const wakePlane = new THREE.Mesh(wakeGeo, wakeMat);
   wakePlane.position.set(0, 0.14, -23);
   g.add(wakePlane);
@@ -3339,7 +3352,7 @@ function createFerryWakeTexture() {
   return tex;
 }
 
-function createCruisingSailboat(sailAccentHex = 0xfffaf0) {
+function createCruisingSailboat(sailAccentHex, wakeMat) {
   const g = new THREE.Group();
   const hullShape = new THREE.Shape();
   hullShape.moveTo(-1.45, -5.2);
@@ -3389,7 +3402,14 @@ function createCruisingSailboat(sailAccentHex = 0xfffaf0) {
   jib.scale.set(0.1, 1, 1);
   jib.rotation.x = -0.22;
 
-  g.add(hull, cockpit, mast, boom, mainSail, jib);
+  // Narrow foam trail behind the stern
+  const wakeGeo = new THREE.PlaneGeometry(9, 24);
+  wakeGeo.rotateX(-Math.PI / 2);
+  wakeGeo.rotateY(Math.PI); // the V opens behind the boat
+  const wake = new THREE.Mesh(wakeGeo, wakeMat);
+  wake.position.set(0, 0.35, -13);
+
+  g.add(hull, cockpit, mast, boom, mainSail, jib, wake);
   return g;
 }
 
