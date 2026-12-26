@@ -8,10 +8,10 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Colours of the sky, the globe and its shading at each hour of the day.
 const LIGHT = {
-  "8 am": { sky: "linear-gradient(#cfdfea, #e8edf0 55%)", sea: [116, 164, 193], land: [240, 232, 217], sun: [0.85, -0.35], shade: 0.3 },
-  "1 pm": { sky: "linear-gradient(#bfd9ea, #e8edf0 60%)", sea: [91, 151, 189], land: [241, 234, 219], sun: [-0.15, -0.75], shade: 0.24 },
-  "6 pm": { sky: "linear-gradient(#cf9f90, #d9c3ba 38%, #d6d6d8 72%, #e8edf0)", sea: [70, 109, 146], land: [231, 201, 176], sun: [-0.9, -0.2], shade: 0.42 },
-  "8 pm": { sky: "linear-gradient(#343f52, #0b111c 60%)", sea: [21, 42, 66], land: [66, 80, 94], sun: [-0.95, -0.1], shade: 0.6 },
+  "8 am": { sky: "var(--sky-8am)", sea: [116, 164, 193], land: [240, 232, 217], sun: [0.85, -0.35], shade: 0.3 },
+  "1 pm": { sky: "var(--sky-1pm)", sea: [91, 151, 189], land: [241, 234, 219], sun: [-0.15, -0.75], shade: 0.24 },
+  "6 pm": { sky: "var(--sky-6pm)", sea: [70, 109, 146], land: [231, 201, 176], sun: [-0.9, -0.2], shade: 0.42 },
+  "8 pm": { sky: "var(--sky-8pm)", sea: [21, 42, 66], land: [66, 80, 94], sun: [-0.95, -0.1], shade: 0.6 },
 };
 
 // Page text

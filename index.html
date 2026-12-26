@@ -12,7 +12,9 @@
   <!-- Moving between pages: the slab carries over. Kept inline because a linked stylesheet can arrive too late -->
   <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#e8edf0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e8edf0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111b22" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Little Blue Atlas">
   <meta property="og:description" content="Real cities and landscapes, rebuilt as 3D models you can explore in your browser.">

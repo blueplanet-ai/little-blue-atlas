@@ -1,6 +1,7 @@
 /* Daylight counterpart to Blueprint Museum: same typefaces and accent, pale
    sky instead of a dark gallery. */
 :root {
+  color-scheme: light dark;
   --sky: #e8edf0;
   --ink: #15242e;
   --soft: #4a5c68;
@@ -8,6 +9,23 @@
   --accent: #b83f25;
   --serif: "Fraunces", Georgia, serif;
   --sans: "Inter", system-ui, sans-serif;
+  /* The hero's sky at each hour, fading into the page colour. Used by globe.js */
+  --sky-8am: linear-gradient(#cfdfea, var(--sky) 55%);
+  --sky-1pm: linear-gradient(#bfd9ea, var(--sky) 60%);
+  --sky-6pm: linear-gradient(#cf9f90, #d9c3ba 38%, #d6d6d8 72%, var(--sky));
+  --sky-8pm: linear-gradient(#343f52, #0b111c 60%);
+}
+/* For people whose device is set to dark */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #111b22;
+    --ink: #edf1f3;
+    --soft: #a9b8c2;
+    --line: #34454f;
+    --sky-8am: linear-gradient(#3d5868, var(--sky) 60%);
+    --sky-1pm: linear-gradient(#315469, var(--sky) 65%);
+    --sky-6pm: linear-gradient(#6b4541, #41383d 38%, var(--sky) 80%);
+  }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -104,6 +122,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .lift img.on { opacity: 1; }
 .return { position: absolute; right: clamp(20px, 4vw, 56px); bottom: 32px; z-index: 4; padding: 11px 20px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: 500 16px var(--sans); cursor: pointer; }
 .hero[data-sky="light"] .return { background: #ffffffb0; }
+@media (prefers-color-scheme: dark) { .hero[data-sky="light"] .return { background: #111b22b0; } }
 .hero[data-sky="dark"] .return { background: #05080fb0; }
 
 @media (max-width: 760px) {
