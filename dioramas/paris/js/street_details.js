@@ -6,7 +6,7 @@ import { isLite } from './device.js';
  * Parisian street-level details:
  * - Instanced European white zebra crosswalk bars (passages piétons) at major boulevard intersections
  * - Instanced dark-green cast-iron Parisian streetlamps (réverbères) with warm evening lantern globes
- * - Zero overhead American traffic gantries, zero Muni shelters, zero palms
+ * - Clean Parisian street furniture without overhead traffic gantries or palm trees
  */
 export function buildStreetDetails(roadsData, getElevation, buildingIndex = null) {
   const group = new THREE.Group();

@@ -106,7 +106,7 @@ export function buildTerrain(terrainData, context = {}) {
     return false;
   }
 
-  // 1. Main Terrain Mesh (Paris urban limestone/paving palette — no SF coastal hillside green bands)
+  // 1. Main Terrain Mesh (Paris urban limestone/paving palette)
   const geo = new THREE.PlaneGeometry(width_m, depth_m, grid_x - 1, grid_z - 1);
   geo.rotateX(-Math.PI / 2);
 

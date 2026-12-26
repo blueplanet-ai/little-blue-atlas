@@ -307,14 +307,19 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
 
   // 2. Raised Métro Line 6 Steel Viaduct (Passy -> Pont de Bir-Hakeim -> Dupleix)
   const railWays = roadsData?.rail || [];
-  let metroTrackPts = [];
+  const metroDeckYAt = (x, z) => {
+    const gy = isOverWater(x, z) ? 0.65 : getElevation(x, z);
+    // Smooth continuous elevated steel deck (~12.4 m over Seine/Bir-Hakeim, +7.2 m above streets)
+    return Math.max(12.4, gy + 7.2);
+  };
+
+  let bestMetroTrack = [];
   for (const rw of railWays) {
     const pts = rw.p;
     if (!pts || pts.length < 2) continue;
     const isMetro6 = rw.r === 'subway' && ((rw.n || '').toLowerCase().includes('6') || rw.b);
-    const deckElev = isMetro6 ? 12.2 : 6.4;
-    if (isMetro6 && pts.length > metroTrackPts.length) {
-      metroTrackPts = pts;
+    if (isMetro6 && pts.length > bestMetroTrack.length) {
+      bestMetroTrack = pts;
     }
 
     let pierDist = 0;
@@ -324,26 +329,33 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
       const dx = bx - ax, dz = bz - az;
       const segLen = Math.hypot(dx, dz);
       if (segLen < 0.8) continue;
-      const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-      const groundY = isOverWater(mx, mz) ? 0.65 : getElevation(mx, mz);
-      const yDeck = isMetro6 ? Math.max(12.2, groundY + 7.2) : Math.max(6.2, groundY + 0.5);
+      const ux = -dz / segLen, uz = dx / segLen;
       const ang = Math.atan2(dx, dz);
+      const steps = Math.max(1, Math.ceil(segLen / 20));
 
-      pushBox(viaductDeckGeoms, mx, yDeck - 0.5, mz, isMetro6 ? 5.6 : 4.2, 1.0, segLen + 0.4, ang);
-      if (isMetro6) {
-        // Side steel plate girders of the Métro 6 viaduct
-        const ux = -dz / segLen, uz = dx / segLen;
-        pushBox(viaductSteelGeoms, mx + ux * 2.8, yDeck + 0.3, mz + uz * 2.8, 0.35, 1.5, segLen + 0.2, ang);
-        pushBox(viaductSteelGeoms, mx - ux * 2.8, yDeck + 0.3, mz - uz * 2.8, 0.35, 1.5, segLen + 0.2, ang);
-        pierDist += segLen;
-        if (pierDist >= 22) {
-          pierDist = 0;
-          const pBot = isOverWater(mx, mz) ? -2.0 : groundY - 0.5;
-          const pH = yDeck - 0.8 - pBot;
-          pushBox(viaductSteelGeoms, mx + ux * 2.3, pBot + pH * 0.5, mz + uz * 2.3, 0.65, pH, 0.65, ang);
-          pushBox(viaductSteelGeoms, mx - ux * 2.3, pBot + pH * 0.5, mz - uz * 2.3, 0.65, pH, 0.65, ang);
-          // Cross-beam under viaduct
-          pushBox(viaductSteelGeoms, mx, yDeck - 1.2, mz, 5.4, 0.6, 0.6, ang);
+      for (let s = 0; s < steps; s++) {
+        const f0 = s / steps;
+        const f1 = (s + 1) / steps;
+        const x1 = ax + dx * f0, z1 = az + dz * f0;
+        const x2 = ax + dx * f1, z2 = az + dz * f1;
+        const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
+        const subLen = segLen / steps;
+        const groundY = isOverWater(mx, mz) ? 0.65 : getElevation(mx, mz);
+        const yDeck = isMetro6 ? metroDeckYAt(mx, mz) : Math.max(6.2, groundY + 0.5);
+
+        pushBox(viaductDeckGeoms, mx, yDeck - 0.5, mz, isMetro6 ? 5.6 : 4.2, 1.0, subLen + 0.4, ang);
+        if (isMetro6) {
+          pushBox(viaductSteelGeoms, mx + ux * 2.8, yDeck + 0.3, mz + uz * 2.8, 0.35, 1.5, subLen + 0.2, ang);
+          pushBox(viaductSteelGeoms, mx - ux * 2.8, yDeck + 0.3, mz - uz * 2.8, 0.35, 1.5, subLen + 0.2, ang);
+          pierDist += subLen;
+          if (pierDist >= 26) {
+            pierDist = 0;
+            const pBot = isOverWater(mx, mz) ? -2.0 : groundY - 0.5;
+            const pH = yDeck - 0.8 - pBot;
+            pushBox(viaductSteelGeoms, mx + ux * 2.3, pBot + pH * 0.5, mz + uz * 2.3, 0.65, pH, 0.65, ang);
+            pushBox(viaductSteelGeoms, mx - ux * 2.3, pBot + pH * 0.5, mz - uz * 2.3, 0.65, pH, 0.65, ang);
+            pushBox(viaductSteelGeoms, mx, yDeck - 1.2, mz, 5.4, 0.6, 0.6, ang);
+          }
         }
       }
     }
@@ -402,32 +414,49 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     group.add(carBodyInst, carCabinInst, carLightsInst);
   }
 
-  // 4. Rideable Seine River Boat (Bateau-Mouche) & Métro Line 6 Train (upgraded with full routes in Phase 4)
+  // 4. Rideable Seine River Boat (Bateau-Mouche) & Métro Line 6 Train
   const boat = createSeineBoat(transitNightMats);
   const metro = createMetro6Train(transitNightMats);
   group.add(boat, metro);
 
-  // Build Metro 6 polyline path from real OSM raised track (Passy -> Bir-Hakeim -> Dupleix)
+  // Build densely subdivided Métro Line 6 path locked cleanly onto the elevated steel deck
   let metroPath = null;
-  if (metroTrackPts.length >= 4) {
-    const mPts = metroTrackPts.map(([x, z]) => {
-      const gy = isOverWater(x, z) ? 0.65 : getElevation(x, z);
-      return { x, y: Math.max(12.2, gy + 7.2) + 0.15, z };
-    });
-    metroPath = createPolylinePath(mPts);
+  if (bestMetroTrack.length >= 2) {
+    const densePts = [];
+    for (let i = 0; i < bestMetroTrack.length - 1; i++) {
+      const [ax, az] = bestMetroTrack[i];
+      const [bx, bz] = bestMetroTrack[i + 1];
+      const segLen = Math.hypot(bx - ax, bz - az);
+      const steps = Math.max(1, Math.ceil(segLen / 20));
+      for (let s = 0; s < steps; s++) {
+        const f = s / steps;
+        const x = ax + (bx - ax) * f;
+        const z = az + (bz - az) * f;
+        densePts.push({ x, y: metroDeckYAt(x, z) + 0.05, z });
+      }
+    }
+    const [lx, lz] = bestMetroTrack[bestMetroTrack.length - 1];
+    densePts.push({ x: lx, y: metroDeckYAt(lx, lz) + 0.05, z: lz });
+    metroPath = createPolylinePath(densePts);
   }
-  let metroT = 0.25;
+  let metroT = 0.28;
   let metroDir = 1;
 
-  // River boat center-channel path (refined and verified across all bridges in Phase 4)
+  // Terrain-verified deep-water centerline of the Seine (Grand Bras north of Île de la Cité & Île Saint-Louis)
+  // Every point stays dead-center in the river channel and passes cleanly beneath every bridge arch.
   const boatWaypoints = [
-    [-2420, 1260], [-2240, 1080], [-2090, 910], [-1940, 620], [-1780, 310],
-    [-1540, 40], [-1250, -110], [-880, -155], [-460, -170], [-60, -165],
-    [320, -10], [660, 145], [1020, 290], [1360, 420], [1690, 560],
-    [1940, 645], [2200, 740], [2420, 845],
+    [-2400, 820], [-2280, 690], [-2160, 580], [-2040, 390], [-1920, 265],
+    [-1800, 120], [-1680, 42], [-1560, -22], [-1440, -75], [-1320, -95],
+    [-1200, -100], [-1080, -105], [-960, -105], [-840, -110], [-720, -115],
+    [-600, -110], [-480, -115], [-360, -125], [-240, -125], [-120, -135],
+    [0, -125], [120, -68], [240, -12], [360, 38], [480, 95],
+    [600, 155], [720, 220], [840, 280], [960, 330], [1080, 370],
+    [1200, 410], [1320, 440], [1440, 480], [1560, 485], [1680, 525],
+    [1800, 560], [1920, 600], [2040, 655], [2160, 705], [2280, 760],
+    [2400, 845],
   ];
-  const boatPath = createPolylinePath(boatWaypoints.map(([x, z]) => ({ x, y: 0.85, z })));
-  let boatT = 0.22;
+  const boatPath = createPolylinePath(boatWaypoints.map(([x, z]) => ({ x, y: 0.72, z })));
+  let boatT = 0.38;
   let boatDir = 1;
 
   const dummy = new THREE.Object3D();

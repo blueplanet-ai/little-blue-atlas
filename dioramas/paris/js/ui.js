@@ -464,7 +464,7 @@ export function initUI(ctx) {
     el.addEventListener('pointercancel', endHold);
   }
 
-  // City-specific saved views key so Paris and San Francisco never collide in browser storage
+  // City-specific saved views key so each city diorama keeps its own browser storage slots
   const BM_KEY = 'paris_diorama_bookmarks_v1';
   let bookmarks = [null, null, null];
   try {
