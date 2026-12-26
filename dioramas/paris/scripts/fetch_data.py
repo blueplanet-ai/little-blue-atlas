@@ -12,6 +12,7 @@ Uses only the Python standard library. Raw downloads are cached in data/.cache_v
 import gzip
 import json
 import math
+import sys
 import ssl
 import statistics
 import struct
@@ -417,6 +418,7 @@ def query_overpass(ql: str, cache_name: str = None) -> dict:
     endpoints = [
         "https://overpass.openstreetmap.fr/api/interpreter",
         "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
     ]
     payload = urllib.parse.urlencode({"data": ql}).encode("utf-8")
@@ -1139,6 +1141,75 @@ def fetch_osm_roads_rail_parks_trees():
     )
 
 
+# Gardens whose paths are drawn, as south, west, north, east
+GARDENS = {
+    "champ-de-mars": (48.8510, 2.2900, 48.8590, 2.3045),
+    "trocadero": (48.8590, 2.2860, 48.8630, 2.2930),
+    "tuileries-west": (48.8605, 2.3205, 48.8668, 2.3270),
+    "tuileries-east": (48.8605, 2.3270, 48.8650, 2.3335),
+    "champs-elysees": (48.8640, 2.3095, 48.8705, 2.3215),
+    "invalides": (48.8545, 2.3095, 48.8635, 2.3155),
+    "cite": (48.8515, 2.3380, 48.8580, 2.3530),
+}
+
+
+def fetch_park_paths() -> None:
+    """Save the gravel paths inside the main gardens. Reads osm_parks.json and changes no other file."""
+    print("Fetching OpenStreetMap garden paths...")
+    parks = json.loads((OUT_DIR / "osm_parks.json").read_text(encoding="utf-8"))["parks"]
+    boxes = [(min(p[0] for p in k["p"]), max(p[0] for p in k["p"]),
+              min(p[1] for p in k["p"]), max(p[1] for p in k["p"]), k["p"]) for k in parks]
+
+    def in_garden(x, z):
+        return any(x0 <= x <= x1 and z0 <= z <= z1 and point_in_ring(x, z, ring) for x0, x1, z0, z1, ring in boxes)
+
+    ways = {}
+    for name, (s, w, n, e) in GARDENS.items():
+        ql = (f'[out:json][timeout:40];(way["highway"~"^(footway|path|pedestrian)$"]({s},{w},{n},{e}););out tags geom;')
+        for el in query_overpass(ql, cache_name=f"paths_{name}").get("elements", []):
+            ways[el["id"]] = el
+
+    paths, areas = [], []
+    for el in ways.values():
+        tags = el.get("tags", {})
+        if tags.get("footway") in ("sidewalk", "crossing", "traffic_island") or tags.get("bridge", "no") != "no":
+            continue
+        if is_underground(tags) or tags.get("indoor") == "yes" or tags.get("access") == "private":
+            continue
+        pts = [latlon_to_xz(g["lat"], g["lon"]) for g in el.get("geometry", [])]
+        if len(pts) < 2:
+            continue
+        if tags.get("area") == "yes":
+            cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+            if len(pts) > 3 and in_garden(cx, cz) and poly_area(pts) >= 60.0:
+                areas.append(simplify_ring(pts, 1.5, closed=True))
+            continue
+        # Keep the stretches that run through a garden
+        width = 7.0 if tags["highway"] == "pedestrian" else 3.4
+        run = []
+        for a, b in zip(pts, pts[1:]):
+            if in_garden((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
+                run = run or [a]
+                run.append(b)
+            elif run:
+                paths.append({"p": simplify_ring(run, 1.0, closed=False), "w": width})
+                run = []
+        if run:
+            paths.append({"p": simplify_ring(run, 1.0, closed=False), "w": width})
+
+    # The long straight alleys are the broad ones
+    paths = [p for p in paths if len(p["p"]) > 1]
+    for path in paths:
+        (ax, az), (bx, bz) = path["p"][0], path["p"][-1]
+        length = sum(math.dist(a, b) for a, b in zip(path["p"], path["p"][1:]))
+        if length > 150.0 and math.hypot(bx - ax, bz - az) > length * 0.98:
+            path["w"] = 8.0
+
+    out = OUT_DIR / "park_paths.json"
+    out.write_text(json.dumps({"paths": paths, "areas": areas}, separators=(",", ":")), encoding="utf-8")
+    print(f"  Saved {out.name}: {len(paths)} paths, {len(areas)} squares ({out.stat().st_size // 1024} KB)")
+
+
 def tidy_buildings() -> None:
     """Fix two things the raw records get wrong at diorama scale.
 
@@ -1200,11 +1271,15 @@ def tidy_buildings() -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["paths"]:  # only the garden paths, leaving every other data file as it is
+        fetch_park_paths()
+        sys.exit(0)
     print(f"Paris diorama area: {WIDTH_M:.1f} m E-W x {DEPTH_M:.1f} m N-S")
     seine_polys, basin_polys, quay_walls = fetch_osm_water()
     fetch_terrain(seine_polys, basin_polys, quay_walls)
     fetch_ign_buildings(seine_polys)
     fetch_osm_roads_rail_parks_trees()
+    fetch_park_paths()
     tidy_buildings()
     total_raw = sum(p.stat().st_size for p in OUT_DIR.glob("*.json"))
     total_gz = sum(len(gzip.compress(p.read_bytes())) for p in OUT_DIR.glob("*.json"))

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
+import { createSheet, layPolygon } from './streets.js';
 import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 /**
@@ -8,7 +9,7 @@ import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './co
  * drifting morning mist, winter snow/rain, autumn falling leaves, and 14 July fireworks by the Eiffel Tower.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
+  const { roadIndex = null, pathIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -199,79 +200,25 @@ void main() {
   // 2. OSM Parks & Gardens (Champ de Mars, Tuileries, Esplanade des Invalides, Trocadéro, Champs-Élysées)
   const maxParkX = WORLD_WIDTH / 2 - 2.0;
   const maxParkZ = WORLD_DEPTH / 2 - 2.0;
-  const parkPos = [];
-  const parkUV = [];
-
+  const lawns = createSheet();
   for (const park of parksData?.parks || []) {
     const pts = park.p;
-    if (!pts || pts.length < 3) continue;
-    let cx = 0, cz = 0;
-    let outOfBounds = false;
-    for (const [px, pz] of pts) {
-      cx += px; cz += pz;
-      if (Math.abs(px) > maxParkX || Math.abs(pz) > maxParkZ) outOfBounds = true;
-    }
-    cx /= pts.length; cz /= pts.length;
-    if (outOfBounds) continue;
-    const cy = getElevation(cx, cz);
-    if (cy < 0.8) continue;
-
-    let sa = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x1, z1] = pts[i];
-      const [x2, z2] = pts[(i + 1) % pts.length];
-      sa += x1 * z2 - x2 * z1;
-    }
-    const ordered = sa > 0 ? pts.slice().reverse() : pts;
-    const contour2D = ordered.map(([px, pz]) => new THREE.Vector2(px, -pz));
-    const holesRaw = park.i || [];
-    const holes2D = holesRaw.map((h) => h.map(([px, pz]) => new THREE.Vector2(px, -pz)));
-    const allPts = ordered.concat(...holesRaw);
-    try {
-      const tris = THREE.ShapeUtils.triangulateShape(contour2D, holes2D);
-      for (let t = 0; t < tris.length; t++) {
-        const [ia, ib, ic] = tris[t];
-        const pa = allPts[ia], pb = allPts[ib], pc = allPts[ic];
-        if (!pa || !pb || !pc) continue;
-        const triElev = getElevation((pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3);
-        if (triElev < 0.7) continue;
-        const ay = Math.max(1.8, getElevation(pa[0], pa[1])) + 0.16;
-        const by = Math.max(1.8, getElevation(pb[0], pb[1])) + 0.16;
-        const cyv = Math.max(1.8, getElevation(pc[0], pc[1])) + 0.16;
-        const ny = (pb[1] - pa[1]) * (pc[0] - pa[0]) - (pb[0] - pa[0]) * (pc[1] - pa[1]);
-        if (ny >= 0) {
-          parkPos.push(pa[0], ay, pa[1], pb[0], by, pb[1], pc[0], cyv, pc[1]);
-          parkUV.push(pa[0] * 0.04, pa[1] * 0.04, pb[0] * 0.04, pb[1] * 0.04, pc[0] * 0.04, pc[1] * 0.04);
-        } else {
-          parkPos.push(pa[0], ay, pa[1], pc[0], cyv, pc[1], pb[0], by, pb[1]);
-          parkUV.push(pa[0] * 0.04, pa[1] * 0.04, pc[0] * 0.04, pc[1] * 0.04, pb[0] * 0.04, pb[1] * 0.04);
-        }
-      }
-    } catch {
-      // skip degenerate park polygon
-    }
+    if (!pts || pts.length < 3 || pts.some(([x, z]) => Math.abs(x) > maxParkX || Math.abs(z) > maxParkZ)) continue;
+    const middle = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]);
+    if (getElevation(...middle) < 0.8) continue;
+    layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, getElevation(x, z)) + 0.16);
   }
 
-  let parkMat = null;
-  if (parkPos.length > 0) {
-    const parkGeo = new THREE.BufferGeometry();
-    parkGeo.setAttribute('position', new THREE.Float32BufferAttribute(parkPos, 3));
-    parkGeo.setAttribute('uv', new THREE.Float32BufferAttribute(parkUV, 2));
-    parkGeo.computeVertexNormals();
-    parkMat = new THREE.MeshStandardMaterial({
-      color: APPEARANCES.normal.parkColor,
-      map: createParkLawnTexture(),
-      roughness: 0.92,
-      metalness: 0.02,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const parkMesh = new THREE.Mesh(parkGeo, parkMat);
-    parkMesh.receiveShadow = true;
-    parkMesh.name = 'OSMParkLawns';
-    group.add(parkMesh);
-  }
+  const parkMat = new THREE.MeshStandardMaterial({
+    color: APPEARANCES.normal.parkColor,
+    map: createParkLawnTexture(),
+    roughness: 0.92,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  group.add(lawns.mesh('OSMParkLawns', parkMat, 25));
 
   // 3. Street and park trees mapped in OpenStreetMap, kept off roads, buildings, landmarks and the Métro
   const eiffelPt = latLonToXZ(48.85837, 2.29448);
@@ -280,7 +227,8 @@ void main() {
   for (const [mx, mz] of parksData?.trees || []) {
     if (Math.abs(mx) > maxParkX - 4 || Math.abs(mz) > maxParkZ - 4) continue;
     // Drawn roads are a little wider than real ones, so a row in the way steps back to the kerb
-    const spot = roadIndex ? roadIndex.moveToKerb(mx, mz, 2.2) : [mx, mz];
+    const beside = pathIndex ? pathIndex.moveToKerb(mx, mz, 1.2) || [mx, mz] : [mx, mz];
+    const spot = roadIndex ? roadIndex.moveToKerb(...beside, 2.2) : beside;
     if (!spot) continue;
     const [tx, tz] = spot;
     const key = `${Math.round(tx / 5)},${Math.round(tz / 5)}`;
@@ -294,7 +242,7 @@ void main() {
     spots.push([tx, ty, tz, street]);
   }
   // Thin evenly over the whole city when there are more than the device should draw
-  const maxTrees = isLite ? 4500 : 12400;
+  const maxTrees = isLite ? 4500 : 12000;
   const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
 
@@ -355,7 +303,7 @@ void main() {
       }
     }
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-    if (parkMat) parkMat.color.setHex(themeObj.parkColor);
+    parkMat.color.setHex(themeObj.parkColor);
   }
   applyTreePalette(APPEARANCES.normal);
 

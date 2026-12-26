@@ -6,7 +6,7 @@ import { getRoadWidth } from './config.js';
  * join cleanly at bends and junctions. Markings are laid on top, clear of the junctions.
  */
 
-const LEVEL = { pavement: 0.2, cobble: 0.27, asphalt: 0.36, marking: 0.42 };
+const LEVEL = { gravel: 0.24, pavement: 0.2, cobble: 0.27, asphalt: 0.36, marking: 0.42 };
 export const ROAD_LEVEL = LEVEL.asphalt;
 
 const CROSSING_LIMIT = 260;
@@ -78,7 +78,7 @@ export function smoothStreets(roadsData) {
   roads.forEach((r, i) => { r.p = curves[i]; });
 }
 
-function createSheet() {
+export function createSheet() {
   const pos = [];
   const tri = (a, b, c) => {
     const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
@@ -109,12 +109,33 @@ function createSheet() {
   };
 }
 
+/** Covers a mapped outline, in pieces small enough to follow the ground. */
+export function layPolygon(sheet, ring, holes, heightAt) {
+  const flat = (pts) => pts.map(([x, z]) => new THREE.Vector2(x, z));
+  const points = [ring, ...holes].flat();
+  const lay = (a, b, c) => {
+    const edges = [[a, b, c], [b, c, a], [c, a, b]].map(([p, q, r]) => ({ p, q, r, len: Math.hypot(p[0] - q[0], p[1] - q[1]) }));
+    const { p, q, r, len } = edges.reduce((m, e) => (e.len > m.len ? e : m));
+    if (len > 24) {
+      const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      lay(p, mid, r);
+      lay(mid, q, r);
+      return;
+    }
+    sheet.tri(...[a, b, c].map(([x, z]) => [x, heightAt(x, z), z]));
+  };
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat(ring), holes.map(flat))) {
+    if (points[a] && points[b] && points[c]) lay(points[a], points[b], points[c]);
+  }
+}
+
 /** heightAt(x, z, lift) gives the street level; skip(road) leaves out ways that are built elsewhere. */
-export function buildStreets({ roads, heightAt, inBounds, isWater, skip }) {
+export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip }) {
   const pavement = createSheet();
   const cobble = createSheet();
   const asphalt = createSheet();
   const marking = createSheet();
+  const gravel = createSheet();
   const drawn = roads.filter((r) => r.p?.length > 1 && !skip(r));
 
   // Which carriageways meet at each point, and where every carriageway runs
@@ -230,6 +251,11 @@ export function buildStreets({ roads, heightAt, inBounds, isWater, skip }) {
     }
   }
 
+  for (const { p, w } of gardens?.paths || []) ribbon(gravel, p, w / 2, LEVEL.gravel);
+  for (const ring of gardens?.areas || []) {
+    if (ring.every(([x, z]) => inBounds(x, z))) layPolygon(gravel, ring, [], (x, z) => heightAt(x, z, LEVEL.gravel));
+  }
+
   // Zebra crossings where the bigger streets reach a junction
   const crossings = [];
   const addCrossing = (r, pts, halfW) => {
@@ -302,6 +328,7 @@ export function buildStreets({ roads, heightAt, inBounds, isWater, skip }) {
     asphalt,
     marking,
     meshes: () => [
+      gravel.mesh('ParisGardenPaths', surface({ color: 0xc6b691 }, 2), 6),
       pavement.mesh('ParisPavements', surface({ color: 0xc4bcad }, 1), 6),
       cobble.mesh('ParisCobbles', surface({ map: createCobbleTexture() }, 2), 7),
       asphalt.mesh('ParisAsphalt', surface({ map: createAsphaltTexture() }, 3), 9),

@@ -3,7 +3,7 @@
 Automated Spatial, Geometry & Module QA Checker for the Paris diorama.
 Checks:
   1. Major Parisian avenues/boulevards crossing IGN buildings
-  2. Seine bridges have level elevated decks above water (y >= 6.6 m)
+  2. Every mapped river crossing has a bridge, and every bridge reaches both banks
   3. All buildings fit cleanly inside the Paris diorama slab & preserve courtyards
   4. All ES module imports/exports across js/*.js and js/landmarks/*.js resolve
   5. Every DOM ID referenced by getElementById() exists in index.html
@@ -112,8 +112,6 @@ def run_qa():
     }
     major_samples = 0
     major_building_hits = 0
-    bridge_count = 0
-    low_bridges = 0
 
     for r in roads:
         pts = r.get("p") or []
@@ -125,15 +123,6 @@ def run_qa():
         crosses_water = any(is_water(p[0], p[1]) for p in pts)
 
         if is_bridge or crosses_water:
-            bridge_count += 1
-            sx0, sz0 = pts[0]
-            sx1, sz1 = pts[-1]
-            e0 = 5.8 if is_water(sx0, sz0) else max(4.5, get_elev(sx0, sz0))
-            e1 = 5.8 if is_water(sx1, sz1) else max(4.5, get_elev(sx1, sz1))
-            deck_y = max(6.6, max(e0, e1) + 0.55)
-            # Water surface is at y = 0.65; boat height is 2.95 m -> deck must sit >= 6.6 m
-            if deck_y < 6.6:
-                low_bridges += 1
             continue
 
         if is_major:
@@ -164,10 +153,49 @@ def run_qa():
     elif major_building_hits > 0:
         warnings.append(f"Minor arcade/overpass overlap: {major_building_hits}/{major_samples} ({hit_ratio:.2f}%)")
 
-    if bridge_count < 20:
-        failures.append(f"Expected >= 20 Seine bridge segments, found {bridge_count}")
-    if low_bridges > 0:
-        failures.append(f"{low_bridges} bridge segments have deck height below 6.6 m boat clearance")
+    # Every mapped river crossing has a bridge in bridges.js, and every bridge stands on both banks
+    with open(os.path.join(ROOT, "js", "bridges.js"), encoding="utf-8") as fh:
+        table = re.findall(
+            r"name: (['\"])(.+?)\1, a: \[([-\d.]+), ([-\d.]+)\], b: \[([-\d.]+), ([-\d.]+)\], w: ([\d.]+)", fh.read())
+    bridges = [(n, float(ax), float(az), float(bx), float(bz), float(w)) for _, n, ax, az, bx, bz, w in table]
+    def far_from_bank(x, z):  # the height grid is 10 m wide, so the bank itself is only known to that
+        return all(is_water(x + dx, z + dz) for dx in (-10, 0, 10) for dz in (-10, 0, 10))
+
+    # Pont Alexandre III is a landmark with its own module
+    alexandre = [(-395.0, -110.0, 90.0)]
+    for name, ax, az, bx, bz, _ in bridges:
+        if not any(is_water(ax + (bx - ax) * k / 20, az + (bz - az) * k / 20) for k in range(21)):
+            failures.append(f"{name} does not cross water")
+        for x, z in ((ax, az), (bx, bz)):
+            if far_from_bank(x, z):
+                failures.append(f"{name} ends in the river at ({x}, {z})")
+
+    def is_bridged(x, z):
+        if any(math.hypot(x - cx, z - cz) < r for cx, cz, r in alexandre):
+            return True
+        for _, ax, az, bx, bz, w in bridges:
+            length = math.hypot(bx - ax, bz - az)
+            along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length
+            across = abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / length
+            if -8.0 < along < length + 8.0 and across < w / 2 + 6.0:
+                return True
+        return False
+
+    for r in roads:
+        pts = r.get("p") or []
+        if not r.get("b") or r["t"] == 4:
+            continue
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            mx, mz = (ax + bx) / 2, (az + bz) / 2
+            if is_water(mx, mz) and not is_bridged(mx, mz):
+                failures.append(f"No bridge under {r.get('n', 'a road')} at ({mx:.0f}, {mz:.0f})")
+
+    # Garden paths keep out of the river
+    with open(os.path.join(ROOT, "data", "park_paths.json"), encoding="utf-8") as fh:
+        paths = json.load(fh)["paths"]
+    wet = sum(1 for path in paths for x, z in path["p"] if far_from_bank(x, z))
+    if wet:
+        failures.append(f"{wet} garden path points lie in the river")
 
     # 3. Verify all ES module imports/exports (both js/*.js and js/landmarks/*.js)
     js_files = sorted(glob.glob(os.path.join(ROOT, "js", "*.js")) + glob.glob(os.path.join(ROOT, "js", "landmarks", "*.js")))
@@ -249,7 +277,8 @@ def run_qa():
     print(f"JS Modules Checked          : {len(js_files)}")
     print(f"Slab-Interior IGN Buildings : {kept_buildings} / {len(buildings)} (courtyards: {courtyard_count})")
     print(f"Major Boulevard Samples     : {major_samples} (building hits: {major_building_hits}, {hit_ratio:.2f}%)")
-    print(f"Elevated Seine Bridges      : {bridge_count} (low clearance: {low_bridges})")
+    print(f"Seine Bridges               : {len(bridges)} + Pont Alexandre III")
+    print(f"Garden Paths                : {len(paths)}")
     print(f"Slab Edge Overhangs         : {slab_overhangs}")
     if warnings:
         print("Warnings:")

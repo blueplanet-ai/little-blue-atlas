@@ -44,11 +44,12 @@ async function fetchJSON(path) {
 async function boot() {
   try {
     setProgress(25, 'Unpacking the map…');
-    const [terrainData, buildingsData, roadsData, parksData, illustratedAssets] = await Promise.all([
+    const [terrainData, buildingsData, roadsData, parksData, gardens, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/buildings.json'),
       fetchJSON('./data/osm_roads.json'),
       fetchJSON('./data/osm_parks.json'),
+      fetchJSON('./data/park_paths.json'),
       preloadIllustratedTextures(),
     ]);
 
@@ -75,7 +76,9 @@ async function boot() {
 
     const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
     smoothStreets(roadsData);
+    smoothStreets({ roads: gardens.paths });
     const roadIndex = createRoadIndex(roadsData, inBounds);
+    const pathIndex = createRoadIndex({ roads: gardens.paths }, inBounds);
     const buildingIndex = createBuildingIndex(buildingsData, inBounds);
     const pierIndex = createPierIndex(roadsData, inBounds);
 
@@ -102,7 +105,7 @@ async function boot() {
     scene.add(streetDetails.group);
 
     // 5. Streets, arched Seine bridges, Métro Line 6 viaduct, traffic & river boat
-    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation);
+    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation, gardens);
     scene.add(transit.group);
 
     // 6. Animated pedestrians on pavements, squares & quays
@@ -114,6 +117,7 @@ async function boot() {
     // 7. Daylight rig, OSM parks & boulevard trees, mist, snow, leaves & 14 July fireworks
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
+      pathIndex,
       buildingIndex,
       isBuilt: createFootprint(landmarks.group, transit.isNearMetro, terrain.getElevation),
     });

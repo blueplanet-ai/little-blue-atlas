@@ -16,7 +16,7 @@ import { buildMetroLine } from './metro.js';
  * - Street surfaces and markings are in streets.js
  * - The Seine bridges are in bridges.js, the raised Métro and its stations in metro.js
  */
-export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null, isWater = null, getLandElevation = getElevation) {
+export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null, isWater = null, getLandElevation = getElevation, gardens = null) {
   const group = new THREE.Group();
   group.name = 'ParisRoadsTransitGroup';
 
@@ -44,7 +44,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     return false;
   };
   const isSeineBridge = (r) => Boolean(r.b) && crossesWater(r);
-  const streets = buildStreets({ roads, heightAt: roadYAt, inBounds, isWater: isOverWater, skip: isSeineBridge });
+  const streets = buildStreets({ roads, gardens, heightAt: roadYAt, inBounds, isWater: isOverWater, skip: isSeineBridge });
 
   for (const r of roads) {
     if (trafficPaths.length >= 180) break;

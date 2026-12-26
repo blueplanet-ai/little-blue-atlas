@@ -30,6 +30,7 @@ export const DEFAULT_CAMERA = {
 };
 
 export function getRoadWidth(road) {
+  if (road?.w) return road.w;
   const name = (road?.n || '').toLowerCase();
   if (road?.t === 1 && /champs-[ée]lys[ée]es/.test(name) && !name.includes('rond-point')) return 18.0;
   if (name.includes('cours la reine') || name.includes('place de la concorde')) return 14.0;
