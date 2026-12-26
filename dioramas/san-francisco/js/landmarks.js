@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from './batch.js';
 import { LANDMARKS, APPEARANCES, latLonToXZ } from './config.js';
 import { createSignTexture } from './street_details.js';
 
@@ -6932,6 +6933,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       bayBridgeLightsMat.emissiveIntensity = 0.1 + nightFactor * 1.6 * pulse;
     }
   }
+
+  mergeStatic(group);
 
   return { group, updateLandmarks, setAppearance };
 }

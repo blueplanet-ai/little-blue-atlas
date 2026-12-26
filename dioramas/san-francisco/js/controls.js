@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { DEFAULT_CAMERA, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { prefersCalm } from './device.js';
+import { OVERVIEW, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 
 /**
  * Unified camera controller supporting:
@@ -9,9 +10,56 @@ import { DEFAULT_CAMERA, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
  * - 2D/3D Top-Down Toggle, Auto-Orbit Turntable, Architectural Level Pitch, Reset & Bookmarks
  * - Walk Mode (G), Jetpack Mode (J), and Transit Follow Mode
  */
-export function createCameraController(camera, domElement, getElevation, raycastTargets) {
-  const DEFAULT_TARGET = new THREE.Vector3(...DEFAULT_CAMERA.target);
-  const DEFAULT_CAM = new THREE.Vector3(...DEFAULT_CAMERA.position);
+export function createCameraController(camera, domElement, getElevation, raycastTargets, spatial = {}) {
+  const { buildingIndex = null, roadIndex = null } = spatial;
+  const DEFAULT_TARGET = new THREE.Vector3(...OVERVIEW.target);
+  const DEFAULT_CAM = new THREE.Vector3();
+
+  const slabCorners = [];
+  for (const sx of [-0.5, 0.5]) {
+    for (const sz of [-0.5, 0.5]) {
+      for (const y of [-98, 90]) slabCorners.push(new THREE.Vector3(sx * WORLD_WIDTH, y, sz * WORLD_DEPTH));
+    }
+  }
+
+  /** Widens the lens on narrow windows, then backs the overview off until the whole slab fits. */
+  function fitToWindow() {
+    const halfTan = Math.tan(THREE.MathUtils.degToRad(22));
+    const narrow = Math.max(1, 0.78 / camera.aspect);
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfTan * narrow));
+    camera.updateProjectionMatrix();
+
+    const probe = camera.clone();
+    probe.near = 1;
+    probe.far = 40000;
+    probe.updateProjectionMatrix();
+    // Upright phones look from higher up, so the slab fills a tall screen better
+    const dir = new THREE.Vector3(...OVERVIEW.direction);
+    dir.y *= 1 + (narrow - 1) * 0.9;
+    dir.normalize();
+    // Leave room for the title above and the landmark bar below
+    const topEdge = 1 - 190 / window.innerHeight;
+    const bottomEdge = -1 + 150 / window.innerHeight;
+    const fits = (dist) => {
+      probe.position.copy(DEFAULT_TARGET).addScaledVector(dir, dist);
+      probe.lookAt(DEFAULT_TARGET);
+      probe.updateMatrixWorld(true);
+      return slabCorners.every((corner) => {
+        const p = corner.clone().project(probe);
+        return Math.abs(p.x) < 0.96 && p.y < topEdge && p.y > bottomEdge;
+      });
+    };
+    let near = 2000;
+    let far = 16000;
+    for (let i = 0; i < 18; i++) {
+      const mid = (near + far) / 2;
+      if (fits(mid)) far = mid;
+      else near = mid;
+    }
+    DEFAULT_CAM.copy(DEFAULT_TARGET).addScaledVector(dir, far);
+    return far;
+  }
+  let overviewDist = fitToWindow();
 
   const orbit = new OrbitControls(camera, domElement);
   orbit.enableDamping = true;
@@ -19,7 +67,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
   orbit.maxPolarAngle = Math.PI * 0.485;
   orbit.minPolarAngle = 0.05;
   orbit.minDistance = 45;
-  orbit.maxDistance = 3200;
+  orbit.maxDistance = overviewDist * 1.35;
   orbit.target.copy(DEFAULT_TARGET);
   camera.position.copy(DEFAULT_CAM);
   orbit.update();
@@ -143,21 +191,25 @@ export function createCameraController(camera, domElement, getElevation, raycast
       yaw = startYaw;
       pitch = startPitch;
 
-      const tx = opts.dropToTarget
+      let tx = opts.dropToTarget
         ? THREE.MathUtils.clamp(orbit.target.x, -WORLD_WIDTH * 0.44, WORLD_WIDTH * 0.44)
         : THREE.MathUtils.clamp(camera.position.x, -WORLD_WIDTH * 0.44, WORLD_WIDTH * 0.44);
-      const tz = opts.dropToTarget
+      let tz = opts.dropToTarget
         ? THREE.MathUtils.clamp(orbit.target.z, -WORLD_DEPTH * 0.44, WORLD_DEPTH * 0.44)
         : THREE.MathUtils.clamp(camera.position.z, -WORLD_DEPTH * 0.44, WORLD_DEPTH * 0.44);
+      if (mode === 'walk') {
+        ({ x: tx, z: tz } = findStandingSpot(tx, tz));
+        yaw = openHeading(tx, tz);
+      }
       const gy = Math.max(1.2, getElevation(tx, tz));
 
       if (mode === 'walk') {
-        const endPos = new THREE.Vector3(tx, gy + 3.4, tz);
+        const endPos = new THREE.Vector3(tx, gy + EYE_HEIGHT, tz);
         modeTransition = {
           startPos,
           endPos,
           startPitch,
-          endPitch: -0.05,
+          endPitch: 0.06,
           elapsed: 0,
           duration: 1.0,
         };
@@ -200,9 +252,52 @@ export function createCameraController(camera, domElement, getElevation, raycast
     };
   }
 
+  const EYE_HEIGHT = 2.6;
+  const WALL_GAP = 2.2;
+  const blocked = (x, z) => Boolean(buildingIndex?.isInsideBuilding(x, z, WALL_GAP));
+
+  /** Nearest open spot, preferring a street, so nobody lands inside a building. */
+  function findStandingSpot(x, z) {
+    let open = null;
+    for (let r = 0; r <= 160; r += 4) {
+      const steps = Math.max(1, Math.round(r / 2));
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const px = x + Math.cos(a) * r;
+        const pz = z + Math.sin(a) * r;
+        if (getElevation(px, pz) < 0.5 || blocked(px, pz)) continue;
+        if (!roadIndex || roadIndex.isOnRoadAsphalt(px, pz, 0)) return { x: px, z: pz };
+        open ??= { x: px, z: pz };
+      }
+    }
+    return open ?? { x, z };
+  }
+
+  /** Heading with the longest open view, so a walk starts down a street and not at a wall. */
+  function openHeading(x, z) {
+    let best = yaw;
+    let bestReach = -1;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      let reach = 0;
+      while (reach < 240 && !blocked(x - Math.sin(a) * reach, z - Math.cos(a) * reach)) reach += 6;
+      if (reach > bestReach) {
+        bestReach = reach;
+        best = a;
+      }
+    }
+    return best;
+  }
+
+  /** Moves a walker or flyer next to a place and turns to face it. */
   function teleportFP(x, z) {
-    const gy = Math.max(1.2, getElevation(x, z));
-    camera.position.set(x, gy + (mode === 'jetpack' ? 45 : 3.4), z);
+    modeTransition = null;
+    const jet = mode === 'jetpack';
+    const spot = jet ? { x: x + 90, z: z + 90 } : findStandingSpot(x + 45, z + 45);
+    const gy = Math.max(1.2, getElevation(spot.x, spot.z));
+    camera.position.set(spot.x, gy + (jet ? 75 : EYE_HEIGHT), spot.z);
+    yaw = Math.atan2(spot.x - x, spot.z - z);
+    pitch = jet ? -0.3 : 0.12;
   }
 
   function resetNorth() {
@@ -215,6 +310,20 @@ export function createCameraController(camera, domElement, getElevation, raycast
       orbit.target.z + Math.sin(polar) * dist
     );
     flyTo(orbit.target.clone(), endPos, 0.65);
+  }
+
+  function resize() {
+    overviewDist = fitToWindow();
+    orbit.maxDistance = overviewDist * 1.35;
+  }
+
+  /** Opening move: drift down from high above until the whole slab fills the window. */
+  function playIntro() {
+    if (prefersCalm) return;
+    const start = DEFAULT_CAM.clone().sub(DEFAULT_TARGET).multiplyScalar(1.3);
+    start.applyAxisAngle(UP_AXIS, 0.35).add(DEFAULT_TARGET);
+    camera.position.copy(start);
+    flyTo(DEFAULT_TARGET.clone(), DEFAULT_CAM.clone(), 2.6);
   }
 
   function resetOverview() {
@@ -343,15 +452,17 @@ export function createCameraController(camera, domElement, getElevation, raycast
   }
 
   function getCameraSnapshot() {
-    return {
-      pos: [camera.position.x, camera.position.y, camera.position.z],
-      tgt: [orbit.target.x, orbit.target.y, orbit.target.z],
-    };
+    const tgt = orbit.target.clone();
+    if (mode !== 'model') {
+      camera.getWorldDirection(tgt);
+      tgt.multiplyScalar(60).add(camera.position);
+    }
+    return { pos: camera.position.toArray(), tgt: tgt.toArray() };
   }
 
-  function restoreCameraSnapshot(snap) {
+  function restoreCameraSnapshot(snap, duration = 0.9) {
     if (!snap?.pos || !snap?.tgt) return;
-    flyTo(new THREE.Vector3(...snap.tgt), new THREE.Vector3(...snap.pos), 0.9);
+    flyTo(new THREE.Vector3(...snap.tgt), new THREE.Vector3(...snap.pos), duration);
   }
 
   function zoomStep(factor) {
@@ -382,24 +493,28 @@ export function createCameraController(camera, domElement, getElevation, raycast
     }
   });
 
-  // Pointer look for Walk/Jetpack
+  // Pointer look for Walk/Jetpack. Follows one finger, so the other can hold the move pad
+  let lookPointerId = null;
   domElement.addEventListener('pointerdown', (e) => {
     if (mode === 'walk' || mode === 'jetpack') {
       isDraggingLook = true;
+      lookPointerId = e.pointerId;
       lastPointer = { x: e.clientX, y: e.clientY };
     }
   });
   window.addEventListener('pointermove', (e) => {
-    if (!isDraggingLook) return;
+    if (!isDraggingLook || e.pointerId !== lookPointerId) return;
     const dx = e.clientX - lastPointer.x;
     const dy = e.clientY - lastPointer.y;
     lastPointer = { x: e.clientX, y: e.clientY };
     yaw -= dx * 0.0045;
     pitch = THREE.MathUtils.clamp(pitch - dy * 0.0038, -1.25, 1.25);
   });
-  window.addEventListener('pointerup', () => {
-    isDraggingLook = false;
-  });
+  const endLook = (e) => {
+    if (e.pointerId === lookPointerId) isDraggingLook = false;
+  };
+  window.addEventListener('pointerup', endLook);
+  window.addEventListener('pointercancel', endLook);
 
   window.addEventListener('keydown', (e) => {
     if (isEditableTarget(e.target)) return;
@@ -465,6 +580,13 @@ export function createCameraController(camera, domElement, getElevation, raycast
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   function update(dt) {
+    // High above the city nothing is close, so push the near plane out: it keeps roads from flickering
+    const near = THREE.MathUtils.clamp((camera.position.y - 900) * 0.4, 1.5, 1200);
+    if (Math.abs(near - camera.near) > camera.near * 0.1) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+
     if (mode === 'model') {
       if (flyState) {
         flyState.elapsed += dt;
@@ -533,13 +655,17 @@ export function createCameraController(camera, domElement, getElevation, raycast
       const halfD = WORLD_DEPTH * 0.46;
 
       if (mode === 'walk') {
-        const speed = 42 * sprint * dt;
-        camera.position.addScaledVector(fwd, moveF * speed);
-        camera.position.addScaledVector(right, moveR * speed);
+        // A brisk jog, or a bike with Shift. Slide along walls instead of passing through them
+        const speed = 7 * sprint * dt;
+        const nx = camera.position.x + (fwd.x * moveF + right.x * moveR) * speed;
+        const nz = camera.position.z + (fwd.z * moveF + right.z * moveR) * speed;
+        const wasBlocked = blocked(camera.position.x, camera.position.z);
+        if (wasBlocked || !blocked(nx, camera.position.z)) camera.position.x = nx;
+        if (wasBlocked || !blocked(camera.position.x, nz)) camera.position.z = nz;
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
         const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, groundY + 3.4, Math.min(1, dt * 10));
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, groundY + EYE_HEIGHT, Math.min(1, dt * 10));
       } else {
         // Gentle scenic auto-cruise drift (~16 m/s) blended smoothly with manual WASD/altitude steering
         jetBobClock += dt;
@@ -606,6 +732,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
     teleportFP,
     resetNorth,
     resetOverview,
+    playIntro,
+    resize,
     levelHorizon,
     toggle2D3D,
     toggleAutoOrbit,

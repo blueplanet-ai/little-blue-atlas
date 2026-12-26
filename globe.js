@@ -1,6 +1,3 @@
-import { geoOrthographic, geoPath, geoGraticule10, geoDistance } from "https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/+esm";
-import { feature } from "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm";
-
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -34,12 +31,9 @@ $("entries").append(...DIORAMAS.map((d) => el("article", { className: "entry" },
     el("figcaption", { textContent: x.name }))))))));
 
 // Globe
-const land = await fetch(new URL("land-110m.json", import.meta.url)).then((r) => r.json()).then((t) => feature(t, t.objects.land));
 const canvas = $("globe");
 const ctx = canvas.getContext("2d");
-const projection = geoOrthographic().clipAngle(90);
-const path = geoPath(projection, ctx);
-const graticule = geoGraticule10();
+let projection, path, graticule, land, geoDistance; // set once the map library has loaded
 const PIN = "#b83f25";
 let W = 0, H = 0;
 let place = DIORAMAS[0];
@@ -56,7 +50,7 @@ const mix = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t)
 const visible = (d) => geoDistance([d.lon, d.lat], [-rotation[0], -rotation[1]]) < 1.4;
 
 function draw() {
-  if (!W) return;
+  if (!W || !land) return;
   projection.rotate(rotation);
   ctx.clearRect(0, 0, W, H);
   const fill = (shape, colour) => { ctx.beginPath(); path(shape); ctx.fillStyle = colour; ctx.fill(); };
@@ -114,8 +108,12 @@ function turnTo(target, duration = 1100) {
 }
 const blend = (a, b, t) => ({ sea: mix(a.sea, b.sea, t), land: mix(a.land, b.land, t), sun: mix(a.sun, b.sun, t), shade: mix(a.shade, b.shade, t) });
 
+// The diorama opens at the hour chosen here: "6 pm" becomes #t=18.
+const linkTo = (d, name) => `${d.url}#t=${(parseInt(name) % 12) + (name.endsWith("pm") ? 12 : 0)}`;
+
 function showHour(name) {
   label = name;
+  $("hero-link").href = linkTo(place, name);
   Object.keys(LIGHT).forEach((k, i) => $("skies").children[i].classList.toggle("on", k === name));
   [...$("lift").children].forEach((img) => img.classList.toggle("on", img.dataset.hour === name));
   $("hero").dataset.sky = place.hours.find((h) => h.label === name).sky;
@@ -125,7 +123,7 @@ function choose(d) {
   place = d;
   $("hero-name").textContent = d.name;
   $("hero-summary").textContent = d.summary;
-  Object.assign($("hero-link"), { textContent: `Explore ${d.name}`, href: d.url });
+  Object.assign($("hero-link"), { textContent: `Explore ${d.name}` });
   $("return").textContent = `Back to ${d.name}`;
   $("lift").replaceChildren(...d.hours.map((h) => {
     const img = el("img", { src: h.cutout, alt: h.label === d.startHour ? d.alt : "" });
@@ -177,7 +175,7 @@ canvas.addEventListener("pointerup", (e) => {
   goal = [...rotation];
   canvas.classList.remove("turning");
   if (!target) return;
-  if (target === place) location.href = place.url;
+  if (target === place) location.href = linkTo(place, label);
   else { choose(target); turnTo(facing(target)); }
 });
 canvas.addEventListener("pointercancel", () => { drag = null; goal = [...rotation]; canvas.classList.remove("turning"); });
@@ -190,6 +188,7 @@ canvas.addEventListener("keydown", (e) => {
 $("return").addEventListener("click", () => { canvas.focus({ preventScroll: true }); turnTo(facing(place)); });
 
 function resize() {
+  if (!land) return;
   const ratio = Math.min(devicePixelRatio, 2);
   W = canvas.clientWidth; H = canvas.clientHeight;
   canvas.width = W * ratio; canvas.height = H * ratio;
@@ -202,6 +201,24 @@ function resize() {
 
 $("skies").append(...Object.values(LIGHT).map((l) => { const i = el("i"); i.style.background = l.sky; return i; }));
 choose(place);
-resize();
-addEventListener("resize", resize);
-if (!calm) { rotation = [facing(place)[0] - 60, -14]; draw(); turnTo(facing(place), 1700); }
+
+// The page is already readable here. The globe joins when it arrives, and is left out if it can't load.
+try {
+  const [geo, { feature }, coast] = await Promise.all([
+    import("https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/+esm"),
+    import("https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm"),
+    fetch(new URL("land-110m.json", import.meta.url)).then((r) => r.json()),
+  ]);
+  projection = geo.geoOrthographic().clipAngle(90);
+  path = geo.geoPath(projection, ctx);
+  graticule = geo.geoGraticule10();
+  geoDistance = geo.geoDistance;
+  land = feature(coast, coast.objects.land);
+  $("hero").classList.add("has-globe");
+  resize();
+  addEventListener("resize", resize);
+  if (!calm) { rotation = [facing(place)[0] - 60, -14]; draw(); turnTo(facing(place), 1700); }
+} catch (error) {
+  console.warn("The globe could not load", error);
+  canvas.hidden = true;
+}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CABLE_CAR_WAYPOINTS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { mergeStatic } from './batch.js';
+import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
 import { createPolylinePath } from './spatial.js';
 
 /**
@@ -1823,6 +1824,30 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     group.add(seawallMesh);
   }
 
+  /** Drapes a 2D street line over the terrain. */
+  const buildPathFromChain = (rawChain2D, liftY) => {
+    const pts3 = [];
+    for (let i = 0; i < rawChain2D.length - 1; i++) {
+      const [x1, z1] = rawChain2D[i];
+      const [x2, z2] = rawChain2D[i + 1];
+      const segLen = Math.hypot(x2 - x1, z2 - z1);
+      const steps = Math.max(1, Math.ceil(segLen / 6.0));
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps;
+        const px = x1 + (x2 - x1) * t;
+        const pz = z1 + (z2 - z1) * t;
+        pts3.push({ x: px, y: roadYAt(px, pz, liftY), z: pz });
+      }
+    }
+    if (rawChain2D.length > 0) {
+      const [lx, lz] = rawChain2D[rawChain2D.length - 1];
+      pts3.push({ x: lx, y: roadYAt(lx, lz, liftY), z: lz });
+    }
+
+    const path = createPolylinePath(pts3);
+    return { curve: path, length: Math.max(100, path.length) };
+  };
+
   // 4. Graph-chained real OSM corridor helper (returns fast arc-length polyline path)
   const buildChainedFromSegments = (rawSegs, fallbackPts, liftY = 0.7, allowCornerTurn = false) => {
     let bestChain = [];
@@ -1889,26 +1914,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
           return [x, z];
         });
 
-    const pts3 = [];
-    for (let i = 0; i < rawChain2D.length - 1; i++) {
-      const [x1, z1] = rawChain2D[i];
-      const [x2, z2] = rawChain2D[i + 1];
-      const segLen = Math.hypot(x2 - x1, z2 - z1);
-      const steps = Math.max(1, Math.ceil(segLen / 6.0));
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        const px = x1 + (x2 - x1) * t;
-        const pz = z1 + (z2 - z1) * t;
-        pts3.push({ x: px, y: roadYAt(px, pz, liftY), z: pz });
-      }
-    }
-    if (rawChain2D.length > 0) {
-      const [lx, lz] = rawChain2D[rawChain2D.length - 1];
-      pts3.push({ x: lx, y: roadYAt(lx, lz, liftY), z: lz });
-    }
-
-    const path = createPolylinePath(pts3);
-    return { curve: path, length: Math.max(100, path.length) };
+    return buildPathFromChain(rawChain2D, liftY);
   };
 
   const buildChainedCorridorPath = (targetName, fallbackPts, liftY = 0.54) => {
@@ -1919,32 +1925,53 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     return buildChainedFromSegments(rawSegs, fallbackPts, liftY, false);
   };
 
-  // 5. Powell-Hyde Cable Car (stitched to real OSM Powell, Washington & Hyde segments)
-  const pwMaxZ = latLonToXZ(37.7952, -122.4090).z; // z decreases going north
-  const washMinX = latLonToXZ(37.7945, -122.4172).x;
-  const washMaxX = latLonToXZ(37.7945, -122.4092).x;
-  const hydeMaxZ = latLonToXZ(37.7942, -122.4165).z;
-
-  const powellHydeSegs = roads
-    .filter((r) => {
-      const n = (r.n || '').toLowerCase();
-      return (n === 'powell street' || n === 'washington street' || n === 'hyde street') && r.p?.length >= 2;
-    })
-    .map((r) => {
-      const n = (r.n || '').toLowerCase();
-      return r.p.filter(([x, z]) => {
-        if (!inBounds(x, z) || getElevation(x, z) <= 0.3) return false;
-        if (n === 'powell street') return z >= pwMaxZ;
-        if (n === 'washington street') return x >= washMinX && x <= washMaxX;
-        return z <= hydeMaxZ; // hyde street north of Washington
-      });
-    })
-    .filter((pts) => pts.length >= 2);
-
-  let cableCarPath = buildChainedFromSegments(powellHydeSegs, CABLE_CAR_WAYPOINTS, 0.55, true);
-  if (cableCarPath.length < 400) {
-    cableCarPath = buildChainedFromSegments([], CABLE_CAR_WAYPOINTS, 0.55, false);
-  }
+  // 5. Powell-Hyde Cable Car: up Powell, west on Jackson and down Hyde, then home by Washington
+  // Shortest way along the named streets, keeping to the mapped direction where a street has two sides
+  const routeAlong = (names, from, to) => {
+    const nodes = [];
+    const nodeAt = ([x, z]) => {
+      let i = nodes.findIndex((n) => Math.hypot(n.x - x, n.z - z) < 1);
+      if (i < 0) i = nodes.push({ x, z, links: [], cost: Infinity, prev: null, done: false }) - 1;
+      return nodes[i];
+    };
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    for (const r of roads) {
+      if (!names.includes((r.n || '').toLowerCase()) || !r.p) continue;
+      for (let i = 1; i < r.p.length; i++) {
+        if (!inBounds(...r.p[i - 1]) || !inBounds(...r.p[i])) continue;
+        const a = nodeAt(r.p[i - 1]);
+        const b = nodeAt(r.p[i]);
+        a.links.push([b, gap(a, b)]);
+        b.links.push([a, gap(a, b) * 1.4]);
+      }
+    }
+    // Bridge small breaks in the data, such as across a junction
+    for (const a of nodes) {
+      for (const b of nodes) if (a !== b && gap(a, b) < 14) a.links.push([b, gap(a, b) * 2]);
+    }
+    const nearest = (p) => nodes.reduce((best, n) => (gap(n, p) < gap(best, p) ? n : best));
+    const goal = nearest(to);
+    nearest(from).cost = 0;
+    while (!goal.done) {
+      const open = nodes.filter((n) => !n.done && n.cost < Infinity);
+      if (!open.length) return [[from.x, from.z], [to.x, to.z]];
+      const n = open.reduce((best, m) => (m.cost < best.cost ? m : best));
+      n.done = true;
+      for (const [m, d] of n.links) {
+        if (n.cost + d < m.cost) {
+          m.cost = n.cost + d;
+          m.prev = n;
+        }
+      }
+    }
+    const route = [];
+    for (let n = goal; n; n = n.prev) route.unshift([n.x, n.z]);
+    return route;
+  };
+  const powellEnd = latLonToXZ(...CABLE_CAR_TERMINALS.powell);
+  const hydeEnd = latLonToXZ(...CABLE_CAR_TERMINALS.hyde);
+  const cableOutbound = buildPathFromChain(routeAlong(['powell street', 'jackson street', 'hyde street'], powellEnd, hydeEnd), 0.55);
+  const cableInbound = buildPathFromChain(routeAlong(['hyde street', 'washington street', 'powell street'], hydeEnd, powellEnd), 0.55);
   const cableCar = createCableCarMesh(0x8f2424, transitNightMats);
   group.add(cableCar);
 
@@ -2476,7 +2503,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
   const tmpPos = new THREE.Vector3();
   const tmpNext = new THREE.Vector3();
   const tmpFwd = new THREE.Vector3();
-  let cableT = 0.15, cableDir = 1;
+  let cableT = 0.15, cableLeg = cableOutbound;
   let caliT = 0.45, caliDir = 1;
   let fMarketT = 0.35, fMarketDir = 1;
   let fMarket2T = 0.82;
@@ -2534,9 +2561,12 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     hasInitialized = true;
 
     if (playing) {
-      cableT += (dt * 10.0 / cableCarPath.length) * cableDir;
-      if (cableT >= 0.99) { cableT = 0.99; cableDir = -1; }
-      else if (cableT <= 0.01) { cableT = 0.01; cableDir = 1; }
+      cableT += dt * 10.0 / cableLeg.length;
+      if (cableT >= 0.99) {
+        // Turntable: head back along the other leg
+        cableT = 0.01;
+        cableLeg = cableLeg === cableOutbound ? cableInbound : cableOutbound;
+      }
 
       caliT += (dt * 10.0 / caliPath.length) * caliDir;
       if (caliT >= 0.99) { caliT = 0.99; caliDir = -1; }
@@ -2550,7 +2580,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       jetT = (jetT + dt * 0.018) % 1;
     }
 
-    stepAlong(cableCarPath.curve, cableCar, cableT, cableDir, 0.55, 0);
+    stepAlong(cableLeg.curve, cableCar, cableT, 1, 0.55, 0);
     stepAlong(caliPath.curve, caliCar, caliT, caliDir, 0.55, 0);
     // Keep F-Market PCC streetcars & Muni buses strictly inside the red Muni transit lanes
     stepAlong(embarcaderoPath.curve, streetcar, fMarketT, fMarketDir, 0.55, 2.4, embarcaderoPath.length);
@@ -2649,6 +2679,15 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       if (roofAccInst) roofAccInst.instanceMatrix.needsUpdate = true;
     }
   }
+
+  // Roadside pieces become a few big meshes; each vehicle is merged within itself so it can still move
+  const movers = new Set([
+    cableCar, caliCar, streetcar, streetcar2, ferry, ferry2, jet,
+    ...muniBuses.map((b) => b.mesh),
+    ...sailboats.map((s) => s.mesh),
+  ]);
+  mergeStatic(group, movers);
+  movers.forEach((mover) => mergeStatic(mover));
 
   return { group, cableCar, ferry, updateTransit };
 }

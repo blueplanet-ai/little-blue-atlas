@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { QUALITY } from './device.js';
+import { mergeStatic } from './batch.js';
 import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 /**
@@ -17,7 +19,7 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
 
   const sunLight = new THREE.DirectionalLight(0xfff7ea, 2.2);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(QUALITY.shadowMap, QUALITY.shadowMap);
   const d = 1750;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
@@ -205,6 +207,7 @@ void main() {
     const cy = 540 + (i % 5) * 34;
     cluster.position.set(cx, cy, cz);
     cluster.rotation.y = (i * 0.7) % Math.PI;
+    mergeStatic(cluster);
     group.add(cluster);
     cumulusClusters.push({ cluster, speed: 9 + (i % 4) * 3.5 });
   }
@@ -362,7 +365,7 @@ void main() {
 
   // Build multi-clustered organic tree geometry (3 overlapping puffs per tree!)
   const treeCount = Math.min(1800, treeCoords.length);
-  const puffGeo = new THREE.DodecahedronGeometry(4.4, 1);
+  const puffGeo = new THREE.DodecahedronGeometry(4.4, QUALITY.treeDetail);
   const canopyMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.86,
@@ -690,8 +693,8 @@ void main() {
     const sz = Math.cos(azimuth) * 950 + 500;
 
     // Tighten shadow frustum dynamically around camera focus (snapped to texel grid to prevent shimmer)
-    const halfSize = THREE.MathUtils.clamp(cameraDist * 0.95, 320, 1750);
-    const texelSize = (halfSize * 2) / 2048;
+    const halfSize = THREE.MathUtils.clamp(cameraDist * 0.95, 320, 2450);
+    const texelSize = (halfSize * 2) / QUALITY.shadowMap;
     const rawTx = focusTarget ? focusTarget.x : 0;
     const rawTz = focusTarget ? focusTarget.z : 0;
     const tx = Math.round(rawTx / texelSize) * texelSize;
@@ -791,7 +794,9 @@ void main() {
     const effFogDensity = liveWeather
       ? Math.max(activeTheme.fogDensity, 0.00012 + liveWeather.fogOpacity * 0.00038)
       : activeTheme.fogDensity;
-    fog.density = effFogDensity * (0.78 + nightFactor * 0.24);
+    // Ease the haze off when the camera is far back, so the whole slab stays clear
+    const farEase = Math.min(1, 2600 / Math.max(1, cameraDist));
+    fog.density = effFogDensity * (0.78 + nightFactor * 0.24) * farEase;
 
     const effKarl = liveWeather ? liveWeather.fogOpacity : activeTheme.karlOpacity;
     karlMat.opacity = effKarl * (0.45 + 0.55 * dayFactor);

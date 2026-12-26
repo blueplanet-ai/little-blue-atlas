@@ -1,3 +1,4 @@
+import { mergeStatic } from './batch.js';
 import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
 
@@ -270,6 +271,8 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     greenMatB.emissiveIntensity = phaseA ? 0.08 : 1.8;
     redMatB.emissiveIntensity = phaseA ? 1.8 : 0.08;
   }
+
+  mergeStatic(group);
 
   return { group, updateStreetDetails, intersectionCount: placedIntersections.length };
 }

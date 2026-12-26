@@ -457,7 +457,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
 
   if (cleanMode) {
     // Hide HUD chrome & loading overlay for clean automated headless Chrome captures
-    document.querySelectorAll('.hud-top-left, .hud-top-right, .hud-right-rail, .hud-bottom-left, .hud-bottom-bar, .hud-camera-pad').forEach((el) => {
+    document.querySelectorAll('.hud-top-left, .scene-toggle, .hud-top-right, .hud-right-rail, .hud-bottom-left, .hud-bottom-bar, .hud-camera-pad').forEach((el) => {
       el.style.display = 'none';
     });
     const labelsEl = document.getElementById('labels-layer');

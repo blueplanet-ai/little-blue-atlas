@@ -17,9 +17,16 @@ const M_PER_DEG_LON = 111320.0 * Math.cos((CENTER.lat * Math.PI) / 180);
 export const WORLD_WIDTH = (BBOX.east - BBOX.west) * M_PER_DEG_LON; // ~3563 m
 export const WORLD_DEPTH = (BBOX.north - BBOX.south) * M_PER_DEG_LAT; // ~4163 m
 
+// Overview: the whole slab seen from over the Bay, the same angle as the pictures on the home page.
+// controls.js sets the distance so the slab fits the window.
+export const OVERVIEW = {
+  target: [330, -20, -330],
+  direction: [0.62, 0.52, -0.62],
+};
+
 export const DEFAULT_CAMERA = {
-  target: [120, 35, 160],
-  position: [1280, 780, 1280],
+  target: OVERVIEW.target,
+  position: [2900, 2410, -2900],
 };
 
 export function getRoadWidth(road) {
@@ -53,7 +60,7 @@ export const LANDMARKS = [
     lon: -122.3937,
     labelHeight: 77,
     camOffset: [260, 145, 220],
-    desc: 'Opened in 1898 at the foot of Market Street, its 75-meter clock tower was modeled after Seville’s Giralda and survived both the 1906 and 1989 earthquakes.',
+    desc: 'Opened in 1898 at the foot of Market Street, its 75-meter clock tower came through both the 1906 and 1989 earthquakes. It is often compared to Seville’s Giralda.',
   },
   {
     id: 'salesforce-tower',
@@ -62,7 +69,8 @@ export const LANDMARKS = [
     lat: 37.7897,
     lon: -122.3969,
     labelHeight: 330,
-    camOffset: [420, 290, 360],
+    aimHeight: 200,
+    camOffset: [430, 330, 390],
     desc: 'San Francisco’s tallest skyscraper at 326 meters (1,070 ft), tapering in a slender obelisk crowned by an illuminated LED media crown.',
   },
   {
@@ -72,8 +80,9 @@ export const LANDMARKS = [
     lat: 37.7952,
     lon: -122.4028,
     labelHeight: 264,
-    camOffset: [310, 210, 270],
-    desc: 'Completed in 1972 by William Pereira, the 48-story white-quartz pyramid with twin elevator wings remains San Francisco’s unmistakable skyline silhouette.',
+    aimHeight: 130,
+    camOffset: [330, 330, -330],
+    desc: 'Completed in 1972 by William Pereira, the 48-story pyramid is clad in crushed white quartz. Its east wing holds elevators and its west wing a stairwell and smoke tower. It remains San Francisco’s unmistakable skyline silhouette.',
   },
   {
     id: 'bay-bridge',
@@ -103,7 +112,7 @@ export const LANDMARKS = [
     lon: -122.4058,
     labelHeight: 79,
     camOffset: [250, 150, 230],
-    desc: 'Art Deco concrete tower completed in 1933 atop Telegraph Hill, honoring San Francisco’s firefighters and offering panoramic 360° views of the Bay.',
+    desc: 'Art Deco concrete tower completed in 1933 atop Telegraph Hill with a bequest from Lillie Hitchcock Coit, who left the money to add to the beauty of the city she loved.',
   },
   {
     id: 'lombard-street',
@@ -133,7 +142,7 @@ export const LANDMARKS = [
     lon: -122.40751,
     labelHeight: 34,
     camOffset: [160, 115, 150],
-    desc: 'San Francisco’s grand terraced plaza centered on the 1903 Dewey Monument, framed by Macy’s, The Westin St. Francis, Neiman Marcus’s City of Paris rotunda, Saks Fifth Avenue, Tiffany & Co., and Apple Union Square.',
+    desc: 'San Francisco’s grand terraced plaza centered on the 1903 Dewey Monument, framed by Macy’s, The Westin St. Francis, Neiman Marcus’s City of Paris rotunda, the former Saks Fifth Avenue, Tiffany & Co., and Apple Union Square.',
   },
   {
     id: 'city-hall',
@@ -188,7 +197,7 @@ export const DISTRICT_LABELS = [
   },
   {
     id: 'saks-fifth-ave',
-    name: 'Saks Fifth Avenue',
+    name: 'Former Saks Fifth Avenue',
     lat: 37.78862,
     lon: -122.40811,
     labelHeight: 32,
@@ -332,17 +341,11 @@ export const DISTRICT_LABELS = [
   },
 ];
 
-// Powell-Hyde Cable Car approximate street corridor (real lat/lon waypoints)
-export const CABLE_CAR_WAYPOINTS = [
-  [37.7868, -122.4080], // Powell & Ellis
-  [37.7896, -122.4086], // Powell & Sutter
-  [37.7920, -122.4091], // Powell & California (Nob Hill)
-  [37.7949, -122.4097], // Powell & Washington (Cable Car Barn)
-  [37.7945, -122.4160], // Washington & Hyde
-  [37.7985, -122.4168], // Hyde & Broadway
-  [37.8021, -122.4175], // Hyde & Lombard (top of crooked street)
-  [37.8065, -122.4184], // Hyde & Beach (Aquatic Park turnaround)
-];
+// Powell-Hyde cable car turntables. The streets between them come from the map data
+export const CABLE_CAR_TERMINALS = {
+  powell: [37.7849, -122.4078], // Powell & Market
+  hyde: [37.8067, -122.4206], // Hyde & Beach
+};
 
 // Verified open-water Bay Ferry loop (35+ m clear of every pier, building, and shoreline)
 export const FERRY_WAYPOINTS = [

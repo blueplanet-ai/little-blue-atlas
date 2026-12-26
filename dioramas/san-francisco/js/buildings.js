@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { QUALITY } from './device.js';
+import { mergeStatic } from './batch.js';
 import { LANDMARKS, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 const ILLUSTRATED_STYLE_FILES = {
@@ -1290,6 +1292,8 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     }
   }
 
+  mergeStatic(group);
+
   return { group, builtCount, updateNightLights, setAppearance };
 }
 
@@ -1444,7 +1448,8 @@ totalEmissiveRadiance *= ( 1.0 - plinthEmissiveMask );`
  * from a hand-illustrated orthographic gouache facade image.
  */
 function createIllustratedFacadePBR(img, style) {
-  const size = 1024;
+  const size = QUALITY.facadeSize;
+  const scale = size / 1024;
   const diffuse = readImagePixels(img, size);
   const src = diffuse.data;
 
@@ -1486,8 +1491,8 @@ function createIllustratedFacadePBR(img, style) {
     }
   }
 
-  // 2. 5px erosion check isolates actual window panes & discards thin dark ink lines / mortar
-  const erode = 5;
+  // 2. Erosion check (5px at full size) isolates actual window panes & discards thin dark ink lines / mortar
+  const erode = Math.round(5 * scale);
   const isGlassInterior = (x, y) => {
     if (x < erode || x >= size - erode || y < erode || y >= size - erode) return false;
     return (
@@ -1580,7 +1585,7 @@ function createIllustratedFacadePBR(img, style) {
     emissiveTex: tilingTexture(eImg, true),
     roughnessTex: tilingTexture(rImg),
     normalTex: tilingTexture(
-      heightFieldToNormalImage(height, size, size, style === 1 || style === 8 ? 1.5 : 2.1)
+      heightFieldToNormalImage(height, size, size, (style === 1 || style === 8 ? 1.5 : 2.1) * scale)
     ),
   };
 }
