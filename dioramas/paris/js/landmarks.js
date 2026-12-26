@@ -6,6 +6,7 @@ import { buildArcDeTriomphe } from './landmarks/arc_de_triomphe.js';
 import { buildTrocadero } from './landmarks/trocadero.js';
 import { buildGrandPetitPalais } from './landmarks/grand_petit_palais.js';
 import { buildPontAlexandreIII } from './landmarks/pont_alexandre_iii.js';
+import { buildLesInvalides } from './landmarks/les_invalides.js';
 
 /**
  * Hero landmarks coordinator for Paris.
@@ -32,6 +33,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   register(buildTrocadero(getElevation));
   register(buildGrandPetitPalais(getElevation));
   register(buildPontAlexandreIII(getElevation));
+  register(buildLesInvalides(getElevation));
 
   function updateLandmarks(elapsed, nightFactor) {
     for (let i = 0; i < updaters.length; i++) {

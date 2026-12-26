@@ -25,6 +25,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.86618, lon: 2.31222, hw: 135, hd: 128, rot: (-4.5 * Math.PI) / 180 }, // Grand Palais
   { lat: 48.86600, lon: 2.31479, hw: 62, hd: 72, rot: (-4.5 * Math.PI) / 180 }, // Petit Palais
   { lat: 48.86364, lon: 2.31355, hw: 30, hd: 84, rot: (-4.5 * Math.PI) / 180 }, // Pont Alexandre III abutments
+  { lat: 48.85596, lon: 2.31261, hw: 138, hd: 150, rot: (-4.5 * Math.PI) / 180 }, // Les Invalides & Dôme
 ];
 
 function seeded(i, a, b) {
