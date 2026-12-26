@@ -101,11 +101,11 @@ export const LANDMARKS = [
     id: 'pont-alexandre-iii',
     name: 'Pont Alexandre III',
     subtitle: 'Beaux-Arts Bridge · 1900',
-    lat: 48.86390,
+    lat: 48.86364,
     lon: 2.31355,
     labelHeight: 28,
     aimHeight: 12,
-    camOffset: [-155, 82, 130],
+    camOffset: [-155, 78, 125],
     desc: 'Opened for the 1900 Exposition Universelle, this single-span steel arch links the Champs-Élysées to Les Invalides, flanked by four stone pylons topped with gilded bronze Pegasi.',
   },
   {

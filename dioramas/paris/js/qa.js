@@ -16,7 +16,7 @@ export const QA_SHOTS = [
 export const EXTRA_QA_SHOTS = [
   { id: 'trocadero', label: 'Trocadéro (Palais de Chaillot)', latLon: [48.86205, 2.28835], camOffset: [230, 145, 220], targetYOffset: 18 },
   { id: 'grand_palais', label: 'Grand Palais & Petit Palais', latLon: [48.86610, 2.31335], camOffset: [-230, 155, 240], targetYOffset: 20 },
-  { id: 'pont_alexandre', label: 'Pont Alexandre III', latLon: [48.86390, 2.31355], camOffset: [-155, 82, 130], targetYOffset: 10 },
+  { id: 'pont_alexandre', label: 'Pont Alexandre III', latLon: [48.86364, 2.31355], camOffset: [-155, 78, 125], targetYOffset: 10 },
   { id: 'invalides', label: 'Les Invalides', latLon: [48.85655, 2.31255], camOffset: [-260, 175, -240], targetYOffset: 44 },
   { id: 'concorde', label: 'Place de la Concorde', latLon: [48.86563, 2.32124], camOffset: [-185, 115, 185], targetYOffset: 14 },
   { id: 'orsay', label: "Musée d'Orsay", latLon: [48.85997, 2.32656], camOffset: [-175, 105, -165], targetYOffset: 16 },

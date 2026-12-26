@@ -91,6 +91,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     }
 
     if (isBridgeRoad || crossesWater) {
+      if (isAlexandreIII && isBridgeRoad) continue;
       // Compute a smooth level bridge deck height cleanly above water & boat clearance (>= 6.6 m)
       const [sx0, sz0] = pts[0];
       const [sx1, sz1] = pts[pts.length - 1];

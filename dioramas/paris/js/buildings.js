@@ -24,6 +24,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.86200, lon: 2.28868, hw: 205, hd: 58, rot: Math.PI / 4 }, // Trocadéro / Palais de Chaillot
   { lat: 48.86618, lon: 2.31222, hw: 135, hd: 128, rot: (-4.5 * Math.PI) / 180 }, // Grand Palais
   { lat: 48.86600, lon: 2.31479, hw: 62, hd: 72, rot: (-4.5 * Math.PI) / 180 }, // Petit Palais
+  { lat: 48.86364, lon: 2.31355, hw: 30, hd: 84, rot: (-4.5 * Math.PI) / 180 }, // Pont Alexandre III abutments
 ];
 
 function seeded(i, a, b) {
