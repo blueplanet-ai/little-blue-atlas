@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { WORLD_WIDTH, WORLD_DEPTH, PIER39_DECK, LANDMARKS, getRoadWidth, latLonToXZ } from './config.js';
 import { createRoadIndex } from './spatial.js';
 
 /**
@@ -39,7 +39,38 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     return true;
   }
 
+  // Pier 39's deck is higher than the plain piers around it, so people there stand on the deck itself
+  const pier39 = LANDMARKS.find((l) => l.id === 'pier-39');
+  const p39 = latLonToXZ(pier39.lat, pier39.lon);
+  const p39Cos = Math.cos(PIER39_DECK.bearing);
+  const p39Sin = Math.sin(PIER39_DECK.bearing);
+  const pier39ToWorld = (lx, lz) => [p39.x + lx * p39Cos + lz * p39Sin, p39.z - lx * p39Sin + lz * p39Cos];
+  function isOnPier39Deck(x, z) {
+    const dx = x - p39.x;
+    const dz = z - p39.z;
+    const lx = dx * p39Cos - dz * p39Sin;
+    const lz = dx * p39Sin + dz * p39Cos;
+    return lz < PIER39_DECK.south && lz > PIER39_DECK.north && Math.abs(lx) < (lz > 90 ? 23 : PIER39_DECK.halfWidth);
+  }
+
   const walkers = [];
+
+  // Strollers along the full Pier 39 promenade, between the two rows of shops
+  for (let i = 0; i < 44; i++) {
+    const lane = ((i * 37) % 100) / 100 * 13 - 6.5;
+    const from = 84 - ((i * 53) % 100) / 100 * 140;
+    const [x1, z1] = pier39ToWorld(lane, from);
+    const [x2, z2] = pier39ToWorld(lane * 0.8, from - 36);
+    walkers.push({
+      x1, z1, x2, z2,
+      onDeck: true,
+      t: (i * 0.173) % 1,
+      dir: i % 2 === 0 ? 1 : -1,
+      speed: 1.5 / 36,
+      phase: i * 1.3,
+      scale: 0.88 + (i % 5) * 0.05,
+    });
+  }
 
   // 1. Pedestrian-only landmark plazas (tight radii + strict off-asphalt filtering)
   const plazas = [
@@ -67,6 +98,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
       if (!isWalkableSegment(x1, z1, x2, z2)) continue;
       walkers.push({
         x1, z1, x2, z2,
+        plaza39: Math.hypot(c.x - p39.x, c.z - p39.z) < 200,
         onPier: Boolean(pierIndex && pierIndex.isOnPier((x1 + x2) * 0.5, (z1 + z2) * 0.5)),
         t: (i * 0.173) % 1,
         dir: i % 2 === 0 ? 1 : -1,
@@ -209,7 +241,8 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
 
       const x = w.x1 + (w.x2 - w.x1) * w.t;
       const z = w.z1 + (w.z2 - w.z1) * w.t;
-      const y = w.onPier ? 2.42 : Math.max(0.85, getElevation(x, z)) + 0.42;
+      const y = w.onDeck || (w.plaza39 && isOnPier39Deck(x, z)) ? PIER39_DECK.baseY + PIER39_DECK.top
+        : w.onPier ? 2.42 : Math.max(0.85, getElevation(x, z)) + 0.42;
       const heading = Math.atan2((w.x2 - w.x1) * w.dir, (w.z2 - w.z1) * w.dir);
       const bob = playing ? Math.abs(Math.sin(elapsed * 7.5 + w.phase)) * 0.15 : 0;
       const s = w.scale * 1.15;

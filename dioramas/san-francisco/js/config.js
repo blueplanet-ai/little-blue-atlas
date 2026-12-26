@@ -51,6 +51,10 @@ export function latLonToXZ(lat, lon) {
   };
 }
 
+// Pier 39's timber deck, measured from the pier's own centre and turned to its bearing.
+// Shared by the model (landmarks.js) and the people walking on it (pedestrians.js).
+export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 126, north: -152 };
+
 export const LANDMARKS = [
   {
     id: 'ferry-building',

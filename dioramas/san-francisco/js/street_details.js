@@ -302,7 +302,7 @@ function createStationEntrance(labelText) {
   return g;
 }
 
-export function createSignTexture(text, bgHex, fgHex) {
+export function createSignTexture(text, bgHex, fgHex, fontPx = 34) {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 96;
@@ -313,7 +313,7 @@ export function createSignTexture(text, bgHex, fgHex) {
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, 504, 88);
   ctx.fillStyle = fgHex;
-  ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `bold ${fontPx}px -apple-system, BlinkMacSystemFont, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 256, 49);

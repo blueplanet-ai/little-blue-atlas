@@ -3131,7 +3131,7 @@ function createMuniBusMesh(accentHex, nightMats = []) {
   return g;
 }
 
-function createFerryMesh(nightMats = []) {
+export function createFerryMesh(nightMats = [], underWay = true) {
   const g = new THREE.Group();
   const hullMat = new THREE.MeshStandardMaterial({ color: 0x1a456e, roughness: 0.34, metalness: 0.24 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x8e2e26, roughness: 0.55 });
@@ -3250,6 +3250,8 @@ function createFerryMesh(nightMats = []) {
   const stbdLight = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 6), navGreen);
   stbdLight.position.set(-4.5, 9.6, 4.8);
   g.add(deck1, win1, stripe, deck2, win2, bridge, bridgeWin, mast, radarDome, mastLight, portLight, stbdLight);
+
+  if (!underWay) return g;
 
   // Soft feathered procedural Kelvin V-wake & twin stern foam wash (ZERO blocky triangles!)
   const wakeTex = createFerryWakeTexture();
