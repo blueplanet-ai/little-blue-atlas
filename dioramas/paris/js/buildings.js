@@ -16,6 +16,7 @@ import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 // Supports circular zones { lat, lon, r } and oriented rectangles { lat, lon, hw, hd, rot }.
 export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85826, lon: 2.29448, r: 94 }, // Eiffel Tower
+  { lat: 48.85298, lon: 2.35003, hw: 70, hd: 34, rot: (-26.2 * Math.PI) / 180 }, // Notre-Dame de Paris
 ];
 
 function seeded(i, a, b) {
