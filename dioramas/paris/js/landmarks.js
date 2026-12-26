@@ -1,15 +1,25 @@
 import * as THREE from 'three';
+import { buildEiffelTower } from './landmarks/eiffel_tower.js';
 
 /**
  * Hero landmarks coordinator for Paris.
- * Individual landmarks live under js/landmarks/ and are added one by one in Phase 3.
+ * Individual landmarks live under js/landmarks/.
  */
-export function buildLandmarks(_getElevation, _roadsData = null, _buildingIndex = null) {
+export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex = null) {
   const group = new THREE.Group();
   group.name = 'ParisLandmarksGroup';
 
   const updaters = [];
   const appearanceHooks = [];
+
+  function register(lm) {
+    if (!lm) return;
+    group.add(lm.group);
+    if (lm.update) updaters.push(lm.update);
+    if (lm.setAppearance) appearanceHooks.push(lm.setAppearance);
+  }
+
+  register(buildEiffelTower(getElevation));
 
   function updateLandmarks(elapsed, nightFactor) {
     for (let i = 0; i < updaters.length; i++) {

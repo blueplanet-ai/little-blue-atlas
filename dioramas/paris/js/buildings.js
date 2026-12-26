@@ -14,7 +14,9 @@ import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 // Landmark exclusion zones populated as each hero landmark is added in Phase 3.
 // Supports circular zones { lat, lon, r } and oriented rectangles { lat, lon, hw, hd, rot }.
-export const LANDMARK_EXCLUSIONS = [];
+export const LANDMARK_EXCLUSIONS = [
+  { lat: 48.85826, lon: 2.29448, r: 94 }, // Eiffel Tower
+];
 
 function seeded(i, a, b) {
   const s = Math.sin(i * a + b) * 43758.5453;
