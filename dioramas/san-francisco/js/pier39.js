@@ -401,19 +401,24 @@ export function addPier39Sights({
     cg.castShadow = true;
   }
 
-  // Twin curved exterior stair flights hugging the Carousel base up to its second level
+  // Twin curved stairs that start on the deck, clear the carousel base and end at its second level
   const brassRailMat = new THREE.MeshStandardMaterial({ color: 0xd9b14e, roughness: 0.35, metalness: 0.6 });
+  const CAROUSEL_STEPS = 15;
   for (const side of [-1, 1]) {
-    const startA = side * 0.55;
-    const endA = side * 1.48;
-    const stairR = 9.85;
-    for (let k = 0; k < 10; k++) {
-      const f = k / 9;
-      const a = startA + (endA - startA) * f;
-      const sy = deck + 1.4 + f * 3.1;
-      add(new THREE.BoxGeometry(1.5, 0.24, 0.85), deckWoodMat, Math.sin(a) * stairR, sy, -110 + Math.cos(a) * stairR, a);
-      add(post(0.95, 0.06), brassRailMat, Math.sin(a) * (stairR + 0.68), sy + 0.52, -110 + Math.cos(a) * (stairR + 0.68));
+    const rail = [];
+    for (let k = 0; k < CAROUSEL_STEPS; k++) {
+      const f = k / (CAROUSEL_STEPS - 1);
+      const a = side * (0.5 + f * 1.0);
+      const sin = Math.sin(a);
+      const cos = Math.cos(a);
+      const r = 10.5 - f * 1.5;
+      const top = 0.3 + f * 4.3; // above the deck
+      add(new THREE.BoxGeometry(0.95, 0.2, 1.5), deckWoodMat, sin * r, deck + top - 0.1, -110 + cos * r, a, true);
+      const outer = r + 0.65;
+      if (k % 2 === 0) add(post(top + 0.95, 0.06), brassRailMat, sin * outer, deck + (top + 0.95) / 2, -110 + cos * outer);
+      rail.push(new THREE.Vector3(sin * outer, deck + top + 0.95, -110 + cos * outer));
     }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rail), 28, 0.07, 5), brassRailMat, 0, 0, 0);
   }
 
   // Patio umbrellas and tables: Wipeout, the Bay End pavilions and the overlook

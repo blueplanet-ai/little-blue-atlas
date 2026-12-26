@@ -6716,7 +6716,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     }
     if (tHullInst.instanceColor) tHullInst.instanceColor.needsUpdate = true;
     group.add(tHullInst, tCabInst, tBoomInst);
-    pier39Animators.push((t) => {
+    const rockTrawlers = (t) => {
       wharfTrawlers.forEach((tr, fi) => {
         const bob = Math.sin(t * 0.85 + tr.phase) * 0.08;
         const roll = Math.sin(t * 0.68 + tr.phase * 1.4) * 0.032;
@@ -6739,7 +6739,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       tHullInst.instanceMatrix.needsUpdate = true;
       tCabInst.instanceMatrix.needsUpdate = true;
       tBoomInst.instanceMatrix.needsUpdate = true;
-    });
+    };
+    rockTrawlers(0); // moor every boat now: with reduced motion the animators never run again
+    pier39Animators.push(rockTrawlers);
 
     // Powell-Hyde Cable Car Wooden Turntable at Victorian Park (Hyde & Beach)
     const ttPt = latLonToXZ(37.80685, -122.42095);

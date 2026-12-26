@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBridgeTraffic } from './living.js';
 import { mergeStatic } from './batch.js';
+import { prefersCalm } from './device.js';
 import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
 import { createPolylinePath } from './spatial.js';
 
@@ -2688,7 +2689,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
 
     if (playing) {
       bridgeTraffic.update(dt);
-      for (const s of mooredShips) {
+      for (const s of prefersCalm ? [] : mooredShips) {
         s.mesh.position.y = s.baseY + Math.sin(strobeClock * 0.85 + s.phase) * 0.075;
         s.mesh.rotation.z = Math.sin(strobeClock * 0.68 + s.phase * 1.7) * 0.015;
       }

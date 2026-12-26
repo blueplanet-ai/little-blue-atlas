@@ -53,6 +53,19 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     return lz < PIER39_DECK.south && lz > PIER39_DECK.north && Math.abs(lx) < (lz > 90 ? 23 : PIER39_DECK.halfWidth);
   }
 
+  // Things to walk around at the Pier 39 entrance, as [x, z, radius] on the deck:
+  // flower beds, information kiosk, sea lion statue, Christmas tree
+  const pier39Fixtures = [[-14, 126.5, 2.9], [14, 121, 2.9], [14, 126.5, 2.9], [13.5, 114.5, 3.4], [-14, 119, 3.8], [0, 112, 3.6]]
+    .map(([lx, lz, r]) => [...pier39ToWorld(lx, lz), r]);
+  function crossesPier39Fixture(x1, z1, x2, z2) {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    return pier39Fixtures.some(([fx, fz, r]) => {
+      const u = THREE.MathUtils.clamp(((fx - x1) * dx + (fz - z1) * dz) / (dx * dx + dz * dz), 0, 1);
+      return Math.hypot(x1 + dx * u - fx, z1 + dz * u - fz) < r;
+    });
+  }
+
   const walkers = [];
 
   // Strollers along the full Pier 39 promenade, between the two rows of shops
@@ -132,6 +145,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
       const d = Math.hypot(x2 - x1, z2 - z1);
       if (d < 8) continue;
       if (!isWalkableSegment(x1, z1, x2, z2)) continue;
+      if (crossesPier39Fixture(x1, z1, x2, z2)) continue;
       walkers.push({
         x1, z1, x2, z2,
         plaza39: Math.hypot(c.x - p39.x, c.z - p39.z) < 200,
