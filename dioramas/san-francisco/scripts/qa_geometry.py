@@ -159,17 +159,17 @@ def run_qa():
 
     # Verify all 11 hand-illustrated texture sheets exist and are non-trivial (> 10 KB)
     expected_textures = [
-        "facade_victorian.png",
-        "facade_fidi_glass.png",
-        "facade_brick_nb.png",
-        "facade_concrete.png",
-        "facade_pier.png",
-        "facade_chinatown.png",
-        "facade_fidi_granite.png",
-        "facade_fidi_precast.png",
-        "facade_fidi_diagrid.png",
-        "facade_fidi_artdeco.png",
-        "roof_tile.png",
+        "facade_victorian.webp",
+        "facade_fidi_glass.webp",
+        "facade_brick_nb.webp",
+        "facade_concrete.webp",
+        "facade_pier.webp",
+        "facade_chinatown.webp",
+        "facade_fidi_granite.webp",
+        "facade_fidi_precast.webp",
+        "facade_fidi_diagrid.webp",
+        "facade_fidi_artdeco.webp",
+        "roof_tile.webp",
     ]
     tex_dir = os.path.join(ROOT, "assets", "textures")
     for fname in expected_textures:
