@@ -68,6 +68,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
   orbit.minPolarAngle = 0.05;
   orbit.minDistance = 45;
   orbit.maxDistance = overviewDist * 1.35;
+  orbit.screenSpacePanning = false; // two fingers slide over the map, never down through it
   orbit.target.copy(DEFAULT_TARGET);
   camera.position.copy(DEFAULT_CAM);
   orbit.update();
@@ -253,6 +254,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
   }
 
   const EYE_HEIGHT = 2.6;
+  const MODEL_CLEARANCE = 12;
   const WALL_GAP = 2.2;
   const blocked = (x, z) => Boolean(buildingIndex?.isInsideBuilding(x, z, WALL_GAP));
 
@@ -618,6 +620,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       }
 
       orbit.update();
+      keepAboveGround();
     } else if (mode === 'walk' || mode === 'jetpack') {
       if (keys.ArrowLeft) yaw += 1.6 * dt;
       if (keys.ArrowRight) yaw -= 1.6 * dt;
@@ -705,6 +708,38 @@ export function createCameraController(camera, domElement, getElevation, raycast
       tmpLookAt.copy(followTarget.position);
       tmpLookAt.y += 6;
       camera.lookAt(tmpLookAt);
+    }
+  }
+
+  /** Model view: the camera circles a point on the map and stays above the hills, so nobody sees the city from below. */
+  let groundLift = 0; // how far the hills have raised the point the camera circles
+  function keepAboveGround() {
+    const { target } = orbit;
+    const pos = camera.position;
+    if (flyState) {
+      groundLift = 0;
+    } else {
+      const dx = THREE.MathUtils.clamp(target.x, -WORLD_WIDTH * 0.48, WORLD_WIDTH * 0.48) - target.x;
+      const dz = THREE.MathUtils.clamp(target.z, -WORLD_DEPTH * 0.48, WORLD_DEPTH * 0.48) - target.z;
+      // Up close the circled point rides over the hills. From far away that would only nudge the view
+      const near = THREE.MathUtils.clamp((2600 - pos.distanceTo(target)) / 2000, 0, 1);
+      const restY = target.y - groundLift;
+      const lift = Math.max(0, getElevation(target.x + dx, target.z + dz) - restY) * near;
+      tmpOffset.set(dx, lift - groundLift, dz);
+      target.add(tmpOffset);
+      pos.add(tmpOffset);
+      groundLift = lift;
+    }
+
+    const lowest = Math.max(0, getElevation(pos.x, pos.z)) + MODEL_CLEARANCE;
+    if (pos.y < lowest) {
+      // Tip the camera up around the same point, so it keeps its distance
+      tmpOffset.copy(pos).sub(target);
+      tmpSpherical.setFromVector3(tmpOffset);
+      tmpSpherical.phi = Math.acos(THREE.MathUtils.clamp((lowest - target.y) / tmpSpherical.radius, 0, 0.99));
+      pos.copy(target).add(tmpOffset.setFromSpherical(tmpSpherical));
+      pos.y = Math.max(pos.y, Math.max(0, getElevation(pos.x, pos.z)) + MODEL_CLEARANCE);
+      camera.lookAt(target);
     }
   }
 

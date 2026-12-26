@@ -329,7 +329,7 @@ export function initUI(ctx) {
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.boat,
-      offset: new THREE.Vector3(16, 18, -46),
+      offset: new THREE.Vector3(6, 4.5, -34),
     });
   });
 
@@ -346,7 +346,7 @@ export function initUI(ctx) {
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.metro,
-      offset: new THREE.Vector3(24, 16, -42),
+      offset: new THREE.Vector3(0, 15, -40),
     });
   });
 
@@ -674,6 +674,7 @@ export function initUI(ctx) {
     a.click();
   });
 
+  // Menu panel (phones)
   const scenePanel = document.getElementById('scene-panel');
   const btnScene = document.getElementById('btn-scene');
   function setScenePanel(open) {
@@ -685,6 +686,17 @@ export function initUI(ctx) {
     }
     refreshHudRects();
   }
+  const sceneTabs = document.querySelectorAll('.scene-tab');
+  sceneTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      scenePanel.dataset.tab = tab.dataset.tab;
+      scenePanel.scrollTop = 0;
+      sceneTabs.forEach((t) => {
+        t.classList.toggle('active', t === tab);
+        t.setAttribute('aria-pressed', String(t === tab));
+      });
+    });
+  });
   btnScene.addEventListener('click', () => setScenePanel(!scenePanel.classList.contains('open')));
   document.getElementById('btn-scene-close').addEventListener('click', () => setScenePanel(false));
   btnTourToggle.addEventListener('click', () => setScenePanel(false));
@@ -829,7 +841,8 @@ export function initUI(ctx) {
         const gap = cur.item.isSubLabel ? 24 : 28;
         const clash = () => placed.find((p) =>
           Math.abs(cur.sx - p.sx) < (cur.item.width + p.item.width) / 2 && Math.abs(cur.sy - p.sy) < gap);
-        for (let hit = clash(); hit && cur.sy - top <= maxNudge; hit = clash()) cur.sy = hit.sy + gap;
+        // The extra pixel matters: landing exactly on the gap can round to a clash with the same label, forever
+        for (let hit = clash(); hit && cur.sy - top <= maxNudge; hit = clash()) cur.sy = hit.sy + gap + 1;
         const cutOff = compact.matches && (cur.sx < cur.item.width / 2 || cur.sx > w - cur.item.width / 2);
         if (cutOff || cur.sy - top > maxNudge) { cur.item.el.style.display = 'none'; continue; }
         placed.push(cur);

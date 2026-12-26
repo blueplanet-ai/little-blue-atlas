@@ -1139,12 +1139,73 @@ def fetch_osm_roads_rail_parks_trees():
     )
 
 
+def tidy_buildings() -> None:
+    """Fix two things the raw records get wrong at diorama scale.
+
+    - Kiosks, stair heads and shelters have no height of their own and borrow the neighbours', which
+      turns them into slender towers. Free-standing footprints under 60 m2 become one storey.
+      Anything above 30 m keeps its height, since that is a real column or tower.
+    - The raised Metro stations sit on the viaduct, so as ordinary blocks they stand in the train's way.
+    """
+    path = OUT_DIR / "buildings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rail = json.loads((OUT_DIR / "osm_roads.json").read_text(encoding="utf-8"))["rail"]
+
+    track = []
+    for way in rail:
+        if way.get("r") != "subway":
+            continue
+        for (ax, az), (bx, bz) in zip(way["p"], way["p"][1:]):
+            steps = max(1, int(math.hypot(bx - ax, bz - az) / 2.0))
+            nx, nz = az - bz, bx - ax
+            size = math.hypot(nx, nz) or 1.0
+            for k in range(steps + 1):
+                x, z = ax + (bx - ax) * k / steps, az + (bz - az) * k / steps
+                for side in (-3.0, 0.0, 3.0):  # the deck is 5.6 m wide
+                    track.append((x + nx / size * side, z + nz / size * side))
+
+    # Points every metre along each outline, to find footprints that touch a neighbour
+    outline = {}
+    for idx, b in enumerate(data["buildings"]):
+        ring = b["p"]
+        for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+            steps = max(1, int(math.hypot(bx - ax, bz - az)))
+            for k in range(steps):
+                key = (math.floor(ax + (bx - ax) * k / steps), math.floor(az + (bz - az) * k / steps))
+                outline.setdefault(key, set()).add(idx)
+
+    def stands_alone(idx, ring):
+        for x, z in ring:
+            for dx in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    if outline.get((math.floor(x) + dx, math.floor(z) + dz), set()) - {idx}:
+                        return False
+        return True
+
+    kept, lowered, removed = [], 0, 0
+    for idx, b in enumerate(data["buildings"]):
+        ring = b["p"]
+        xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+        near = [t for t in track if min(xs) <= t[0] <= max(xs) and min(zs) <= t[1] <= max(zs)]
+        if any(point_in_ring(x, z, ring) for x, z in near):
+            removed += 1
+            continue
+        if 6.0 < b["h"] <= 30.0 and abs(poly_area(ring)) < 60.0 and stands_alone(idx, ring):
+            b["h"] = 3.2
+            lowered += 1
+        kept.append(b)
+    data["buildings"], data["count"] = kept, len(kept)
+    path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    print(f"  Tidied {path.name}: {lowered} kiosks lowered, {removed} blocks on the Metro viaduct removed")
+
+
 if __name__ == "__main__":
     print(f"Paris diorama area: {WIDTH_M:.1f} m E-W x {DEPTH_M:.1f} m N-S")
     seine_polys, basin_polys, quay_walls = fetch_osm_water()
     fetch_terrain(seine_polys, basin_polys, quay_walls)
     fetch_ign_buildings(seine_polys)
     fetch_osm_roads_rail_parks_trees()
+    tidy_buildings()
     total_raw = sum(p.stat().st_size for p in OUT_DIR.glob("*.json"))
     total_gz = sum(len(gzip.compress(p.read_bytes())) for p in OUT_DIR.glob("*.json"))
     print(f"Total data/: {total_raw // 1024} KB raw, {total_gz // 1024} KB gzipped")

@@ -13,14 +13,14 @@ import { getAshlarTexture } from './shared.js';
  * - 8 octagonal corner stone pavilions & rostral green-and-gold streetlamp columns
  */
 export function buildConcorde(getElevation) {
-  const pos = latLonToXZ(48.86563, 2.32124); // Exact Luxor Obelisk coordinates
+  const pos = latLonToXZ(48.86547, 2.32113); // Midway between the two mapped fountains
   const baseY = Math.max(4.5, getElevation(pos.x, pos.z));
 
   const root = new THREE.Group();
   root.name = 'Landmark_Concorde';
   root.position.set(pos.x, baseY, pos.z);
-  // Aligns along Rue Royale -> Obelisk -> Pont de la Concorde axis (-11 deg)
-  root.rotation.y = (-11.0 * Math.PI) / 180;
+  // Aligns along Rue Royale -> Obelisk -> Pont de la Concorde axis (-25.8 deg, the line through both mapped fountains)
+  root.rotation.y = (-25.8 * Math.PI) / 180;
 
   const ashlarTex = getAshlarTexture();
   const stoneMat = new THREE.MeshStandardMaterial({
@@ -118,9 +118,9 @@ export function buildConcorde(getElevation) {
   pyramidion.castShadow = true;
   root.add(pyramidion);
 
-  // 3. TWIN MONUMENTAL BRONZE FOUNTAINS (Fontaine des Fleuves north z = -74, Fontaine des Mers south z = +74)
+  // 3. TWIN MONUMENTAL BRONZE FOUNTAINS (Fontaine des Fleuves north z = -64, Fontaine des Mers south z = +64)
   for (const sz of [-1, 1]) {
-    const fz = sz * 74;
+    const fz = sz * 64;
     const fPad = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 17.5, 1.2, 20), plazaMat);
     fPad.position.set(0, -0.25, fz);
     root.add(fPad);
