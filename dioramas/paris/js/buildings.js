@@ -28,6 +28,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85596, lon: 2.31261, hw: 138, hd: 150, rot: (-4.5 * Math.PI) / 180 }, // Les Invalides & Dôme
   { lat: 48.86563, lon: 2.32124, hw: 112, hd: 118, rot: (-18.5 * Math.PI) / 180 }, // Place de la Concorde
   { lat: 48.85994, lon: 2.32673, hw: 94, hd: 44, rot: (-24.1 * Math.PI) / 180 }, // Musée d'Orsay
+  { lat: 48.87196, lon: 2.33172, hw: 58, hd: 84, rot: (15.0 * Math.PI) / 180 }, // Palais Garnier
 ];
 
 function seeded(i, a, b) {

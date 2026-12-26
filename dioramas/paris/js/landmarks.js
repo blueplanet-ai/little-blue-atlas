@@ -9,6 +9,7 @@ import { buildPontAlexandreIII } from './landmarks/pont_alexandre_iii.js';
 import { buildLesInvalides } from './landmarks/les_invalides.js';
 import { buildConcorde } from './landmarks/concorde.js';
 import { buildMuseeDOrsay } from './landmarks/musee_dorsay.js';
+import { buildPalaisGarnier } from './landmarks/palais_garnier.js';
 
 /**
  * Hero landmarks coordinator for Paris.
@@ -38,6 +39,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   register(buildLesInvalides(getElevation));
   register(buildConcorde(getElevation));
   register(buildMuseeDOrsay(getElevation));
+  register(buildPalaisGarnier(getElevation));
 
   function updateLandmarks(elapsed, nightFactor) {
     for (let i = 0; i < updaters.length; i++) {
