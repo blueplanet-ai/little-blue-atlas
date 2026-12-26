@@ -55,6 +55,9 @@ export function latLonToXZ(lat, lon) {
 // Shared by the model (landmarks.js) and the people walking on it (pedestrians.js).
 export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 126, north: -152 };
 
+// Bay Bridge west span: where it meets each end, and the centre height of its two road decks
+export const BAY_BRIDGE = { west: [37.7869, -122.3924], east: [37.7901, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
+
 export const LANDMARKS = [
   {
     id: 'ferry-building',

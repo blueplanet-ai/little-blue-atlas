@@ -11,7 +11,7 @@ import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js'
  * - Instanced California fan palms along The Embarcadero sidewalk edge (building-safe)
  * - BART Embarcadero & Montgomery curved-glass station canopies snapped to real Market St sidewalk
  */
-export function buildStreetDetails(roadsData, getElevation, buildingIndex = null) {
+export function buildStreetDetails(roadsData, getElevation, buildingIndex = null, mastSignals = []) {
   const group = new THREE.Group();
   group.name = 'StreetDetailsGroup';
 
@@ -136,7 +136,6 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, roadW + 1.4, 6), poleMat);
       bar.rotation.z = Math.PI / 2;
       bar.position.set(0, 6.9, -3.2);
-      nodeGroup.add(postL, postR, bar);
 
       // Signal head + live alternating red/green lights (shared 2-phase materials)
       const usePhaseA = placedIntersections.length % 2 === 0;
@@ -146,7 +145,9 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       rBulb.position.set(-0.6, 6.75, -2.85);
       const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), usePhaseA ? greenMatA : greenMatB);
       gBulb.position.set(0.6, 6.75, -2.85);
-      nodeGroup.add(box, rBulb, gBulb);
+      // Many of these crossings already have corner signals from roads_transit.js; one set is enough
+      const hasSignals = mastSignals.some((s) => Math.hypot(s.x - x1, s.z - z1) < 34);
+      if (!hasSignals) nodeGroup.add(postL, postR, bar, box, rBulb, gBulb);
 
       // Glass Muni Transit Shelter on the sidewalk edge (building-safe & water-safe)
       if ((name === 'the embarcadero' || name === 'market street') && placedIntersections.length % 2 === 0) {

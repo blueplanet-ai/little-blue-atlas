@@ -72,6 +72,41 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     });
   }
 
+  // Open parts of three big squares, as [x from, x to, z from, z to] turned to the street grid.
+  // `floors` holds a spot on each level courtyard and its height above the ground there;
+  // without it, people follow the ground.
+  const squares = [
+    { id: 'union-square', count: 30, areas: [[-20, 20, -35, -21], [-20, 20, 25, 37]] },
+    { lat: 37.77945, lon: -122.41755, count: 44, areas: [[-60, 38, -38, -7], [-60, 38, 19, 52]] }, // Civic Center Plaza
+    { id: 'ghirardelli-square', count: 22, areas: [[-19, 19, -16, -12], [-19, 19, 9, 14]], floors: [[-7, -9, 0.5], [-7, 12, 0.5]] },
+  ];
+  const gridCos = Math.cos(0.156);
+  const gridSin = Math.sin(0.156);
+  for (const sq of squares) {
+    const place = sq.id ? LANDMARKS.find((l) => l.id === sq.id) : sq;
+    const c = latLonToXZ(place.lat, place.lon);
+    const toWorld = (lx, lz) => [c.x + lx * gridCos + lz * gridSin, c.z - lx * gridSin + lz * gridCos];
+    const floorYs = sq.floors?.map(([fx, fz, lift]) => getElevation(...toWorld(fx, fz)) + lift);
+    for (let i = 0; i < sq.count; i++) {
+      const [xa, xb, za, zb] = sq.areas[i % 2];
+      const pick = (n, from, to) => from + (((i + 1) * n) % 100) / 100 * (to - from);
+      const [x1, z1] = toWorld(pick(37, xa, xb), pick(61, za, zb));
+      const [x2, z2] = toWorld(pick(71, xa, xb), pick(23, za, zb));
+      const d = Math.hypot(x2 - x1, z2 - z1);
+      if (d < 5) continue;
+      walkers.push({
+        x1, z1, x2, z2,
+        floorY: floorYs?.[i % 2],
+        t: (i * 0.173) % 1,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 1.5 / d,
+        phase: i * 1.3,
+        scale: 0.88 + (i % 5) * 0.05,
+      });
+    }
+  }
+  const added = walkers.length; // the limits below apply to everyone else
+
   // 1. Pedestrian-only landmark plazas (tight radii + strict off-asphalt filtering)
   const plazas = [
     { lat: 37.7955, lon: -122.3939, radius: 28, count: 65 }, // Ferry Building Promenade & Plaza
@@ -112,7 +147,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
 
   // 2. Real OSM Park Strollers (Washington Sq, Sue Bierman Park, Salesforce Park, etc.)
   const parks = parksData?.parks || [];
-  for (let pIdx = 0; pIdx < parks.length && walkers.length < 360; pIdx++) {
+  for (let pIdx = 0; pIdx < parks.length && walkers.length < 360 + added; pIdx++) {
     const pts = parks[pIdx].p;
     if (!pts || pts.length < 3) continue;
     let cx = 0, cz = 0;
@@ -140,14 +175,14 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   }
 
   // 3. True Sidewalk Walkers placed directly on the raised concrete sidewalk strips (roadWidth/2 + 0.95m)
-  for (let rIdx = 0; rIdx < roads.length && walkers.length < 660; rIdx += 2) {
+  for (let rIdx = 0; rIdx < roads.length && walkers.length < 660 + added; rIdx += 2) {
     const r = roads[rIdx];
     const pts = r.p;
     if (!pts || pts.length < 2) continue;
     const roadW = getRoadWidth(r);
     const swOffset = roadW * 0.5 + 0.95; // lands right on the concrete sidewalk strip
 
-    for (let i = 0; i < pts.length - 1 && walkers.length < 660; i++) {
+    for (let i = 0; i < pts.length - 1 && walkers.length < 660 + added; i++) {
       const [ax, az] = pts[i];
       const [bx, bz] = pts[i + 1];
       const dist = Math.hypot(bx - ax, bz - az);
@@ -241,7 +276,8 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
 
       const x = w.x1 + (w.x2 - w.x1) * w.t;
       const z = w.z1 + (w.z2 - w.z1) * w.t;
-      const y = w.onDeck || (w.plaza39 && isOnPier39Deck(x, z)) ? PIER39_DECK.baseY + PIER39_DECK.top
+      const y = w.floorY !== undefined ? w.floorY
+        : w.onDeck || (w.plaza39 && isOnPier39Deck(x, z)) ? PIER39_DECK.baseY + PIER39_DECK.top
         : w.onPier ? 2.42 : Math.max(0.85, getElevation(x, z)) + 0.42;
       const heading = Math.atan2((w.x2 - w.x1) * w.dir, (w.z2 - w.z1) * w.dir);
       const bob = playing ? Math.abs(Math.sin(elapsed * 7.5 + w.phase)) * 0.15 : 0;

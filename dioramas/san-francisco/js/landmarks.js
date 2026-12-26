@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeStatic } from './batch.js';
-import { LANDMARKS, APPEARANCES, PIER39_DECK, latLonToXZ } from './config.js';
+import { LANDMARKS, APPEARANCES, PIER39_DECK, BAY_BRIDGE, latLonToXZ } from './config.js';
 import { isLite, prefersCalm } from './device.js';
 import {
   WHITE, scaleUV, createGableRoofGeometry, createAwningGeometry, createCarouselHorseGeometry,
   createStarsAndStripesTexture, createSeaLionGeometry, addPier39Sights, layoutMarina, kDockFloats,
 } from './pier39.js';
+import { createNightHalos } from './living.js';
 import { createSignTexture } from './street_details.js';
 import { createFerryMesh } from './roads_transit.js';
 
@@ -30,6 +31,9 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
   const animatedNodes = new Set();
   const pier39Animators = [];
   const animDummy = new THREE.Object3D();
+  // Lights that get a soft halo at night: [parent, local position, radius, colour, strength]
+  const glowSpots = [];
+  const addGlow = (parent, at, radius, color, strength) => glowSpots.push([parent, new THREE.Vector3(...at), radius, color, strength]);
   const christmasProps = new THREE.Group();
   christmasProps.name = 'ChristmasPropsGroup';
   christmasProps.visible = false;
@@ -568,6 +572,7 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
       bz.position.set(cx, cy, cz);
       bz.rotation.y = ry;
       fb.add(c, bz);
+      addGlow(c, [0, 0, 0.6], 13, 0xffdf9a, 0.5);
     });
 
     // Open Arched Belfry Pavilion (4 corner piers + recessed glowing holiday chamber + golden-bronze bell)
@@ -1653,8 +1658,8 @@ totalEmissiveRadiance = ledCol * louverMod * litAmt * uGain;`
 
   // 5. BAY BRIDGE WEST SPAN (Double-deck Warren truss + Art Deco X-braced tower + Bay Lights shimmer)
   {
-    const anchor = latLonToXZ(37.7869, -122.3924);
-    const eastEdge = latLonToXZ(37.7901, -122.3867);
+    const anchor = latLonToXZ(...BAY_BRIDGE.west);
+    const eastEdge = latLonToXZ(...BAY_BRIDGE.east);
 
     const bridgeGroup = new THREE.Group();
     const steelMat = new THREE.MeshStandardMaterial({ color: 0xc4ced6, roughness: 0.36, metalness: 0.68 });
@@ -1759,8 +1764,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     };
 
     // Double-Deck Roadway: Upper Deck (painted 5-lane highway) + Lower Deck + Barrier Rails
-    const deckY = 58;
-    const lowerDeckY = 48.5;
+    const deckY = BAY_BRIDGE.upperDeckY;
+    const lowerDeckY = BAY_BRIDGE.lowerDeckY;
     highwayTex.repeat.set(1, Math.max(4, spanLen / 38));
 
     const upperDeck = new THREE.Mesh(
@@ -2811,6 +2816,12 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     p39Xmas.add(archStrip, carRing, kRailGlow);
     christmasProps.add(p39Xmas);
 
+    for (const gx of [-7, 7]) addGlow(p39, [gx, 9, 133], 12, 0xffdca0, 0.38);
+    addGlow(p39, [0, deckTop + 7, -110], 21, 0xffd08a, 0.55);
+    addGlow(p39, [20, 6, 112], 20, 0x4fd0ea, 0.3);
+    for (let lz = 112; lz >= -146; lz -= 28) {
+      for (const lx of [-8.8, 8.8]) addGlow(p39, [lx, 5.9, lz], 5, 0xffd693, 0.5);
+    }
     for (const fn of pier39Animators) fn(0); // place everything before the first frame
     group.add(p39);
   }
@@ -6435,6 +6446,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     signBoardS.position.set(0, 6.2, 0.2);
     gantry.add(signBoard, signBoardS);
     ghir.add(gantry);
+    for (const gx of [-15, 0, 15]) addGlow(gantry, [gx, 6.2, -0.6], 17, 0xffd28a, 0.3);
 
     // Central Courtyard: Ruth Asawa Mermaid Fountain, olive/sycamore trees & warm globe lamps
     const ftnRim = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.8, 1.35, 24), ghirTrimMat);
@@ -6636,6 +6648,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       wfGate.add(stand, pole, umb);
     }
     group.add(wfGate);
+    addGlow(wfGate, [0, 13.4, 0], 13, 0xffa765, 0.5);
 
     // Fisherman's Wharf Crab Fishing Fleet (22 colorful trawlers in verified open water basins!)
     const boatColors = [0xd93830, 0xf4f4f0, 0x24568a, 0x2e7548, 0xe8b434];
@@ -7241,10 +7254,16 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const pulse = 0.7 + 0.3 * Math.sin(elapsed * 1.8);
       bayBridgeLightsMat.emissiveIntensity = 0.1 + nightFactor * 1.6 * pulse;
     }
+    halos.update(nightFactor);
     if (!prefersCalm) for (const fn of pier39Animators) fn(elapsed);
   }
 
+  group.updateMatrixWorld(true);
+  const halos = createNightHalos(glowSpots.map(([parent, at, radius, color, strength]) => ({
+    position: parent.localToWorld(at), radius, color, strength,
+  })));
   mergeStatic(group, animatedNodes);
+  group.add(halos.points);
   animatedNodes.forEach((node) => mergeStatic(node, animatedNodes));
 
   return { group, updateLandmarks, setAppearance };
