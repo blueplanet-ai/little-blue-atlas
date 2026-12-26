@@ -62,9 +62,18 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     'columbus avenue',
     'broadway',
     'california street',
+    'geary street',
+    'post street',
+    'powell street',
   ]);
   const placedIntersections = [];
   const placedPalms = [];
+  const pathOfGoldLamps = [];
+  const cafeUmbrellas = [];
+  const usqLatMin = 37.786, usqLatMax = 37.790;
+  const usqLonMin = -122.410, usqLonMax = -122.404;
+  const usqMinPt = latLonToXZ(usqLatMax, usqLonMin);
+  const usqMaxPt = latLonToXZ(usqLatMin, usqLonMax);
 
   for (const r of roads) {
     const name = (r.n || '').toLowerCase();
@@ -106,6 +115,47 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
           }
         }
       }
+
+      // Market Street "Path of Gold" triple-globe historic streetlamps
+      if (name === 'market street' && len >= 18) {
+        const sideOffset = roadW * 0.5 + 1.6;
+        for (const side of [1, -1]) {
+          const mx = (x1 + x2) * 0.5 + nx * sideOffset * side;
+          const mz = (z1 + z2) * 0.5 + nz * sideOffset * side;
+          const py = getElevation(mx, mz);
+          if (
+            py >= 0.85 &&
+            (!buildingIndex || !buildingIndex.isInsideBuilding(mx, mz, 1.4)) &&
+            !pathOfGoldLamps.some((p) => Math.hypot(p.x - mx, p.z - mz) < 38)
+          ) {
+            pathOfGoldLamps.push({ x: mx, y: py + 0.35, z: mz, yaw: angle });
+            break;
+          }
+        }
+      }
+
+      // North Beach (Columbus Ave) & Union Square outdoor sidewalk cafe umbrellas
+      const inUsq =
+        (name === 'geary street' || name === 'post street' || name === 'powell street') &&
+        x1 >= usqMinPt.x && x1 <= usqMaxPt.x && z1 >= usqMinPt.z && z1 <= usqMaxPt.z;
+      if ((name === 'columbus avenue' || inUsq) && len >= 14 && cafeUmbrellas.length < 40) {
+        const sideOffset = roadW * 0.5 + 1.9;
+        for (const side of [1, -1]) {
+          const mx = (x1 + x2) * 0.5 + nx * sideOffset * side;
+          const mz = (z1 + z2) * 0.5 + nz * sideOffset * side;
+          const py = getElevation(mx, mz);
+          if (
+            py >= 0.85 &&
+            (!buildingIndex || !buildingIndex.isInsideBuilding(mx, mz, 1.4)) &&
+            !cafeUmbrellas.some((u) => Math.hypot(u.x - mx, u.z - mz) < 18)
+          ) {
+            cafeUmbrellas.push({ x: mx, y: py + 0.35, z: mz });
+            break;
+          }
+        }
+      }
+
+      if (name === 'geary street' || name === 'post street' || name === 'powell street') continue;
 
       // Check if endpoint (x1, z1) is a real intersection with another named street
       const key = `${Math.round(x1 / 3)},${Math.round(z1 / 3)}`;
@@ -219,11 +269,85 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     group.add(trunkInst, frondInst);
   }
 
-  // 3. Snap BART Embarcadero & Montgomery Station Curved-Glass Canopies to the nearest real Market St segment
+  // 2c. Market St "Path of Gold" Ornate Triple-Globe Streetlamps (3 instanced draw calls)
+  if (pathOfGoldLamps.length > 0) {
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x3b352c, roughness: 0.48, metalness: 0.62 });
+    const goldGlobeMat = new THREE.MeshStandardMaterial({
+      color: 0xfff5d6,
+      emissive: 0xffd278,
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+    });
+    const pgPoleInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.26, 7.8, 7), bronzeMat, pathOfGoldLamps.length);
+    const pgArmInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.16, 0.16), bronzeMat, pathOfGoldLamps.length);
+    const pgGlobeInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.36, 7, 6), goldGlobeMat, pathOfGoldLamps.length * 3);
+    const pgDummy = new THREE.Object3D();
+    let gIdx = 0;
+    pathOfGoldLamps.forEach((lp, i) => {
+      pgDummy.rotation.set(0, lp.yaw, 0);
+      pgDummy.scale.set(1, 1, 1);
+      pgDummy.position.set(lp.x, lp.y + 3.9, lp.z);
+      pgDummy.updateMatrix();
+      pgPoleInst.setMatrixAt(i, pgDummy.matrix);
+      pgDummy.position.set(lp.x, lp.y + 7.4, lp.z);
+      pgDummy.updateMatrix();
+      pgArmInst.setMatrixAt(i, pgDummy.matrix);
+
+      const cosY = Math.cos(lp.yaw);
+      const sinY = Math.sin(lp.yaw);
+      for (const [ox, oy] of [[-0.95, 7.75], [0, 8.2], [0.95, 7.75]]) {
+        pgDummy.position.set(lp.x + ox * cosY, lp.y + oy, lp.z - ox * sinY);
+        pgDummy.updateMatrix();
+        pgGlobeInst.setMatrixAt(gIdx++, pgDummy.matrix);
+      }
+    });
+    group.add(pgPoleInst, pgArmInst, pgGlobeInst);
+  }
+
+  // 2d. North Beach & Union Square Sidewalk Cafe Umbrellas (3 instanced draw calls)
+  if (cafeUmbrellas.length > 0) {
+    const umbColors = [0xb83830, 0xf2ece0, 0x265e44, 0x4b382e, 0x23456b];
+    const umbConeInst = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1.55, 0.72, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide }),
+      cafeUmbrellas.length
+    );
+    const umbPoleInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 2.35, 5), poleMat, cafeUmbrellas.length);
+    const umbTableInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.62, 0.62, 0.1, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.6 }),
+      cafeUmbrellas.length
+    );
+    const uDummy = new THREE.Object3D();
+    const uCol = new THREE.Color();
+    cafeUmbrellas.forEach((u, i) => {
+      uDummy.rotation.set(0, 0, 0);
+      uDummy.scale.set(1, 1, 1);
+      uDummy.position.set(u.x, u.y + 2.65, u.z);
+      uDummy.updateMatrix();
+      umbConeInst.setMatrixAt(i, uDummy.matrix);
+      umbConeInst.setColorAt(i, uCol.setHex(umbColors[i % umbColors.length]));
+
+      uDummy.position.set(u.x, u.y + 1.18, u.z);
+      uDummy.updateMatrix();
+      umbPoleInst.setMatrixAt(i, uDummy.matrix);
+
+      uDummy.position.set(u.x, u.y + 0.78, u.z);
+      uDummy.updateMatrix();
+      umbTableInst.setMatrixAt(i, uDummy.matrix);
+    });
+    if (umbConeInst.instanceColor) umbConeInst.instanceColor.needsUpdate = true;
+    umbConeInst.castShadow = true;
+    group.add(umbConeInst, umbPoleInst, umbTableInst);
+  }
+
+  // 3. Snap BART Embarcadero, Montgomery, Powell & Civic Center Station Curved-Glass Canopies to Market St
   const marketSegs = roads.filter((r) => (r.n || '').toLowerCase() === 'market street' && r.p?.length >= 2);
   const bartTargets = [
     { lat: 37.7929, lon: -122.3970, label: 'BART · EMBARCADERO' },
     { lat: 37.7894, lon: -122.4014, label: 'BART · MONTGOMERY' },
+    { lat: 37.7844, lon: -122.4079, label: 'BART · POWELL ST' },
+    { lat: 37.7796, lon: -122.4139, label: 'BART · CIVIC CENTER' },
   ];
   for (const bt of bartTargets) {
     const raw = latLonToXZ(bt.lat, bt.lon);
