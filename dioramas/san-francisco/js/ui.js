@@ -719,7 +719,7 @@ export function initUI(ctx) {
     a.click();
   });
 
-  // Scene panel (phones)
+  // Menu panel (phones)
   const scenePanel = document.getElementById('scene-panel');
   const btnScene = document.getElementById('btn-scene');
   function setScenePanel(open) {
@@ -731,6 +731,17 @@ export function initUI(ctx) {
     }
     refreshHudRects();
   }
+  const sceneTabs = document.querySelectorAll('.scene-tab');
+  sceneTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      scenePanel.dataset.tab = tab.dataset.tab;
+      scenePanel.scrollTop = 0;
+      sceneTabs.forEach((t) => {
+        t.classList.toggle('active', t === tab);
+        t.setAttribute('aria-pressed', String(t === tab));
+      });
+    });
+  });
   btnScene.addEventListener('click', () => setScenePanel(!scenePanel.classList.contains('open')));
   document.getElementById('btn-scene-close').addEventListener('click', () => setScenePanel(false));
   btnTourToggle.addEventListener('click', () => setScenePanel(false));
