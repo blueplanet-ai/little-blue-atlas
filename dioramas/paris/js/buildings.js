@@ -22,6 +22,8 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85923, lon: 2.33195, hw: 138, hd: 34, rot: (-18.8 * Math.PI) / 180 }, // Louvre Flore western south arm
   { lat: 48.87379, lon: 2.29503, r: 44 }, // Arc de Triomphe
   { lat: 48.86200, lon: 2.28868, hw: 205, hd: 58, rot: Math.PI / 4 }, // Trocadéro / Palais de Chaillot
+  { lat: 48.86618, lon: 2.31222, hw: 135, hd: 128, rot: (-4.5 * Math.PI) / 180 }, // Grand Palais
+  { lat: 48.86600, lon: 2.31479, hw: 62, hd: 72, rot: (-4.5 * Math.PI) / 180 }, // Petit Palais
 ];
 
 function seeded(i, a, b) {
