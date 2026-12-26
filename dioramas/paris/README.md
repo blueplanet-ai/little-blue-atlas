@@ -1,0 +1,27 @@
+# Paris in 3D
+
+An interactive 3D diorama of central Paris (`5.1 × 3.0 km`, from Trocadéro and the Eiffel Tower to Notre-Dame de Paris) built with plain ES modules and Three.js 0.164.1 — no build step, no frameworks, and zero downloaded models or textures.
+
+## Highlights
+
+- **20,010 real Parisian buildings** from IGN BD TOPO® V3 with `hauteur` wall heights, 2,257 open inner courtyards, 3D zinc mansard roofs, dormers, chimneys, and 5 procedural limestone facade styles that light up at night.
+- **11 modelled landmarks:** Eiffel Tower (open wrought-iron lattice with night sparkles and rotating beacon), Trocadéro (Palais de Chaillot), Arc de Triomphe, Grand Palais & Petit Palais, Pont Alexandre III, Les Invalides, Place de la Concorde, Musée d'Orsay, Palais Garnier, the Louvre (with I. M. Pei's glass pyramid), and Notre-Dame de Paris.
+- **Two rides:** a Seine river boat passing beneath the bridges and Métro line 6 on its elevated steel viaduct from Passy across the Pont de Bir-Hakeim to Dupleix.
+- **Seasons & holidays:** Everyday, Valentine, 14 July (fireworks by the Eiffel Tower), Autumn, Christmas, and Lunar New Year, plus live Paris weather (°C and km/h), day/night lighting, Walk, Jetpack, Guided Tour, Web Audio ambience, and shareable views.
+
+## Regenerating Map Data & QA
+
+All static data in `data/` can be rebuilt using only the Python standard library:
+
+```bash
+python3 dioramas/paris/scripts/fetch_data.py
+python3 dioramas/paris/scripts/qa_geometry.py
+```
+
+## Data Sources & Licences
+
+- **Building footprints & heights:** [IGN BD TOPO® V3](https://geoservices.ign.fr/bdtopo) (`BDTOPO_V3:batiment`), Licence Ouverte 2.0.
+- **Streets, bridges, parks, trees, rail & the Seine:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0 (via Overpass API).
+- **Elevation:** Mapzen Terrarium tiles / USGS SRTM.
+- **Live weather:** [Open-Meteo](https://open-meteo.com/).
+- **3D rendering:** Three.js 0.164.1 (MIT).
