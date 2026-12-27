@@ -10,7 +10,7 @@ import { isLite } from './device.js';
 
 // Champs-Élysées, full span from Place Charles-de-Gaulle (Arc de Triomphe) to Place de la Concorde
 const CHAMPS = { from: [-1720, -1248], to: [60, -370] };
-const MONTAIGNE = { from: [-1080, -250], to: [-830, -720] };
+const MONTAIGNE = { from: [-1231, -251], to: [-650, -708] };
 // The Tuileries' round basin, and the gravel terrace along the Rue de Rivoli
 const ROUND_BASIN = [768, -45];
 const BASIN_TURN = 0.45;
@@ -115,6 +115,8 @@ void main() {
   float tw = 0.58 + 0.42 * sin(uTime * aMeta.z + aMeta.y);
   float sparkle = 1.0 + 0.75 * pow(max(0.0, sin(uTime * (aMeta.z * 1.65) + aMeta.y * 2.3)), 8.0);
   vColor = aColor * uOpacity * tw * sparkle;
+  // Far bulbs crowd into a few pixels, so dim them or a lit avenue turns into one white glare
+  vColor *= min(1.0, 420.0 / dist);
   float sz = aMeta.x * (0.85 + 0.25 * tw);
   gl_PointSize = clamp(sz * projectionMatrix[1][1] * uHalfHeight / dist, 1.6, 26.0);
   gl_Position = projectionMatrix * mv;

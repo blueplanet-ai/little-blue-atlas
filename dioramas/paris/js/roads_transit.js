@@ -44,7 +44,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   const isOverWater = (x, z) => (isWater ? isWater(x, z) : getElevation(x, z) < 0.55);
   const roadYAt = (x, z, lift = 0) => Math.max(2.1, getLandElevation(x, z)) + lift;
 
-  const roads = roadsData?.roads || [];
+  // The map leaves out the short street from the Pont d'Iéna to the Quai Jacques-Chirac
+  const roads = [...(roadsData?.roads || []), { p: [[-1898.5, 351.8], [-1884, 366], [-1864, 385.5]], t: 1, w: 23 }];
 
   // 1. Streets. The Seine bridges are built whole in bridges.js, so ways that cross water are left out here
   const crossesWater = ({ p }) => {

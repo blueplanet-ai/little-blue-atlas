@@ -27,9 +27,15 @@
 - **Phase 5 — Seasonal Illuminations, Christmas Paris & District Landmarks:** Added merged **Colonne Vendôme** (44.3 m) and **Sainte-Chapelle** (75 m spire, excluding only its IGN footprint) in `js/landmarks/district_accents.js`. Overhauled Christmas (`themes.js`) with custom shimmering `ShaderMaterial` lights: full Champs-Élysées Blachère champagne-gold canopy (`~663` trees + braids), Avenue Montaigne white/blue trees, 18.5 m Notre-Dame Parvis tree, Place Vendôme 8 conical firs & arcade garlands, Hôtel de Ville drifting blue-and-white snowflake curtain & Enchanted Forest, Galeries Lafayette / Printemps / Concorde palace garlands, Tuileries light arches & chasing-bulb Grande Roue, theme-filtered night halos (`landmarks.js`), and expanded Spring blossom orchards (`environment.js`).
 - **Phase 6 — Home Images & Final QA:** Re-rendered `images/paris/` (`cover.jpg` 2400×1350, `share.jpg` 1200×630, 4 close-ups 1000×750, and 4 transparent 1616×804 WebP slab cutouts aligned at `(764, 798)` with `bg_alpha=0`).
 
+## Fixed in Review (2026-12-27)
+- **Bridges:** Pont d'Iéna's parapets no longer stand in the road on the Trocadéro side, and a short street in `roads_transit.js` joins it to the Quai Jacques-Chirac. Pont Alexandre III stops at the kerb instead of covering a zebra crossing.
+- **Landmarks:** Arc du Carrousel stood about 8 m above the ground. Musée d'Orsay, the Grand Palais and the Petit Palais have proper arched openings.
+- **Themes:** Avenue Montaigne's lights followed a line that missed the avenue. Far bulbs are dimmed so the Champs-Élysées does not turn into one white glare. The flag under the Arc keeps its colours at night.
+- **Tested:** 1,500 moving frames with labels (Everyday and Christmas), both rides, all five themes. Safari, a real phone and real frame rates are still untested.
+
 ## What Was Checked vs. Not Checked
 - **Checked:** Headless Chromium (Playwright + SwiftShader, serving local Three.js r164 because CDN DNS is disabled in this VM): post-render desktop & `?quality=lite` draw calls and triangles across all 5 themes, visual inspection of every upgraded landmark (day & night), all 5 themes, refreshed `images/paris/` assets, and homepage `/` Paris cutout alignment; `1440×900` UI buttons (River boat, Métro 6, Walk, Jetpack, Tour, Labels, Reset), `390×844` touch phone menu (`Scene`, `Camera`, `More`, 17 `data-group` controls), live rAF camera/labels tick (0 freezes), 0 Paris console/page errors, `scripts/qa_geometry.py` (0 failures), and `git diff main --stat` (changes confined to `dioramas/paris/` and `images/paris/`).
-- **Not checked:** Hardware GPU frame rate, 1,500 continuous animated frames (SwiftShader renders ~6 s/frame in software WebGL; verified `ui.js` label-loop fix + live rAF ticks instead), full real-time ride loop playback, physical phone touch gestures, and audible Web Audio output.
+- **Not checked:** Hardware GPU frame rate, physical phone touch gestures, and audible Web Audio output.
 
 ## Metrics
 - **Desktop, opening view (Everyday / peak theme):** 263 calls & 2,242,005 tris (`spring` peak: 265 calls & 2,252,949 tris; `christmas`: 272 calls & 2,249,460 tris; limits ~900 and 2.5M).

@@ -261,13 +261,8 @@ export function buildArcDeTriomphe(getElevation) {
     fColors[i * 3 + 2] = col.b;
   }
   flagGeo.setAttribute('color', new THREE.BufferAttribute(fColors, 3));
-  const flagMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.72,
-    side: THREE.DoubleSide,
-    emissive: new THREE.Color(0xfff0d4),
-    emissiveIntensity: 0.0,
-  });
+  // Unlit, so the three colours stay true under the night floodlights
+  const flagMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const bastilleFlag = new THREE.Mesh(flagGeo, flagMat);
   bastilleFlag.position.set(0, 17.8, 0);
   bastilleFlag.visible = false;
@@ -333,7 +328,7 @@ export function buildArcDeTriomphe(getElevation) {
     flame.scale.set(0.9 + 0.15 * Math.sin(elapsed * 13), flick, 0.9 + 0.15 * Math.cos(elapsed * 11));
 
     if (bastilleFlag.visible) {
-      flagMat.emissiveIntensity = g * 0.42;
+      flagMat.color.setScalar(1 - nightFactor * 0.35);
       const arr = flagGeo.attributes.position;
       for (let i = 0; i < arr.count; i++) {
         const y = arr.getY(i);
