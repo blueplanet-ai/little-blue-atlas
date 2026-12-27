@@ -63,3 +63,47 @@
 - Fleet Week: Embarcadero flagpoles and signal flags keep their own colours. An instance colour was multiplied over the painted colours, which turned poles black and white stripes dark.
 - Fleet Week: the fireboat's water is thin arching streams, not a row of balls.
 - Pride: groups of walkers fill both outer lanes of Market Street, 4.5 and 5.4 m from the centre, clear of the boarding islands and the kerb. Pride at the opening view is now about 2.81 million triangles on desktop, with the same 1,038 draw calls.
+
+## Bay Bridge West Span (`gemini/san-francisco-bay-bridge`)
+
+Resolves the pre-existing Bay Bridge collision noted above by moving the West Span onto the real I-80 alignment (Option 2).
+
+### What Changed
+- **`js/config.js`:**
+  - Set `BAY_BRIDGE.west` to `[37.78648, -122.39037]` and `BAY_BRIDGE.east` to `[37.7899, -122.3867]` (span `499.17 m`, `upperDeckY: 58`, `lowerDeckY: 48.5`).
+  - Updated `LANDMARKS` `bay-bridge` to `lat: 37.7886, lon: -122.3881, labelHeight: 155, aimHeight: 70, camOffset: [160, 225, 430]` so the button view frames the full `162 m` tower, beacons, cables, and skyline comfortably inside the HUD.
+- **`js/landmarks.js`:**
+  - Moved the Art Deco suspension tower from `spanLen * 0.66` to fixed `towerZ = 466` m (within `[456, 468]`), placing the caisson and timber fender in open water at world `≈ (1742.3, 492.8)` between Pier 26 and the slab east edge (`x = 1781.3`, caisson `max_x = 1765.4`, `+15.9 m` margin).
+  - Removed the concrete East approach pier (`endPierZ`).
+  - Split each main suspension cable into west (`38` steps) and east (`6` steps) `TubeGeometry` curves meeting at the tower saddle `(side, 158, towerZ)`, keeping the original east slope (`eastSlopeSpan = 209`) so the `33.17 m` east tail drops cleanly to `y = 139.59 m` at the slab edge instead of squeezing a full curve. Kept east suspenders/collars at `towerZ + 14` (`480 m`) and `towerZ + 28` (`494 m`), both `<= spanLen - 5` (`494.17 m`).
+  - Updated Christmas cable LED contour strings (`bbXmas`, shared `xmasCableMat`) to follow both split curves.
+  - Kept the three low buildings under the deck (`lowerDeckY = 48.5 m`): Pier 24 (`9 m`), Pier 26 (`21 m`), and the building near Spear and Harrison (`10 m`).
+- **`js/living.js`:**
+  - Hardened `createBridgeTraffic` wrap-around modulo to `(((c.z + c.dir * c.speed * dt) % length) + length) % length` so traffic stays strictly inside the span.
+- **`js/qa.js`:**
+  - Updated the `bay_bridge_edge` shot to `latLon: [37.7889, -122.3877], camOffset: [-220, 195, 250]`.
+
+### What Was Checked and How
+- **Static & geometry QA:**
+  - `node --check` passed on `js/config.js`, `js/landmarks.js`, `js/living.js`, and `js/qa.js`.
+  - `python3 dioramas/san-francisco/scripts/qa_geometry.py` passed (`JS Modules Checked: 20`, `Slab-Interior OSM Buildings: 11293 / 11456`, `Major Boulevard Samples: 3025`, building hits: `0`, `Slab Edge Overhangs: 0`, `1` pre-existing minor steep-slope road dip warning, `RESULT: PASS (0 failures)`).
+- **Headless browser QA (Playwright + Chromium with SwiftShader software WebGL; no hardware GPU, so no frame rates are reported; Three.js r164 served locally via `page.route` because outbound CDN DNS is disabled in this VM):**
+  - Final `towerZ = 466` + `camOffset: [160, 225, 430]` polish visually verified (`0` console/page errors) in `bb_button_view.png`, `bb_east_tower_base.png`, `bb_east_tower_north.png`, and `bb_overhead.png`: full `162 m` tower and beacons fit inside the HUD, caisson/fender stand cleanly in open water off Pier 26 without `endPierZ`, east cable tail cuts cleanly at the slab edge, and the deck clears 399 Fremont, 388 Beale, and Hills Plaza.
+  - Full suite run at `towerZ = 464` before the `2 m` tower nudge / camera framing polish (traffic, theme, and shader logic did not change between `464` and `466`): `0` console/page errors on SF and `/dioramas/paris/` (`/` showed 2 `ERR_NAME_NOT_RESOLVED` from `cdn.jsdelivr.net` due to disabled VM DNS); 120 s bridge traffic bounds check (`480` steps × `0.25 s`, `70` cars) returned `minZCenter = 34.03`, `maxZCenter = 494.2`, `minBack = 34.01`, `maxFront = 494.23`, `overflowCount = 0`, `nonFinite = 0`; `1,500` moving frames with labels on (`OK`, no freeze); both sides, overhead, west end, tower base, opening view, and night views across all 6 themes (Everyday, Lunar New Year, Pride, July 4, Fleet Week, Christmas); `?quality=lite` at `390×844` touch; modes (cable car, ferry, walk, jetpack); share link (`#v=1760,170,920,1640,60,612&t=21.5&s=normal`).
+
+### What Was NOT Checked
+- **Real graphics card / frame rates:** Chromium ran on SwiftShader software WebGL with no hardware GPU; no frame rates are reported.
+- **Re-running the full 120 s traffic loop, 6-theme night set, rides, share link, mobile lite, and 1,500-frame test after the `towerZ = 464 → 466` and `camOffset` polish** (those code paths were unchanged; only the targeted 4 views were re-captured).
+- **Safari**, **physical phone touch gestures**, and **audible Web Audio output**.
+
+### Weak or Simplified
+- **Pre-existing draw-call / triangle baseline:** `origin/main` already exceeds `AGENTS.md`'s `900` calls / `2.5M` desktop / `1.8M` lite limits; this fix reduces triangles by `6,284` without altering the baseline.
+- **Pre-existing Reduce Motion behavior:** `state.trafficPlaying` starts `true` in `js/main.js`, so bridge/road traffic continues moving under `prefers-reduced-motion: reduce` unless paused. Left untouched to keep scope to the Bay Bridge fix.
+
+### Metrics
+| View | Desktop (`1440×900`) | `?quality=lite` (`390×844`) |
+| --- | --- | --- |
+| Everyday (`14:30`, measured at `towerZ = 464`) | `1,034` calls, `2,630,850` tris (`-6,284` vs `origin/main`) | `1,034` calls, `2,047,650` tris (`-6,284` vs `origin/main`) |
+
+- **Compressed page download** (`dioramas/san-francisco/` excluding `scripts/`, `README.md`, `HANDOFF.md`, Three.js, and fonts): **`3.53 MiB` (`3.70 MB` decimal) gzipped** (`6.11 MiB` / `6.40 MB` raw; limit `4.00 MB`).
+

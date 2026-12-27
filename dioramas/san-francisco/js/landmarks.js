@@ -1908,7 +1908,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     bridgeGroup.add(ancGroup);
 
     // Iconic Art Deco Suspension Tower in open water between Pier 26 and the slab's east edge (height 162 m)
-    const towerZ = 464;
+    const towerZ = 466;
     const caissonBase = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 22), concreteMat);
     caissonBase.position.set(0, 2, towerZ);
     caissonBase.receiveShadow = true;

@@ -98,7 +98,8 @@ export const LANDMARKS = [
     lat: 37.7886,
     lon: -122.3881,
     labelHeight: 155,
-    camOffset: [120, 170, 310],
+    aimHeight: 70,
+    camOffset: [160, 225, 430],
     desc: 'Twin suspension spans linking Rincon Hill to Yerba Buena Island, carrying double-deck traffic above the Bay with shimmering evening cable lights.',
   },
   {
