@@ -514,26 +514,12 @@ export function addPier39Sights({
   scatter(new THREE.BoxGeometry(2.6, 2.0, 2.6), shopMat, dormers.map((o) => ({ ...o, color: 0xe9e2d4 })), true);
   scatter(createGableRoofGeometry(3.2, 1.1, 3.0), roofMat, dormers.map((o) => ({ ...o, y: o.y + 1.0, ry: Math.PI / 2, color: 0x66798a })));
 
-  // --- K-Dock: raised viewing deck behind the lower one + Sea Lion Center pavilion ---
+  // --- K-Dock: raised viewing deck behind the lower one ---
   add(scaleUV(new THREE.BoxGeometry(6, 1.9, 40), 0.7, 4.4), deckWoodMat, -31.4, deck + 0.95, -78);
   add(new THREE.BoxGeometry(0.16, 0.14, 40), railWoodMat, -34.2, deck + 2.95, -78);
   scatter(new THREE.BoxGeometry(0.16, 1.05, 0.16), railWoodMat, Array.from({ length: 11 }, (_, k) => ({ x: -34.2, y: deck + 2.45, z: -98 + k * 4 })));
   for (const [dz, k] of [[20.4, 0], [21.1, 1], [-20.4, 0], [-21.1, 1]]) {
     add(new THREE.BoxGeometry(6, 1.2 - k * 0.55, 0.7), darkTimberMat, -31.4, deck + (0.6 - k * 0.27), -78 + dz);
-  }
-
-  // Sea Lion Center interpretive pavilion seated on the raised K-Dock deck
-  {
-    const slX = -30.5;
-    const slZ = -66;
-    const slBaseY = deck + 1.9;
-    add(new THREE.BoxGeometry(5.4, 3.8, 9.5), shopMat, slX, slBaseY + 1.9, slZ, 0, true);
-    const slWin = add(new THREE.BoxGeometry(0.2, 1.4, 7.6), glassMat, slX - 2.72, slBaseY + 2.1, slZ);
-    slWin.castShadow = false;
-    const slRoof = add(createGableRoofGeometry(6.4, 1.6, 10.4), roofMat, slX, slBaseY + 3.8, slZ, 0, true);
-    slRoof.material = roofMat.clone();
-    slRoof.material.color.setHex(0x3f7b8a);
-    addSign('SEA LION CENTER', '#1d4f63', '#e8f7fa', 6.4, slX - 2.85, slBaseY + 3.3, slZ, -Math.PI / 2, 42);
   }
 
   // --- Creosote-timber wave-attenuator breakwaters enclosing East & West Marinas ---
