@@ -630,9 +630,9 @@ export function buildThemes({
       const personMat = new THREE.MeshStandardMaterial({ roughness: 0.78 });
       const headLegGeo = mergeGeometries([
         paint(new THREE.BoxGeometry(0.42, 0.9, 0.34).translate(0, 0.45, 0), 0x2c3742),
-        paint(new THREE.SphereGeometry(0.36, 6, 5).translate(0, 2.08, 0), 0xf0c7a5),
+        paint(new THREE.SphereGeometry(0.36, 4, 3).translate(0, 2.08, 0), 0xf0c7a5),
       ]);
-      const torsoGeo = new THREE.CylinderGeometry(0.3, 0.39, 1.08, 6).translate(0, 1.32, 0);
+      const torsoGeo = new THREE.CylinderGeometry(0.3, 0.39, 1.08, 4).translate(0, 1.32, 0);
 
       // 1. Kerbside rainbow flags every ~25 m along both kerbs of Market Street (Beale -> 8th)
       const flagSpots = [];
@@ -889,9 +889,9 @@ export function buildThemes({
       const usFlagMat = new THREE.MeshStandardMaterial({ map: usFlagTex, roughness: 0.78, side: THREE.DoubleSide });
       const headLegGeo = mergeGeometries([
         paint(new THREE.BoxGeometry(0.42, 0.9, 0.34).translate(0, 0.45, 0), 0x2c3742),
-        paint(new THREE.SphereGeometry(0.36, 6, 5).translate(0, 2.08, 0), 0xf0c7a5),
+        paint(new THREE.SphereGeometry(0.36, 4, 3).translate(0, 2.08, 0), 0xf0c7a5),
       ]);
-      const torsoGeo = new THREE.CylinderGeometry(0.3, 0.39, 1.08, 6).translate(0, 1.32, 0);
+      const torsoGeo = new THREE.CylinderGeometry(0.3, 0.39, 1.08, 4).translate(0, 1.32, 0);
 
       // 1. Six plain pale-grey jets in a tight triangle, trailing white smoke (no emblems, lettering, or team paint)
       const jetLine = line({ from: [-2600, -1900], to: [2600, -1500] });
