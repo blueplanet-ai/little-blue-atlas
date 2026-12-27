@@ -330,9 +330,41 @@ export const EXTRA_QA_SHOTS = [
     camOffset: [-155, 118, -165],
     targetYOffset: 6,
   },
+  {
+    id: 'pride_market',
+    label: 'Pride Parade (Market & Powell)',
+    latLon: [37.7844, -122.4079],
+    camOffset: [120, 90, -120],
+    targetYOffset: 4,
+  },
+  {
+    id: 'pride_civic',
+    label: 'Pride Civic Center Plaza & Market',
+    latLon: [37.77939, -122.41763],
+    camOffset: [155, 100, 145],
+    targetYOffset: 8,
+  },
+  {
+    id: 'fleet_bay',
+    label: 'Fleet Week Bay Ships & Jets',
+    target: [0, 35, -1900],
+    cam: [1100, 420, -2900],
+  },
+  {
+    id: 'fleet_pier27',
+    label: 'Fleet Week Visiting Ship (Pier 27)',
+    target: [553, 10, -1323],
+    cam: [720, 95, -1480],
+  },
+  {
+    id: 'fleet_waterfront',
+    label: 'Fleet Week Embarcadero Pier 27-39',
+    target: [90, 6, -1420],
+    cam: [260, 110, -1720],
+  },
 ];
 
-export function initQAHarness({ scene, camera, renderer, controller, environment, landmarks, buildings, getElevation, state }) {
+export function initQAHarness({ scene, camera, renderer, controller, environment, landmarks, buildings, transit, getElevation, state }) {
   const params = new URLSearchParams(window.location.search);
   const qaActive = params.has('qa');
   const cleanMode = params.get('clean') === '1';
@@ -345,6 +377,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
     if (environment?.setAppearance) environment.setAppearance(appearanceParam);
     if (landmarks?.setAppearance) landmarks.setAppearance(appearanceParam);
     if (buildings?.setAppearance) buildings.setAppearance(appearanceParam);
+    if (transit?.setAppearance) transit.setAppearance(appearanceParam);
     if (hourParam === null && APPEARANCES[appearanceParam].defaultHour !== null) {
       state.timeHours = APPEARANCES[appearanceParam].defaultHour;
       state.timePlaying = false;
@@ -463,7 +496,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
 
   if (cleanMode) {
     // Hide HUD chrome & loading overlay for clean automated headless Chrome captures
-    document.querySelectorAll('.hud-top-left, .scene-toggle, .hud-top-right, .hud-right-rail, .hud-bottom-left, .hud-bottom-bar, .hud-camera-pad').forEach((el) => {
+    document.querySelectorAll('.hud-top-left, .scene-toggle, .hud-top-right, .hud-right-rail, .hud-bottom-left, .hud-bottom-bar, .hud-camera-pad, .theme-note').forEach((el) => {
       el.style.display = 'none';
     });
     const labelsEl = document.getElementById('labels-layer');

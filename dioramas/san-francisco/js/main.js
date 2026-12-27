@@ -119,6 +119,11 @@ async function boot() {
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
       buildingIndex,
+      pierIndex,
+      roadsData,
+      streetObstacles: streetDetails.obstacles,
+      signals: transit.signals,
+      islandAnchors: transit.islandAnchors,
     });
 
     // 8. Camera Controller & Museum HUD
@@ -171,6 +176,7 @@ async function boot() {
       environment,
       landmarks,
       buildings,
+      transit,
       getElevation: terrain.getElevation,
       state,
     });

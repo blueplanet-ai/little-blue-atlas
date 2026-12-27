@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { QUALITY } from './device.js';
+import { QUALITY, prefersCalm } from './device.js';
 import { mergeStatic } from './batch.js';
 import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { buildThemes } from './themes.js';
 
 /**
  * Bright architectural daylight rig, OSM park lawns,
@@ -462,7 +463,7 @@ void main() {
   }
   group.add(karlGroup);
 
-  // Shared soft radial glow sprite texture for snow, leaves, rain & glowing July 4th fireworks
+  // Shared soft radial glow sprite texture for rain & glowing July 4th fireworks
   const softDotTex = createFogPuffTexture();
 
   // 4. SF Winter Rain streaks (slanted LineSegments — unmistakable rain, never round snow dots!)
@@ -493,36 +494,7 @@ void main() {
   const rainLines = new THREE.LineSegments(rainGeo, rainMat);
   group.add(rainLines);
 
-  // 5. Autumn Falling Leaves (Thanksgiving / Autumn)
-  const leavesCount = 720;
-  const leavesPos = new Float32Array(leavesCount * 3);
-  const leavesCol = new Float32Array(leavesCount * 3);
-  const leafPalette = [0xc85a2e, 0xe08d34, 0x9e3422, 0xe6b544];
-  const lCol = new THREE.Color();
-  for (let i = 0; i < leavesCount; i++) {
-    leavesPos[i * 3] = (Math.random() - 0.5) * WORLD_WIDTH * 0.94;
-    leavesPos[i * 3 + 1] = Math.random() * 460;
-    leavesPos[i * 3 + 2] = (Math.random() - 0.5) * WORLD_DEPTH * 0.94;
-    lCol.setHex(leafPalette[i % leafPalette.length]);
-    leavesCol[i * 3] = lCol.r;
-    leavesCol[i * 3 + 1] = lCol.g;
-    leavesCol[i * 3 + 2] = lCol.b;
-  }
-  const leavesGeo = new THREE.BufferGeometry();
-  leavesGeo.setAttribute('position', new THREE.BufferAttribute(leavesPos, 3));
-  leavesGeo.setAttribute('color', new THREE.BufferAttribute(leavesCol, 3));
-  const leavesMat = new THREE.PointsMaterial({
-    vertexColors: true,
-    map: softDotTex,
-    size: 7.5,
-    transparent: true,
-    opacity: 0.0,
-    depthWrite: false,
-  });
-  const leavesPoints = new THREE.Points(leavesGeo, leavesMat);
-  group.add(leavesPoints);
-
-  // 6. July 4th Bayfront Fireworks (6 staggered bursts launched from Pier 39 & Aquatic Park barges)
+  // 5. July 4th Bayfront Fireworks (6 staggered bursts launched from Pier 39 & Aquatic Park barges)
   const fireworksGroup = new THREE.Group();
   fireworksGroup.name = 'July4FireworksGroup';
   fireworksGroup.visible = false;
@@ -580,6 +552,22 @@ void main() {
   }
   group.add(fireworksGroup);
 
+  const themes = buildThemes({
+    trees: treeCoords,
+    roadsData: spatial.roadsData,
+    heightAt: getElevation,
+    isOnRoad: (x, z, pad = 0.55) => Boolean(roadIndex?.isOnRoadAsphalt(x, z, pad)),
+    isBuilding: (x, z, pad = 0) => Boolean(buildingIndex?.isInsideBuilding(x, z, pad)),
+    isOnPier: (x, z) => Boolean(spatial.pierIndex?.isOnPier(x, z)),
+    obstacles: [
+      ...(spatial.streetObstacles || []),
+      ...(spatial.signals || []).map((s) => ({ x: s.x, z: s.z, r: 2.6 })),
+      ...(spatial.islandAnchors || []).map((a) => ({ x: a.x, z: a.z, r: 4.5 })),
+    ],
+    dotTexture: softDotTex,
+  });
+  group.add(themes.group);
+
   scene.add(group);
 
   let currentSeason = 'spring';
@@ -593,6 +581,7 @@ void main() {
     useSeasonOverride = true;
     applyTreePalette(SEASONS[seasonKey]);
     fireworksGroup.visible = false;
+    themes.set('normal');
   }
 
   function setAppearance(themeId) {
@@ -602,6 +591,7 @@ void main() {
     const app = APPEARANCES[themeId];
     applyTreePalette(app);
     fireworksGroup.visible = Boolean(app.fireworks);
+    themes.set(themeId);
   }
 
   function setLiveWeather(weather) {
@@ -828,18 +818,7 @@ void main() {
       rainGeo.attributes.position.needsUpdate = true;
     }
 
-    const effLeaves = activeTheme.leavesIntensity || 0;
-    leavesMat.opacity = effLeaves * 0.85;
-    if (effLeaves > 0.01) {
-      const arr = leavesGeo.attributes.position.array;
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i] += Math.sin(elapsed * 1.4 + i) * 14 * dt;
-        arr[i + 1] -= 28 * dt;
-        arr[i + 2] += Math.cos(elapsed * 1.1 + i * 0.7) * 10 * dt;
-        if (arr[i + 1] < 0) arr[i + 1] = 460;
-      }
-      leavesGeo.attributes.position.needsUpdate = true;
-    }
+    themes.update(prefersCalm ? 0 : elapsed, nightFactor);
 
     if (fireworksGroup.visible) {
       for (const fw of fwBursts) {

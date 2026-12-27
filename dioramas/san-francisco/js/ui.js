@@ -407,6 +407,7 @@ export function initUI(ctx) {
 
     const isFP = mode === 'walk' || mode === 'jetpack';
     document.body.dataset.mode = mode;
+    themeNote.classList.add('hidden');
     fpHint.classList.toggle('hidden', !isFP);
     clearTimeout(hintTimer);
     if (isFP && isTouch) hintTimer = setTimeout(() => fpHint.classList.add('hidden'), 6000);
@@ -560,12 +561,20 @@ export function initUI(ctx) {
   let liveWeatherTimer = null;
 
   let appearance = 'normal';
+  const themeNote = document.getElementById('theme-note');
+  document.getElementById('btn-theme-note-close').addEventListener('click', () => themeNote.classList.add('hidden'));
+
   function setAppearance(id) {
     appearance = id;
+    const { name, note } = APPEARANCES[id];
+    document.getElementById('theme-note-name').textContent = `${name}.`;
+    document.getElementById('theme-note-text').textContent = note ?? '';
+    themeNote.classList.toggle('hidden', !note);
     appearanceBtns.forEach((b) => b.classList.toggle('active', b.dataset.appearance === id));
     environment.setAppearance(id);
     landmarks.setAppearance?.(id);
     buildings.setAppearance?.(id);
+    transit.setAppearance?.(id);
   }
 
   function setHour(hour) {
@@ -814,6 +823,7 @@ export function initUI(ctx) {
     } else if (e.code === 'Escape') {
       stopAutoTour();
       helpModal.classList.add('hidden');
+      themeNote.classList.add('hidden');
       setScenePanel(false);
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') {
