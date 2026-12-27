@@ -100,7 +100,12 @@ export function buildMuseeDOrsay(getElevation) {
 
   // 7 monumental semicircular Beaux-Arts glass arches along the Quai Anatole-France facade
   const archW = 11.4;
-  const archRectH = 9.2;
+  const archRectH = 11.8;
+  const archBase = 0.4;
+  // Plain stone behind the arches, so the wing's small windows do not show around them
+  const archWall = new THREE.Mesh(new THREE.BoxGeometry(136.5, 22, 0.3), stoneMat);
+  archWall.position.set(0, 11, -37.1);
+  root.add(archWall);
   const archShape = new THREE.Shape();
   archShape.moveTo(-archW * 0.5, 0);
   archShape.lineTo(-archW * 0.5, archRectH);
@@ -113,16 +118,16 @@ export function buildMuseeDOrsay(getElevation) {
     const ax = i * 19.5;
     const archPane = new THREE.Mesh(archGeo, archGlassMat);
     archPane.rotation.y = Math.PI; // face -Z (toward the Seine)
-    archPane.position.set(ax, 3.0, -37.2);
+    archPane.position.set(ax, archBase, -37.45);
     root.add(archPane);
     // Stone archivolt ring & iron mullion crossbars inside each riverfront arch
     const rim = new THREE.Mesh(new THREE.TorusGeometry(archW * 0.5 + 0.35, 0.5, 5, 12, Math.PI), stoneMat);
     rim.rotation.y = Math.PI;
-    rim.position.set(ax, 3.0 + archRectH, -37.3);
+    rim.position.set(ax, archBase + archRectH, -37.5);
     const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.45, archRectH + archW * 0.5, 0.4), ironMat);
-    mullionV.position.set(ax, 3.0 + (archRectH + archW * 0.5) * 0.5, -37.35);
+    mullionV.position.set(ax, archBase + (archRectH + archW * 0.5) * 0.5, -37.55);
     const mullionH = new THREE.Mesh(new THREE.BoxGeometry(archW, 0.45, 0.4), ironMat);
-    mullionH.position.set(ax, 3.0 + archRectH, -37.35);
+    mullionH.position.set(ax, archBase + archRectH, -37.55);
     root.add(rim, mullionV, mullionH);
 
     // Rusticated dividing piers between arches

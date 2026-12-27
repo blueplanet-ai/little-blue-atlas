@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  */
 export const BRIDGES = [
   { name: 'Pont de Bir-Hakeim', a: [-2348, 658], b: [-2219.7, 856.3], w: 25, walk: 3, tier: 2, style: 'steel', spans: [3, 3] },
-  { name: "Pont d'Iéna", a: [-2016.0, 237.0], b: [-1884.0, 366.0], w: 35, walk: 6, tier: 1, style: 'stone', spans: [5] },
+  { name: "Pont d'Iéna", a: [-2008.8, 244.1], b: [-1897, 353.3], w: 35, walk: 6, tier: 1, style: 'stone', spans: [5] },
   { name: 'Passerelle Debilly', a: [-1565.4, 55.5], b: [-1630.6, -69.1], w: 8, style: 'steel', spans: [3] },
   { name: "Pont de l'Alma", a: [-1240.2, -36], b: [-1249.5, -175.9], w: 42, walk: 7, tier: 1, style: 'girder', spans: [2] },
   { name: 'Pont des Invalides', a: [-610, -45.2], b: [-614.2, -194], w: 19, walk: 2.5, tier: 2, style: 'stone', spans: [4] },

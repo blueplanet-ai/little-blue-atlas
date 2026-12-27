@@ -68,13 +68,13 @@ export function buildPontAlexandreIII(getElevation) {
 
   // 1. Roadway deck & wide stone pedestrian sidewalks (level past shore abutments, then smooth ramp to avenues)
   const flat = 58.5;
-  const endReach = halfTotal + 16;
+  const reach = { '-1': halfTotal + 12, 1: halfTotal + 5 }; // each approach stops at the kerb of its quay
   const rampEnds = {};
   for (const sz of [-1, 1]) {
     const a = root.rotation.y;
-    const end = sz * endReach;
+    const end = sz * reach[sz];
     const street = getElevation(pos.x + end * Math.sin(a), pos.z + end * Math.cos(a)) + 0.35;
-    rampEnds[sz] = { street, drop: deckY + 0.45 - street, run: endReach - flat };
+    rampEnds[sz] = { street, drop: deckY + 0.45 - street, run: reach[sz] - flat };
   }
 
   const slab = (w, h, x, lift, mat) => {

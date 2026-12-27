@@ -189,9 +189,12 @@ export function buildGrandPetitPalais(getElevation) {
   root.add(portico);
   // 3 monumental recessed entrance arches on the portico
   for (const az of [-15, 0, 15]) {
-    const aOpen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 14.5, 9.2), recessMat);
-    aOpen.position.set(53.9, 7.25, az);
-    root.add(aOpen);
+    const aOpen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 11.5, 9.2), recessMat);
+    aOpen.position.set(53.9, 5.75, az);
+    const aHead = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 1.4, 20), recessMat);
+    aHead.rotation.z = Math.PI / 2;
+    aHead.position.set(53.9, 11.5, az);
+    root.add(aOpen, aHead);
   }
   const gpPedTri = new THREE.Shape([new THREE.Vector2(-24, 0), new THREE.Vector2(24, 0), new THREE.Vector2(0, 5.6)]);
   const gpPedGeo = new THREE.ExtrudeGeometry(gpPedTri, { depth: 4.5, bevelEnabled: false });
@@ -313,9 +316,26 @@ export function buildGrandPetitPalais(getElevation) {
   root.add(ppPortal);
   // Warm lit recessed foyer + gilded wrought-iron Porte Dorée behind the arch
   const ppDoorBack = new THREE.Mesh(new THREE.BoxGeometry(1.0, 17.5, 14.0), recessMat);
-  ppDoorBack.position.set(px - 45.0, 8.8, pz);
-  const ppGate = new THREE.Mesh(new THREE.BoxGeometry(0.45, 11.0, 6.2), goldMat);
-  ppGate.position.set(px - 49.5, 5.8, pz);
+  ppDoorBack.position.set(px - 48.6, 8.8, pz);
+  const gateShape = new THREE.Shape();
+  gateShape.moveTo(-5, 0);
+  gateShape.lineTo(-5, 8.5);
+  gateShape.absarc(0, 8.5, 5, Math.PI, 0, true);
+  gateShape.lineTo(5, 0);
+  gateShape.closePath();
+  const gateGeo = new THREE.ExtrudeGeometry(gateShape, { depth: 0.45, bevelEnabled: false, curveSegments: 10 });
+  gateGeo.rotateY(Math.PI / 2);
+  const ppGate = new THREE.Mesh(gateGeo, goldMat);
+  ppGate.position.set(px - 49.7, 1.6, pz);
+  // Dark gaps between the gate's leaves, and under its fanlight
+  for (const gz of [-1.7, 1.7]) {
+    const gap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 8, 0.35), recessMat);
+    gap.position.set(px - 49.75, 5.6, pz + gz);
+    root.add(gap);
+  }
+  const fanBar = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.35, 10), recessMat);
+  fanBar.position.set(px - 49.75, 10, pz);
+  root.add(fanBar);
   // Grand descending entrance staircase facing Avenue Winston-Churchill
   for (let s = 0; s < 3; s++) {
     const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 22 + s * 3.5), stoneMat);

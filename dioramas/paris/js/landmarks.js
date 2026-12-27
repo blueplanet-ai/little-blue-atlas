@@ -119,12 +119,12 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
     const t = i / 13;
     const cx = -1680 + (50 - -1680) * t;
     const cz = -1230 + (-375 - -1230) * t;
-    addXZHalo(cx, cz, 14, 58, i % 3 === 0 ? 0xfff2cc : 0xffc668, 0.54, { theme: 'christmas', pulse: 0.16, phase: i * 0.65 });
+    addXZHalo(cx, cz, 14, 58, i % 3 === 0 ? 0xfff2cc : 0xffc668, 0.26, { theme: 'christmas', pulse: 0.16, phase: i * 0.65 });
   }
   // Avenue Montaigne icy-white/sapphire Christmas trees
   for (let i = 0; i < 5; i++) {
     const t = i / 4;
-    addXZHalo(-1065 + 225 * t, -275 - 430 * t, 12, 36, i % 2 ? 0xa6dcff : 0xfff8e6, 0.46, { theme: 'christmas', pulse: 0.14, phase: i });
+    addXZHalo(-1180 + 485 * t, -291 - 381 * t, 12, 36, i % 2 ? 0xa6dcff : 0xfff8e6, 0.46, { theme: 'christmas', pulse: 0.14, phase: i });
   }
   // Notre-Dame Parvis giant Sapin de Noël
   addLLHalo(48.85348, 2.34848, 16, 44, 0xffd472, 0.78, { theme: 'christmas', pulse: 0.14 });

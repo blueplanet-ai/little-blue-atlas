@@ -324,9 +324,13 @@ export function buildLouvre(getElevation) {
 
   // 5. ARC DE TRIOMPHE DU CARROUSEL (1806–1808; x = -232, z = 0; 19 m tall, 23 m wide, 7.3 m deep)
   const cx = -232;
+  // The ground is lower here than at the pyramid, so the arch stands at its own level
+  const car = new THREE.Group();
+  car.position.y = getElevation(pos.x + cx * Math.cos(root.rotation.y), pos.z - cx * Math.sin(root.rotation.y)) + 0.1 - baseY;
+  root.add(car);
   const carBase = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.2, 24.4), stoneMat);
   carBase.position.set(cx, 0.6, 0);
-  root.add(carBase);
+  car.add(carBase);
 
   // Continuous triple-arch limestone silhouette (all 3 semicircular vaults cleanly open!)
   const carShape = new THREE.Shape();
@@ -358,7 +362,7 @@ export function buildLouvre(getElevation) {
   carBody.position.set(cx, 1.0, 0);
   carBody.castShadow = true;
   carBody.receiveShadow = true;
-  root.add(carBody);
+  car.add(carBody);
 
   // Subtle shadowed stone intrados linings inside the 3 open vaults so the arches read clearly from every angle
   const vaultShadeMat = new THREE.MeshStandardMaterial({ color: 0x8f8574, roughness: 0.92 });
@@ -367,7 +371,7 @@ export function buildLouvre(getElevation) {
     vGeo.rotateZ(Math.PI / 2);
     const vMesh = new THREE.Mesh(vGeo, vaultShadeMat);
     vMesh.position.set(cx, 1.0 + sy, vz);
-    root.add(vMesh);
+    car.add(vMesh);
   }
 
   // 8 detached Languedoc rose-marble Corinthian columns (4 per face) on pedestals
@@ -382,7 +386,7 @@ export function buildLouvre(getElevation) {
       // Marble soldier statue atop each column cornice
       const stat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 2.5, 5), stoneMat);
       stat.position.set(cx + sx * 4.2, 15.6, pz);
-      root.add(ped, col, cap, stat);
+      car.add(ped, col, cap, stat);
     }
   }
   // Entablature cornice & carved attic
@@ -392,14 +396,14 @@ export function buildLouvre(getElevation) {
   carAttic.position.set(cx, 16.4, 0);
   const carPlinth = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.2, 8.0), stoneMat);
   carPlinth.position.set(cx, 18.4, 0);
-  root.add(carCornice, carAttic, carPlinth);
+  car.add(carCornice, carAttic, carPlinth);
 
   // Sculpted gilded bronze Quadriga (chariot + Peace figure + 4 rearing bronze horses facing west)
   const chariot = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 2.6), goldMat);
   chariot.position.set(cx + 1.2, 19.8, 0);
   const peaceFig = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 2.4, 5), goldMat);
   peaceFig.position.set(cx + 1.1, 21.5, 0);
-  root.add(chariot, peaceFig);
+  car.add(chariot, peaceFig);
   for (const hz of [-2.1, -0.7, 0.7, 2.1]) {
     const hBody = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.95, 0.62), goldMat);
     hBody.position.set(cx - 1.1, 20.1, hz);
@@ -409,7 +413,7 @@ export function buildLouvre(getElevation) {
     hNeck.rotation.z = 0.35;
     const hLegs = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.44), goldMat);
     hLegs.position.set(cx - 1.1, 19.35, hz);
-    root.add(hBody, hNeck, hLegs);
+    car.add(hBody, hNeck, hLegs);
   }
 
   mergeStatic(root);
