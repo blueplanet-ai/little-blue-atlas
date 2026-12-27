@@ -29,7 +29,7 @@ export function buildPontAlexandreIII(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
-  applyUplightShader(stoneMat, { height: 28, span: 154, baseBoost: 1.15, topKeep: 0.35, roofDamp: 0.84 });
+  const stoneUplight = applyUplightShader(stoneMat, { height: 28, span: 154, baseBoost: 1.15, topKeep: 0.35, roofDamp: 0.84 });
   const ironMat = new THREE.MeshStandardMaterial({
     color: 0x3b4744, // Deep Paris bronze-grey painted steelwork
     roughness: 0.45,
@@ -42,6 +42,10 @@ export function buildPontAlexandreIII(getElevation) {
   const walkMat = new THREE.MeshStandardMaterial({
     color: 0xd2cab9,
     roughness: 0.86,
+  });
+  const markingMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e4dc,
+    roughness: 0.72,
   });
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xeec148,
@@ -59,23 +63,28 @@ export function buildPontAlexandreIII(getElevation) {
 
   const deckY = 8.4; // Clears Seine water (y=0.65) by > 6.5 m under the central arch for river boats
   const halfSpan = 56; // 112 m main clear span over the Seine
-  const halfTotal = 76; // 152 m total length including river-bank abutments
+  const halfTotal = 78; // 156 m total length including river-bank abutments
   const halfW = 19.8; // ~40 m wide Beaux-Arts bridge
 
-  // 1. Roadway deck & wide stone pedestrian sidewalks
-  const flat = 54; // level to here, then down to the street at both ends
+  // 1. Roadway deck & wide stone pedestrian sidewalks (level past shore abutments, then smooth ramp to avenues)
+  const flat = 58.5;
+  const endReach = halfTotal + 16;
+  const rampEnds = {};
+  for (const sz of [-1, 1]) {
+    const a = root.rotation.y;
+    const end = sz * endReach;
+    const street = getElevation(pos.x + end * Math.sin(a), pos.z + end * Math.cos(a)) + 0.35;
+    rampEnds[sz] = { street, drop: deckY + 0.45 - street, run: endReach - flat };
+  }
+
   const slab = (w, h, x, lift, mat) => {
     const level = new THREE.Mesh(new THREE.BoxGeometry(w, h, flat * 2), mat);
     level.position.set(x, deckY + lift, 0);
     level.receiveShadow = true;
     root.add(level);
     for (const sz of [-1, 1]) {
-      const a = root.rotation.y;
-      const end = sz * (halfTotal + 12);
-      const street = getElevation(pos.x + end * Math.sin(a), pos.z + end * Math.cos(a)) + 0.35;
-      const drop = deckY + 0.45 - street;
-      const run = halfTotal + 12 - flat;
-      const slope = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.hypot(run, drop) + 0.3), mat);
+      const { drop, run } = rampEnds[sz];
+      const slope = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.hypot(run, drop) + 0.35), mat);
       slope.position.set(x, deckY + lift - drop / 2, sz * (flat + run / 2));
       slope.rotation.x = sz * Math.atan2(drop, run);
       slope.receiveShadow = true;
@@ -84,18 +93,41 @@ export function buildPontAlexandreIII(getElevation) {
   };
   slab(26, 0.9, 0, 0, deckMat);
 
+  // European white dashed centerline & lane dividers on level deck + approaches
+  for (let lz = -52; lz <= 52; lz += 8.0) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 3.6), markingMat);
+    dash.position.set(0, deckY + 0.46, lz);
+    root.add(dash);
+    for (const lx of [-6.4, 6.4]) {
+      const lane = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 3.0), markingMat);
+      lane.position.set(lx, deckY + 0.46, lz);
+      root.add(lane);
+    }
+  }
+  for (const sz of [-1, 1]) {
+    const { drop, run } = rampEnds[sz];
+    const slopeAng = sz * Math.atan2(drop, run);
+    for (let k = 0; k < 3; k++) {
+      const frac = (k + 0.5) / 3.2;
+      const d = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 3.4), markingMat);
+      d.position.set(0, deckY + 0.47 - drop * frac, sz * (flat + run * frac));
+      d.rotation.x = slopeAng;
+      root.add(d);
+    }
+  }
+
   for (const sx of [-1, 1]) {
     slab(7.2, 1.15, sx * 16.4, 0.12, walkMat);
-    // Decorative steel parapet balustrade
+    // Decorative steel parapet balustrade along river span
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.35, flat * 2), ironMat);
     rail.position.set(sx * halfW, deckY + 1.25, 0);
     root.add(rail);
   }
 
-  // 2. Massive masonry shore abutments at north & south banks (z = ±58, keeping water span wide open!)
+  // 2. Massive masonry shore abutments cleanly below roadway level at north & south banks
   for (const sz of [-1, 1]) {
-    const abut = new THREE.Mesh(new THREE.BoxGeometry(43, 10.2, 9), stoneMat);
-    abut.position.set(0, deckY - 5.25, sz * 58.5);
+    const abut = new THREE.Mesh(new THREE.BoxGeometry(43, 9.0, 9), stoneMat);
+    abut.position.set(0, deckY - 5.1, sz * 57.5);
     abut.castShadow = true;
     abut.receiveShadow = true;
     root.add(abut);
@@ -123,7 +155,7 @@ export function buildPontAlexandreIII(getElevation) {
       seg.rotation.x = -Math.atan2(dy, dz);
       root.add(seg);
 
-      // Vertical spandrel struts between arch rib & bridge deck on outer decorative faces
+      // Vertical spandrel struts + gilded Belle Époque rosettes along outer faces
       if (isOuter && i > 0 && i < archSegs) {
         const spH = deckY - y0 - 0.4;
         if (spH > 0.35) {
@@ -131,22 +163,38 @@ export function buildPontAlexandreIII(getElevation) {
           strut.position.set(rx, y0 + spH * 0.5, z0);
           root.add(strut);
         }
+        if (i % 2 === 0 && i !== archSegs / 2) {
+          const boss = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), goldMat);
+          boss.position.set(rx + Math.sign(rx) * 0.55, (y0 + deckY) * 0.5, z0);
+          root.add(boss);
+        }
       }
     }
   }
 
-  // Gilded central crest escutcheons (Nymphs of the Seine & Neva) at bridge crown on both outer faces
+  // Gilded central crest escutcheons (Nymphs of the Seine & Neva) + flanking garlands at bridge crown
   for (const sx of [-1, 1]) {
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.2, 6.4), goldMat);
-    crest.position.set(sx * (halfW + 0.35), deckY - 0.5, 0);
-    root.add(crest);
+    const ox = sx * (halfW + 0.38);
+    const shield = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.65, 0.9, 8), goldMat);
+    shield.rotation.z = Math.PI / 2;
+    shield.position.set(ox, deckY - 0.3, 0);
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.6, 6), goldMat);
+    crown.position.set(ox, deckY + 1.65, 0);
+    root.add(shield, crown);
+    for (const gz of [-3.6, 3.6]) {
+      const swag = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 3.8), goldMat);
+      swag.position.set(ox, deckY - 0.55, gz);
+      swag.rotation.x = Math.sign(gz) * 0.22;
+      root.add(swag);
+    }
   }
 
-  // 4. Four Monumental 17 m Beaux-Arts Stone Pylons crowned with Gilded Winged Pegasi!
+  // 4. Four Monumental 17 m Beaux-Arts Stone Pylons crowned with sculpted Gilded Winged Pegasi!
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const px = sx * 21.6;
       const pz = sz * 59.5;
+      const faceDir = -sz; // Pegasi rear inward toward the Seine span
       // Lower plinth pedestal
       const ped = new THREE.Mesh(new THREE.BoxGeometry(7.2, 5.4, 7.2), stoneMat);
       ped.position.set(px, deckY + 2.7, pz);
@@ -157,41 +205,95 @@ export function buildPontAlexandreIII(getElevation) {
       shaft.position.set(px, deckY + 11.0, pz);
       shaft.castShadow = true;
       root.add(shaft);
-      // Ornate stone capital & frieze
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.0, 6.4), stoneMat);
-      cap.position.set(px, deckY + 17.4, pz);
-      root.add(cap);
-      // Gilded bronze winged Pegasus & Fame sculpture atop each pylon
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 4.4), goldMat);
-      body.position.set(px, deckY + 20.1, pz);
-      root.add(body);
-      // Sweeping gilded wings
-      for (const ws of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.6, 2.8), goldMat);
-        wing.position.set(px + ws * 1.45, deckY + 21.8, pz - sz * 0.4);
-        wing.rotation.z = ws * -0.45;
-        root.add(wing);
+      // Corner stone pilasters on the pylon shaft
+      for (const cx of [-2.35, 2.35]) {
+        for (const cz of [-2.35, 2.35]) {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.95, 11.2, 0.95), stoneMat);
+          pil.position.set(px + cx, deckY + 11.0, pz + cz);
+          root.add(pil);
+        }
       }
-      // Seated allegorical limestone figure at pylon base
-      const seated = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.8, 2.8), stoneMat);
-      seated.position.set(px - sx * 2.2, deckY + 4.4, pz - sz * 2.2);
-      root.add(seated);
+      // Ornate stone capital & frieze
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.0, 6.6), stoneMat);
+      cap.position.set(px, deckY + 17.4, pz);
+      const bronzeBase = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.9, 4.8), goldMat);
+      bronzeBase.position.set(px, deckY + 18.8, pz);
+      root.add(cap, bronzeBase);
+
+      // Sculpted gilded bronze Winged Pegasus & Fame (Renommée)
+      // Rearing Pegasus torso, chest, arched neck & head
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 3.4, 6), goldMat);
+      torso.position.set(px, deckY + 20.6, pz + faceDir * 0.2);
+      torso.rotation.x = faceDir * 0.98;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.72, 2.1, 6), goldMat);
+      neck.position.set(px, deckY + 22.3, pz + faceDir * 1.45);
+      neck.rotation.x = faceDir * 0.35;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.75, 1.35), goldMat);
+      head.position.set(px, deckY + 23.1, pz + faceDir * 2.05);
+      head.rotation.x = faceDir * 0.45;
+      root.add(torso, neck, head);
+
+      // Planted hind legs & raised forelegs
+      for (const lx of [-0.55, 0.55]) {
+        const hind = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 2.1, 5), goldMat);
+        hind.position.set(px + lx, deckY + 19.8, pz - faceDir * 1.15);
+        const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 1.8, 5), goldMat);
+        fore.position.set(px + lx, deckY + 21.1, pz + faceDir * 1.65);
+        fore.rotation.x = faceDir * 0.85;
+        root.add(hind, fore);
+      }
+
+      // Multi-tier swept feathered wings rising dramatically above Pegasus
+      for (const ws of [-1, 1]) {
+        const wingInner = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.1, 1.9), goldMat);
+        wingInner.position.set(px + ws * 1.2, deckY + 22.4, pz - faceDir * 0.25);
+        wingInner.rotation.z = ws * -0.46;
+        wingInner.rotation.x = -faceDir * 0.28;
+        const wingOuter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.8, 1.35), goldMat);
+        wingOuter.position.set(px + ws * 2.15, deckY + 24.1, pz - faceDir * 0.85);
+        wingOuter.rotation.z = ws * -0.78;
+        wingOuter.rotation.x = -faceDir * 0.42;
+        root.add(wingInner, wingOuter);
+      }
+
+      // Standing Fame (Renommée) figure guiding Pegasus with raised arm & gilded wreath
+      const fameBody = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 3.0, 6), goldMat);
+      fameBody.position.set(px - sx * 0.95, deckY + 20.6, pz - faceDir * 0.4);
+      const fameHead = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), goldMat);
+      fameHead.position.set(px - sx * 0.95, deckY + 22.35, pz - faceDir * 0.4);
+      root.add(fameBody, fameHead);
+
+      // Seated allegorical limestone figure (La France) on carved plinth at pylon base
+      const seatPlinth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 3.2), stoneMat);
+      seatPlinth.position.set(px - sx * 2.2, deckY + 1.8, pz - sz * 2.2);
+      const seatBody = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 2.8, 6), stoneMat);
+      seatBody.position.set(px - sx * 2.2, deckY + 4.3, pz - sz * 2.2);
+      const seatHead = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), stoneMat);
+      seatHead.position.set(px - sx * 2.2, deckY + 6.0, pz - sz * 2.2);
+      root.add(seatPlinth, seatBody, seatHead);
     }
   }
 
-  // 5. Belle Époque Bronze Candelabra Streetlamps with Glowing White Glass Globes (12 per side)
+  // 5. Belle Époque Bronze Candelabra Streetlamps with Multi-Globe Clusters (12 per side)
   for (const sx of [-1, 1]) {
-    for (let lz = -46; lz <= 46; lz += 11.5) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 4.4, 6), ironMat);
-      post.position.set(sx * (halfW - 0.1), deckY + 3.2, lz);
-      root.add(post);
-      // Crown cluster of glowing globes
-      const topGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), globeMat);
-      topGlobe.position.set(sx * (halfW - 0.1), deckY + 5.75, lz);
+    for (let lz = -49.5; lz <= 49.5; lz += 9.9) {
+      const lx = sx * (halfW - 0.1);
+      const basePed = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 1.3, 6), ironMat);
+      basePed.position.set(lx, deckY + 1.65, lz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 4.2, 6), ironMat);
+      post.position.set(lx, deckY + 3.6, lz);
+      const armZ = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1.55), ironMat);
+      armZ.position.set(lx, deckY + 5.15, lz);
+      const armX = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.16), ironMat);
+      armX.position.set(lx, deckY + 5.15, lz);
+      root.add(basePed, post, armZ, armX);
+      // Central crown white glass globe + 4 side globes
+      const topGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.52, 7, 5), globeMat);
+      topGlobe.position.set(lx, deckY + 6.0, lz);
       root.add(topGlobe);
-      for (const goff of [-0.7, 0.7]) {
-        const sideGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.38, 6, 5), globeMat);
-        sideGlobe.position.set(sx * (halfW - 0.1), deckY + 5.15, lz + goff);
+      for (const [gx, gz] of [[0, -0.75], [0, 0.75], [-0.55, 0], [0.55, 0]]) {
+        const sideGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 4), globeMat);
+        sideGlobe.position.set(lx + gx, deckY + 5.45, lz + gz);
         root.add(sideGlobe);
       }
     }
@@ -204,13 +306,15 @@ export function buildPontAlexandreIII(getElevation) {
     const cfg = APPEARANCES[id]?.landmarkLights || APPEARANCES.normal.landmarkLights;
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
+    stoneUplight.uUplightMode.value = id === 'christmas' ? 1 : 0;
   }
 
-  function update(_elapsed, nightFactor) {
+  function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
-    stoneMat.emissiveIntensity = g * 0.32;
-    goldMat.emissiveIntensity = g * 0.95;
-    globeMat.emissiveIntensity = Math.min(2.2, g * 2.0 + 0.12);
+    stoneUplight.uUplightTime.value = elapsed;
+    stoneMat.emissiveIntensity = g * 0.34;
+    goldMat.emissiveIntensity = g * 1.10;
+    globeMat.emissiveIntensity = Math.min(2.3, g * 2.1 + 0.14);
   }
 
   return { group: root, update, setAppearance };
