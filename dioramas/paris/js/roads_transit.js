@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeStatic } from './batch.js';
-import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth } from './config.js';
+import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 import { createPolylinePath } from './spatial.js';
-import { buildStreets, ROAD_LEVEL } from './streets.js';
+import { buildStreets } from './streets.js';
+import { buildTraffic } from './traffic.js';
+import { TUNNEL_MOUTHS } from './junctions.js';
+import { alexandreRoad } from './landmarks/pont_alexandre_iii.js';
 import { buildBridges } from './bridges.js';
 import { buildMetroLine } from './metro.js';
 
@@ -38,14 +42,12 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   const maxZ = WORLD_DEPTH / 2 - 2.0;
   const inBounds = (x, z) => Math.abs(x) <= maxX && Math.abs(z) <= maxZ;
 
-  const trafficPaths = [];
   const transitNightMats = [];
 
   const isOverWater = (x, z) => (isWater ? isWater(x, z) : getElevation(x, z) < 0.55);
   const roadYAt = (x, z, lift = 0) => Math.max(2.1, getLandElevation(x, z)) + lift;
 
-  // The map leaves out the short street from the Pont d'Iéna to the Quai Jacques-Chirac
-  const roads = [...(roadsData?.roads || []), { p: [[-1898.5, 351.8], [-1884, 366], [-1864, 385.5]], t: 1, w: 23 }];
+  const roads = roadsData?.roads || [];
 
   // 1. Streets. The Seine bridges are built whole in bridges.js, so ways that cross water are left out here
   const crossesWater = ({ p }) => {
@@ -61,24 +63,13 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   const isSeineBridge = (r) => Boolean(r.b) && crossesWater(r);
   const streets = buildStreets({ roads, gardens, heightAt: roadYAt, inBounds, isWater: isOverWater, skip: isSeineBridge });
 
-  for (const r of roads) {
-    if (trafficPaths.length >= 180) break;
-    if (r.t > 2 || !r.p || r.p.length < 3 || isSeineBridge(r)) continue;
-    const pathPts = r.p.filter(([x, z]) => inBounds(x, z) && !isOverWater(x, z))
-      .map(([x, z]) => ({ x, y: roadYAt(x, z, ROAD_LEVEL + 0.02), z }));
-    if (pathPts.length < 3) continue;
-    const path = createPolylinePath(pathPts);
-    if (path.length >= 110) trafficPaths.push({ path, halfW: getRoadWidth(r) / 2 });
-  }
-
   const bridges = buildBridges({
     isWater: isOverWater,
     groundY: roadYAt,
     pushRoad: (tier, corners) => streets.asphalt.quad(...corners),
   });
   group.add(bridges.group);
-  for (const { points, halfW } of bridges.paths) {
-    trafficPaths.unshift({ path: createPolylinePath(points), halfW });
+  for (const { points } of bridges.paths) {
     let due = 6;
     for (let i = 0; i < points.length - 1; i++) {
       const [a, b] = [points[i], points[i + 1]];
@@ -91,7 +82,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
       due -= len;
     }
   }
-  group.add(...streets.meshes());
+  group.add(...streets.meshes(), buildTunnelMouths(roads, roadYAt));
 
   // 2. Raised Métro line 6, from its two mapped tracks
   const tracks = (roadsData?.rail || []).filter((w) => w.r === 'subway' && w.p.length > 4 && /6/.test(w.n || ''));
@@ -103,55 +94,18 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     transitNightMats.push(...metroLine.nightMats);
   }
 
-  // 3. Animated European right-hand road traffic (InstancedMesh cars, 3 draw calls total)
-  const cars = [];
-  const carCount = Math.min(220, trafficPaths.length * 2);
-  for (let i = 0; i < carCount && trafficPaths.length > 0; i++) {
-    const tp = trafficPaths[i % trafficPaths.length];
-    const dir = i % 2 === 0 ? 1 : -1;
-    cars.push({
-      path: tp.path,
-      laneOff: Math.max(1.5, Math.min(3.2, tp.halfW * 0.42)),
-      t: (i * 0.193) % 1,
-      dir,
-      speed: (10 + (i % 5) * 2.2) / tp.path.length,
-    });
-  }
-
-  let carBodyInst = null;
-  let carCabinInst = null;
-  let carLightsInst = null;
-  if (cars.length > 0) {
-    const bodyGeo = new THREE.BoxGeometry(1.9, 0.85, 4.1);
-    bodyGeo.translate(0, 0.65, 0);
-    const cabinGeo = new THREE.BoxGeometry(1.65, 0.65, 2.2);
-    cabinGeo.translate(0, 1.35, -0.15);
-    const lightGeo = new THREE.BoxGeometry(1.5, 0.25, 4.16);
-    lightGeo.translate(0, 0.68, 0);
-
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.35 });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x26323e, roughness: 0.22, metalness: 0.55 });
-    const lightMat = new THREE.MeshStandardMaterial({
-      color: 0xfff2c2,
-      emissive: 0xffdf94,
-      emissiveIntensity: 0.15,
-      roughness: 0.3,
-    });
-    transitNightMats.push(lightMat);
-
-    carBodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, cars.length);
-    carCabinInst = new THREE.InstancedMesh(cabinGeo, cabinMat, cars.length);
-    carLightsInst = new THREE.InstancedMesh(lightGeo, lightMat, cars.length);
-    carBodyInst.castShadow = true;
-
-    const palette = [0xe8e6e1, 0x3b424c, 0x6b737c, 0x242930, 0x8d2b2b, 0x2e4a6b, 0xc9c2b6, 0x455a52];
-    const tmpC = new THREE.Color();
-    for (let i = 0; i < cars.length; i++) {
-      tmpC.setHex(palette[i % palette.length]);
-      carBodyInst.setColorAt(i, tmpC);
-    }
-    if (carBodyInst.instanceColor) carBodyInst.instanceColor.needsUpdate = true;
-    group.add(carBodyInst, carCabinInst, carLightsInst);
+  // 3. Cars that drive on from street to street, on the right (3 draw calls)
+  const traffic = buildTraffic({
+    roads,
+    bridgePaths: [...bridges.paths, alexandreRoad(getElevation)],
+    heightAt: roadYAt,
+    inBounds: (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 && Math.abs(z) <= WORLD_DEPTH / 2,
+    isWater: isOverWater,
+    skip: (r) => isSeineBridge(r) || crossesWater(r),
+  });
+  if (traffic) {
+    group.add(...traffic.meshes);
+    transitNightMats.push(traffic.lightMat);
   }
 
   // 4. Rideable Seine River Boat (Bateau-Mouche) & Métro Line 6 Train
@@ -187,34 +141,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
       boatBeamMats[i].opacity = beamOp;
     }
 
-    // Cars (European right-hand side of roadway)
-    if (carBodyInst) {
-      for (let i = 0; i < cars.length; i++) {
-        const c = cars[i];
-        if (playing) {
-          c.t += dt * c.speed * c.dir;
-          if (c.t >= 1) { c.t = 1; c.dir = -1; }
-          else if (c.t <= 0) { c.t = 0; c.dir = 1; }
-        }
-        c.path.getSegmentHeadingAt(c.t, c.dir, pPos, pNext);
-        const hx = pNext.x - pPos.x;
-        const hz = pNext.z - pPos.z;
-        const hl = Math.hypot(hx, hz) || 1;
-        // Right-hand side vector in XZ when facing (hx, hz) is (-hz, hx)
-        const rx = (-hz / hl) * c.laneOff;
-        const rz = (hx / hl) * c.laneOff;
-        dummy.position.set(pPos.x + rx, pPos.y, pPos.z + rz);
-        dummy.rotation.set(0, Math.atan2(hx, hz), 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        carBodyInst.setMatrixAt(i, dummy.matrix);
-        carCabinInst.setMatrixAt(i, dummy.matrix);
-        carLightsInst.setMatrixAt(i, dummy.matrix);
-      }
-      carBodyInst.instanceMatrix.needsUpdate = true;
-      carCabinInst.instanceMatrix.needsUpdate = true;
-      carLightsInst.instanceMatrix.needsUpdate = true;
-    }
+    traffic?.update(dt, playing);
 
     // Seine river boat
     if (playing) {
@@ -252,6 +179,50 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   }
 
   return { group, boat, metro, updateTransit, isNearMetro: metroLine ? metroLine.isNear : () => false };
+}
+
+/** Low walls around the end of a street that goes underground, with the roadway fading into the dark. */
+function buildTunnelMouths(roads, heightAt) {
+  const DEPTH = 16;
+  const group = new THREE.Group();
+  group.name = 'TunnelMouths';
+  const shade = { pos: [], alpha: [] };
+  const walls = [];
+  for (const { at, dir, w } of TUNNEL_MOUTHS) {
+    let [dx, dz] = dir || [0, 0];
+    if (!dir) {
+      const ends = roads.flatMap((r) => [[r.p[0], r.p[1]], [r.p[r.p.length - 1], r.p[r.p.length - 2]]]);
+      const [end, before] = ends.reduce((m, e) => (Math.hypot(e[0][0] - at[0], e[0][1] - at[1]) < Math.hypot(m[0][0] - at[0], m[0][1] - at[1]) ? e : m));
+      const len = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+      [dx, dz] = [(end[0] - before[0]) / len, (end[1] - before[1]) / len];
+    }
+    const spot = (along, side) => [at[0] + dx * along - dz * side, at[1] + dz * along + dx * side];
+    const lay = ([x, z], alpha) => { shade.pos.push(x, heightAt(x, z, 0.46), z); shade.alpha.push(0.05, 0.06, 0.08, alpha); };
+    const half = w / 2;
+    for (let k = 0; k < 4; k++) {
+      const [d0, d1] = [-DEPTH + (DEPTH * k) / 4, -DEPTH + (DEPTH * (k + 1)) / 4];
+      const [a0, a1] = [k / 4, (k + 1) / 4].map((f) => f * f * 0.97);
+      for (const [d, s, a] of [[d0, -half, a0], [d1, half, a1], [d1, -half, a1], [d0, -half, a0], [d0, half, a0], [d1, half, a1]]) lay(spot(d, s), a);
+    }
+    const turn = Math.atan2(dx, dz);
+    const wall = (along, side, width, height, length) => {
+      const [x, z] = spot(along, side);
+      walls.push(new THREE.BoxGeometry(width, height + 1, length).rotateY(turn).translate(x, heightAt(x, z) + (height - 1) / 2, z));
+    };
+    for (const e of [-1, 1]) wall(-DEPTH / 2, e * (half + 0.3), 0.6, 1.3, DEPTH);
+    wall(0.3, 0, w + 1.2, 1.9, 0.9);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(shade.pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(shade.alpha, 4));
+  const dark = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14,
+  }));
+  const stone = new THREE.Mesh(mergeGeometries(walls), new THREE.MeshStandardMaterial({ color: 0xc4b9a3, roughness: 0.86 }));
+  stone.castShadow = true;
+  stone.receiveShadow = true;
+  group.add(dark, stone);
+  return group;
 }
 
 function createSeineBoat(nightMats, beamMats) {

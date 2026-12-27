@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex, createFootprint } from './spatial.js';
 import { smoothStreets } from './streets.js';
+import { joinStreets } from './junctions.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
@@ -77,14 +78,16 @@ async function boot() {
     const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
     smoothStreets(roadsData);
     smoothStreets({ roads: gardens.paths });
-    const roadIndex = createRoadIndex(roadsData, inBounds);
-    const pathIndex = createRoadIndex({ roads: gardens.paths }, inBounds);
-    const buildingIndex = createBuildingIndex(buildingsData, inBounds);
-    const pierIndex = createPierIndex(roadsData, inBounds);
 
     // 1. Terrain, Seine river, limestone quay walls & geological slab skirt
     const terrain = buildTerrain(terrainData, { buildingsData, roadsData });
     scene.add(terrain.group);
+
+    joinStreets(roadsData, terrain.isWater, terrain.getElevation);
+    const roadIndex = createRoadIndex(roadsData, inBounds);
+    const pathIndex = createRoadIndex({ roads: gardens.paths }, inBounds);
+    const buildingIndex = createBuildingIndex(buildingsData, inBounds);
+    const pierIndex = createPierIndex(roadsData, inBounds);
 
     // 2. IGN BD TOPO Paris buildings with courtyards & zinc mansard roofs
     setProgress(66, `Raising ${buildingsData.count.toLocaleString()} buildings…`);

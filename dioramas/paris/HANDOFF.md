@@ -10,7 +10,7 @@
 ## Weak or Missing
 - **Sculptural statuary:** Hero sculptures (Pont Alexandre III Pegasi, Arc de Triomphe reliefs, Palais Garnier Apollo, Concorde fountain deities, Récipon quadrigas) are expressive low-poly silhouettes rather than high-poly carved statuary to stay well inside triangle and draw-call budgets.
 - **Lite mode headroom:** `?quality=lite` cuts triangles ~21% (`2.24M -> 1.77M`, staying under `1.80M` across all 5 themes, peaking at `1.78M` in `spring` and `christmas`). Further mobile savings would come from simplifying distant mansards or lowering lite tree count.
-- **Traffic & secondary paths:** Cars still turn round at dead ends; garden paths cover the main gardens only.
+- **Traffic & secondary paths:** Garden paths cover the main gardens only.
 
 ## Fixed in Review (2026-12-26)
 - Took in the San Francisco fixes merged after this branch started: the label loop that froze the page (`cur.sy = hit.sy + gap + 1` in `ui.js`), `keepAboveGround()` & `screenSpacePanning = false` in `controls.js`, and the tabbed phone menu (`data-group`).
@@ -33,11 +33,17 @@
 - **Themes:** Avenue Montaigne's lights followed a line that missed the avenue. Far bulbs are dimmed so the Champs-Élysées does not turn into one white glare. The flag under the Arc keeps its colours at night.
 - **Tested:** 1,500 moving frames with labels (Everyday and Christmas), both rides, all five themes. Safari, a real phone and real frame rates are still untested.
 
+## Bridge Ends and Traffic (2026-12-27)
+- **`junctions.js`:** `joinStreets()` runs before anything is placed beside the streets. It carries every road bridge on to its quay road where the map leaves a gap, and keeps the short underpasses at Pont d'Iéna on the surface. Seven mouths of longer tunnels (Alma, Cours la Reine, Concorde, Tuileries) have low walls and a darkening roadway instead of a blunt end.
+- **`traffic.js`:** cars follow a network of streets and bridges and pick their next street at each junction. They leave only at the edge of the model or in a tunnel, and another car comes in elsewhere. 220 cars, 110 in lite.
+- **Checked:** 10 simulated minutes at 30 steps a second: no car turned round, jumped or changed height suddenly, and cars crossed 15 of the 16 road bridges (all 16 are connected). Both ends of all 16 road bridges from above, 1,500 moving frames (Everyday and Christmas), both rides, five themes on desktop and phone size, Reduce Motion.
+- **Simplified:** the map data has no one-way streets, so cars use both directions everywhere. Cars don't wait for each other or stop at crossings. OpenStreetMap marks the real Pont d'Iéna as closed to private cars; here they still cross it.
+
 ## What Was Checked vs. Not Checked
 - **Checked:** Headless Chromium (Playwright + SwiftShader, serving local Three.js r164 because CDN DNS is disabled in this VM): post-render desktop & `?quality=lite` draw calls and triangles across all 5 themes, visual inspection of every upgraded landmark (day & night), all 5 themes, refreshed `images/paris/` assets, and homepage `/` Paris cutout alignment; `1440×900` UI buttons (River boat, Métro 6, Walk, Jetpack, Tour, Labels, Reset), `390×844` touch phone menu (`Scene`, `Camera`, `More`, 17 `data-group` controls), live rAF camera/labels tick (0 freezes), 0 Paris console/page errors, `scripts/qa_geometry.py` (0 failures), and `git diff main --stat` (changes confined to `dioramas/paris/` and `images/paris/`).
 - **Not checked:** Hardware GPU frame rate, physical phone touch gestures, and audible Web Audio output.
 
 ## Metrics
-- **Desktop, opening view (Everyday / peak theme):** 263 calls & 2,242,005 tris (`spring` peak: 265 calls & 2,252,949 tris; `christmas`: 272 calls & 2,249,460 tris; limits ~900 and 2.5M).
-- **Lite, 390×844 (Everyday / peak theme):** 263 calls & 1,771,508 tris (`spring` peak: 265 calls & 1,780,148 tris; `christmas`: 272 calls & 1,778,963 tris; limit 1.8M).
+- **Desktop, opening view (Everyday / peak theme):** 264 calls & 2,262,145 tris (`spring` peak: 2,273,089 tris; `autumn`: 309 calls; limits 900 and 2.5M).
+- **Lite, 390×844 (Everyday / peak theme):** 264 calls & 1,787,368 tris (`spring` peak: 1,796,008 tris; limit 1.8M).
 - **Compressed page download (without Three.js and fonts):** 1.41 MB (`~1.61 MB` with `cutout-13.webp`; limit 4 MB).

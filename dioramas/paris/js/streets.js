@@ -264,7 +264,7 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
     for (let i = 0; i < pts.length - 1; i++) {
       const [dx, dz, len] = direction(pts[i], pts[i + 1]);
       for (let d = gone ? 0 : 5; d < len - 2; d += 1.5) {
-        if (gone + d > 34) return;
+        if (gone + d > (r.link ? 60 : 34)) return;
         const [x, z] = [pts[i][0] + dx * d, pts[i][1] + dz * d];
         const clear = [-1, -0.5, 0, 0.5, 1].every((w) => [-1.8, 1.8].every((l) =>
           !isShared(r, x - dz * halfW * w + dx * l, z + dx * halfW * w + dz * l, 0.6)));
@@ -285,8 +285,10 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
       gone += len;
     }
   };
+  // Bridge ends first, so the limit on crossings never leaves them out
+  const inOrder = [...drawn.filter((r) => r.link), ...drawn.filter((r) => !r.link)];
   for (const tier of [1, 2]) {
-    for (const r of drawn) {
+    for (const r of inOrder) {
       // Traffic circles have no crossings on the ring itself
       if (r.t !== tier || /^(place|rond-point)/i.test(r.n || '')) continue;
       addCrossing(r, r.p, getRoadWidth(r) / 2);
