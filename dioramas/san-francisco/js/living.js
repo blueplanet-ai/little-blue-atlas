@@ -138,7 +138,7 @@ export function createBridgeTraffic(kit, mats) {
   const pose = new THREE.Object3D();
   function update(dt) {
     cars.forEach((c, i) => {
-      c.z = (c.z + c.dir * c.speed * dt + length) % length;
+      c.z = (((c.z + c.dir * c.speed * dt) % length) + length) % length;
       const westFade = THREE.MathUtils.smoothstep(c.z, 33, 54);
       const eastFade = THREE.MathUtils.smoothstep(length - c.z, 4, 24);
       const grow = westFade * eastFade;

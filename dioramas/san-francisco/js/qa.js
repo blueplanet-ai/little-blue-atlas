@@ -38,8 +38,8 @@ export const QA_SHOTS = [
   {
     id: 'bay_bridge_edge',
     label: '5. Bay Bridge East Edge',
-    latLon: [37.7892, -122.3880],
-    camOffset: [-240, 210, 260],
+    latLon: [37.7889, -122.3877],
+    camOffset: [-220, 195, 250],
   },
   {
     id: 'slab_corner',

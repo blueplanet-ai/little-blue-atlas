@@ -56,7 +56,7 @@ export function latLonToXZ(lat, lon) {
 export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 136, north: -168 };
 
 // Bay Bridge west span: where it meets each end, and the centre height of its two road decks
-export const BAY_BRIDGE = { west: [37.7869, -122.3924], east: [37.7901, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
+export const BAY_BRIDGE = { west: [37.78648, -122.39037], east: [37.7899, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
 
 export const LANDMARKS = [
   {
@@ -95,10 +95,10 @@ export const LANDMARKS = [
     id: 'bay-bridge',
     name: 'Bay Bridge (West Span)',
     subtitle: 'Embarcadero & Rincon Hill',
-    lat: 37.7888,
-    lon: -122.3882,
-    labelHeight: 140,
-    camOffset: [-260, 175, 280],
+    lat: 37.7886,
+    lon: -122.3881,
+    labelHeight: 155,
+    camOffset: [120, 170, 310],
     desc: 'Twin suspension spans linking Rincon Hill to Yerba Buena Island, carrying double-deck traffic above the Bay with shimmering evening cable lights.',
   },
   {
