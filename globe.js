@@ -49,6 +49,39 @@ const rgb = (c) => `rgb(${c.map(Math.round)})`;
 const mix = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * t) : a + (b - a) * t);
 const visible = (d) => geoDistance([d.lon, d.lat], [-rotation[0], -rotation[1]]) < 1.4;
 
+// Name tags: one per city, beside its pin. The chosen city gets its tag first; a tag with no
+// free spot stays hidden, and its pin can still be tapped.
+const tags = new Map(DIORAMAS.map((d) => {
+  const tag = el("button", { type: "button", textContent: d.name });
+  tag.addEventListener("click", () => pick(d));
+  return [d, tag];
+}));
+$("labels").append(...tags.values());
+
+function placeTags() {
+  const pins = new Map(DIORAMAS.filter(visible).map((d) => [d, projection([d.lon, d.lat])]));
+  const left = innerWidth <= 760 ? 4 : W * 0.44; // clear of the text on wide screens
+  const taken = [...pins].map(([d, [x, y]]) => ({ d, x: x - 11, y: y - 11, w: 22, h: 22 }));
+  const sizes = new Map(DIORAMAS.map((d) => [d, [tags.get(d).offsetWidth, tags.get(d).offsetHeight]]));
+  for (const d of [place, ...DIORAMAS.filter((other) => other !== place)]) {
+    const tag = tags.get(d), pin = pins.get(d), [w, h] = sizes.get(d);
+    const free = (a) => a.x >= left && a.x + w <= W - 4 && a.y >= 0 && a.y + h <= H
+      && ![0, 0.5, 1].some((u) => onSlab(a.x + w * u, a.y) || onSlab(a.x + w * u, a.y + h));
+    const clear = (a) => !taken.some((b) => b.d !== d && a.x < b.x + b.w + 3 && b.x < a.x + w + 3 && a.y < b.y + b.h + 3 && b.y < a.y + h + 3);
+    const spots = pin && [[15, -h / 2], [-15 - w, -h / 2], [-w / 2, 15], [-w / 2, -15 - h]]
+      .map(([dx, dy]) => ({ d, x: pin[0] + dx, y: pin[1] + dy, w, h }))
+      .filter(free);
+    // The chosen city keeps its tag even where neighbouring pins leave no clear spot
+    const spot = spots?.find(clear) ?? (d === place ? spots?.[0] : undefined);
+    if (spot) {
+      taken.push(spot);
+      tag.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+    }
+    tag.classList.toggle("on", !!spot);
+    tag.classList.toggle("current", d === place);
+  }
+}
+
 function draw() {
   if (!W || !land) return;
   projection.rotate(rotation);
@@ -70,7 +103,7 @@ function draw() {
     if (!visible(d)) continue;
     const [x, y] = projection([d.lon, d.lat]);
     if (d === place) {
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - size * 0.075);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - size * 0.2); // its top is behind the slab
       ctx.strokeStyle = PIN; ctx.lineWidth = 4; ctx.stroke();
     }
     ctx.beginPath(); ctx.arc(x, y, 8, 0, 7);
@@ -80,6 +113,7 @@ function draw() {
   lift.style.transform = `translate(${px - size * 0.473}px, ${py - size * 0.56}px)`;
   lift.style.opacity = visible(place) ? 1 : 0;
   $("return").hidden = visible(place);
+  placeTags();
 }
 
 function animate(duration, step) {
@@ -139,17 +173,33 @@ function choose(d) {
   showHour(label);
 }
 
-// What is under the pointer: a pin, or the raised slab.
+// Whether a point on the canvas falls on the raised slab, read from its picture's transparency.
+const probe = el("canvas", { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+function onSlab(x, y) {
+  const lift = $("lift"), img = lift.querySelector(".on");
+  if (!visible(place) || !img?.complete || !img.naturalWidth) return false;
+  const size = lift.offsetWidth, [px, py] = projection([place.lon, place.lat]);
+  const u = x - (px - size * 0.473), v = y - (py - size * 0.56);
+  if (u < 0 || v < 0 || u > size || v > lift.offsetHeight) return false;
+  probe.clearRect(0, 0, 1, 1);
+  probe.drawImage(img, -u, -v, size, lift.offsetHeight);
+  return probe.getImageData(0, 0, 1, 1).data[3] > 40;
+}
+
+// What is under the pointer: the raised slab, or the nearest pin.
 function hit(event) {
+  if (!land) return null;
   const box = canvas.getBoundingClientRect();
   const x = event.clientX - box.left, y = event.clientY - box.top;
-  const pin = DIORAMAS.find((d) => { const p = projection([d.lon, d.lat]); return visible(d) && Math.hypot(p[0] - x, p[1] - y) < 20; });
-  if (pin) return pin;
-  if (!visible(place)) return null;
-  const slab = $("lift").getBoundingClientRect(); // a diamond inside this box
-  const u = Math.abs(event.clientX - slab.left - slab.width / 2) / (slab.width / 2);
-  const v = Math.abs(event.clientY - slab.top - slab.height / 2) / (slab.height / 2);
-  return u + v < 0.95 ? place : null;
+  if (onSlab(x, y)) return place;
+  const away = (d) => { const p = projection([d.lon, d.lat]); return Math.hypot(p[0] - x, p[1] - y); };
+  return DIORAMAS.filter((d) => visible(d) && away(d) < 20).sort((a, b) => away(a) - away(b))[0] ?? null;
+}
+
+// The chosen city opens its diorama; any other city is brought to the front.
+function pick(d) {
+  if (d === place) location.href = linkTo(place, label);
+  else { choose(d); turnTo(facing(d)); }
 }
 
 let drag = null;
@@ -174,9 +224,7 @@ canvas.addEventListener("pointerup", (e) => {
   drag = null;
   goal = [...rotation];
   canvas.classList.remove("turning");
-  if (!target) return;
-  if (target === place) location.href = linkTo(place, label);
-  else { choose(target); turnTo(facing(target)); }
+  if (target) pick(target);
 });
 canvas.addEventListener("pointercancel", () => { drag = null; goal = [...rotation]; canvas.classList.remove("turning"); });
 canvas.addEventListener("keydown", (e) => {
@@ -217,6 +265,7 @@ try {
   $("hero").classList.add("has-globe");
   resize();
   addEventListener("resize", resize);
+  document.fonts.ready.then(draw); // the name tags change width with the font
   if (!calm) { rotation = [facing(place)[0] - 60, -14]; draw(); turnTo(facing(place), 1700); }
 } catch (error) {
   console.warn("The globe could not load", error);
