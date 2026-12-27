@@ -19,6 +19,7 @@ Little Blue Atlas is a static site of 3D city dioramas: plain ES modules and thr
 - No new libraries, frameworks or build tools.
 - Use only open-licence data, and textures and models you make yourself. Credit each data source in the city's help panel, its `README.md` and the root `README.md`.
 - Keep the site footer, `LICENSE.md` and the licence wording as they are.
+- Every page links the same three icon files: `atlas-icon.ico`, `atlas-icon.svg` and `atlas-touch-icon.png`. Copy the links from the Paris page on `main`. The `favicon.*` and `apple-touch-icon.png` files are only kept for old links. If the picture ever changes, give the files new names, because Safari keeps showing its saved copy.
 - Look up every name, date, height and position shown on screen. If you can't confirm one, leave it out.
 - Parts that were removed on purpose stay out. San Francisco has no Sea Lion Center.
 
