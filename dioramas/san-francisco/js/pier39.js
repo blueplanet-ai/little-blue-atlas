@@ -292,12 +292,12 @@ function localPiers(roadsData, p39) {
   }));
 }
 
-/** Centres of any mapped K-Dock floats outside our main 16-float organic haul-out cluster. */
+/** Centres of the mapped K-Dock floats (tops at local y = 0.2); the modelled ones in landmarks.js fill the gaps beside them. */
 export function kDockFloats(roadsData, p39) {
   return localPiers(roadsData, p39)
     .filter(({ n, p }) => !n && p.length === 4)
     .map(({ p }) => [(p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4])
-    .filter(([x, z]) => x > -112 && x < -58 && z > -158 && z < -136);
+    .filter(([x, z]) => x > -112 && x < -58 && z > -150 && z < -103);
 }
 
 /**
@@ -560,15 +560,18 @@ export function addBayEndVillage({
   }
 
   // Bright cobalt-blue arched canopy tunnel just NE of the Carousel (signature pop of color in Photo 2!)
+  const tunnelX = 10.8;
+  const tunnelZ = -128.5; // between the Carousel base and Lorenzo's
+  const tunnelYaw = -0.34;
   const blueTunnelMat = new THREE.MeshStandardMaterial({ color: 0x1f62b5, roughness: 0.42, metalness: 0.18, side: THREE.DoubleSide });
-  const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 10.2, 16, 1, true, 0, Math.PI), blueTunnelMat);
-  tunnel.rotation.z = Math.PI / 2;
-  tunnel.rotation.y = -0.34;
-  tunnel.position.set(11.4, deck + 2.05, -125.0);
+  const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 8, 16, 1, true, 0, Math.PI), blueTunnelMat);
+  tunnel.rotation.z = Math.PI / 2; // lies on its side, arch up
+  tunnel.rotation.y = Math.PI / 2 + tunnelYaw;
+  tunnel.position.set(tunnelX, deck + 2.0, tunnelZ);
   tunnel.castShadow = true;
   p39.add(tunnel);
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.24, 2.0, 10.2), whiteMat, 11.4 + side * 1.78 * Math.cos(0.34), deck + 1.0, -125.0 + side * 1.78 * Math.sin(0.34), -0.34);
+    add(new THREE.BoxGeometry(0.24, 2.0, 8), whiteMat, tunnelX + side * 1.78 * Math.cos(tunnelYaw), deck + 1.0, tunnelZ - side * 1.78 * Math.sin(tunnelYaw), tunnelYaw);
   }
 
   // Slender silver Bay Plunge drop tower just SW of the Carousel (animated ride car registered in animatedNodes!)
@@ -670,10 +673,10 @@ export function addPier39WaterfrontApproach({
     add(new THREE.PlaneGeometry(width, width * 0.1875), mat, x, y, z, ry);
   };
 
-  // --- 1. Embarcadero Pedestrian Overpass Skybridge (x = -22.5, z = 126..190, y = deck + 5.1) ---
+  // --- 1. Embarcadero Pedestrian Overpass Skybridge (x = -22.5, z = 126..210, y = deck + 5.1) ---
   const brX = -22.5;
   const brZStart = 126;
-  const brZEnd = 190;
+  const brZEnd = 210; // the mapped garage's front wall, across both the Embarcadero and Beach Street
   const brLen = brZEnd - brZStart;
   const brZMid = (brZStart + brZEnd) * 0.5;
   const brY = deck + 5.1; // clears F-Market streetcars & Embarcadero traffic by ~6 m!
@@ -696,16 +699,28 @@ export function addPier39WaterfrontApproach({
   }
   // Covered ribbed canopy roof strips
   add(new THREE.BoxGeometry(4.9, 0.18, brLen - 4), concreteMat, brX, brY + 3.42, brZMid, 0, true);
-  // 3 pairs of concrete support piers strictly off the Embarcadero asphalt (Pier 39, median, Garage sidewalk)
-  for (const pz of [132, 156, 182]) {
+  // Concrete support piers, all clear of the asphalt: the Embarcadero runs under z = 169..184, Beach Street under 189..202
+  for (const pz of [132, 149, 166, 186.5, 206.5]) {
     for (const side of [-1, 1]) {
       add(new THREE.CylinderGeometry(0.45, 0.52, brY + 1.6, 8), concreteMat, brX + side * 1.45, (brY - 1.6) * 0.5, pz, 0, true);
     }
   }
-  // Pier 39 Garage landing stair/elevator vestibule at z = 190
-  add(new THREE.BoxGeometry(7.2, 10.2, 7.2), concreteMat, brX, deck + 4.4, brZEnd + 3.4, 0, true);
-  add(new THREE.BoxGeometry(7.6, 0.45, 7.6), darkSteelMat, brX, deck + 9.65, brZEnd + 3.4);
-  addSign('PIER 39 GARAGE', '#1e4268', '#fff7e6', 5.8, brX, deck + 7.4, brZEnd - 0.3, Math.PI, 38);
+  addSign('PIER 39 GARAGE', '#1e4268', '#fff7e6', 4.6, brX, brY + 4.0, brZEnd - 9, Math.PI, 38);
+  // Stairs from the pier end of the bridge down to the Entrance Plaza
+  const stairTop = brY + 0.34;
+  const STAIR_STEPS = 18;
+  for (let k = 0; k < STAIR_STEPS; k++) {
+    const y = deck + (stairTop - deck) * (1 - (k + 1) / (STAIR_STEPS + 1));
+    add(new THREE.BoxGeometry(2.6, 0.2, 0.55), concreteMat, brX + 0.9, y - 0.1, brZStart - 0.25 - k * 0.5, 0, true);
+  }
+  const stairRun = STAIR_STEPS * 0.5;
+  const stairPitch = Math.atan2(stairTop - deck, stairRun);
+  for (const side of [-1, 1]) {
+    for (const [lift, mat, h] of [[-0.25, darkSteelMat, 0.35], [1.0, darkSteelMat, 0.12]]) {
+      const beam = add(new THREE.BoxGeometry(0.14, h, Math.hypot(stairRun, stairTop - deck)), mat, brX + 0.9 + side * 1.35, (stairTop + deck) / 2 + lift, brZStart - stairRun / 2);
+      beam.rotation.x = -stairPitch;
+    }
+  }
 
   // --- 2. Terracotta Brick Entrance Plaza & Circular Planter/Fountain ---
   const terraTex = createTerracottaPlazaTexture();
@@ -733,7 +748,7 @@ export function addPier39WaterfrontApproach({
   }
   const palmSpots = [
     [45, 118], [46, 102], [47, 88], [56, 116], [58, 98],
-    [54, 78], [52, 68], [26, 130], [-20, 122], [18, 130],
+    [54, 78], [52, 68], [26, 130], [-17.8, 124.4], [18, 130],
   ];
   const trunkMat = paint(0x7c644c, 0.92);
   const frondMat = new THREE.MeshStandardMaterial({ color: 0x3b7236, roughness: 0.82, side: THREE.DoubleSide });
@@ -1079,15 +1094,16 @@ export function addPier39Sights({
       }
     };
 
-    // East Marina 2-segment angled riprap & timber wave-screen breakwater (leaves Plaza de California mouth open)
-    addAngledBreakwater(44, -156, 144, -138, null, eastWallMat, 2.8, true);
-    addAngledBreakwater(144, -138, 174, 82, null, eastWallMat, 2.8, true);
+    // East Marina riprap & timber breakwater: along the mapped outer dock (G Dock), then south past the
+    // ends of the other docks, which reach x = 169 (leaves the Plaza de California mouth open)
+    addAngledBreakwater(76, -167, 185, -109, null, eastWallMat, 2.8, true);
+    addAngledBreakwater(185, -109, 182, 82, null, eastWallMat, 2.8, true);
     // West Pier 41 pale-concrete/timber breakwater arm extending NW (NO north wall blocking K-Dock!)
     addAngledBreakwater(-118, 8, -126, -104, westConcreteMat, eastWallMat, 2.8, false);
     scatter(new THREE.CylinderGeometry(0.32, 0.36, 4.2, 5), darkTimberMat, bwPiles);
 
     // Harbor entrance navigation beacon lights
-    for (const [bx, bz, col] of [[174, 82, 0x22c55e], [-126, -104, 0xef4444]]) {
+    for (const [bx, bz, col] of [[182, 82, 0x22c55e], [-126, -104, 0xef4444]]) {
       add(post(3.8, 0.16), darkTimberMat, bx, 1.8, bz);
       const beaconMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9 });
       nightMaterials.push({ mat: beaconMat, max: 2.2 });
