@@ -73,8 +73,7 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
   let cityHallFacadeMat = null;
   let cityHallLanternMat = null;
   let cityHallSpireMat = null;
-  let chBayMatA = null;
-  let chBayMatB = null;
+  const chBayMats = new Map();
   let lombardBushInstRef = null;
   const lombardBushDefaultHexes = [];
   let ghirSignMatRef = null;
@@ -804,18 +803,31 @@ float w2 = 0.5 + 0.5 * cos(col * 0.45 - uTime * 0.9 + row * 0.35);
 float spark = smoothstep(0.68, 0.98, sin(col * 1.9 + uTime * 1.4) * cos(row * 2.3 - uTime * 0.8));
 vec3 glowCol = mix(uThemeColorA, uThemeColorB, w1) * (0.45 + 0.55 * w2) + vec3(0.95, 0.96, 1.0) * spark * 0.65;
 if (uPatternMode > 0.5 && uPatternMode < 1.5) {
-  float hx = fract(vSfCrownUv.x * 4.0) * 2.0 - 1.0;
-  float hy = vSfCrownUv.y * 1.9 - 0.85;
-  float heart = pow(hx * hx + hy * hy - 0.34, 3.0) - hx * hx * hy * hy * hy;
-  float hMask = 1.0 - smoothstep(-0.02, 0.06, heart);
-  glowCol = mix(uThemeColorA * 0.45, uThemeColorB, hMask * (0.7 + 0.3 * sin(uTime * 2.4))) + vec3(1.0, 0.85, 0.92) * spark * 0.4;
+  float y6 = clamp(vSfCrownUv.y, 0.0, 0.999) * 6.0;
+  vec3 c0 = vec3(0.28, 0.02, 0.62); // violet (bottom)
+  vec3 c1 = vec3(0.02, 0.16, 0.88); // blue
+  vec3 c2 = vec3(0.01, 0.48, 0.06); // green
+  vec3 c3 = vec3(0.92, 0.72, 0.02); // yellow
+  vec3 c4 = vec3(0.96, 0.24, 0.01); // orange
+  vec3 c5 = vec3(0.86, 0.02, 0.02); // red (top)
+  vec3 rb = mix(c0, c1, smoothstep(0.92, 1.08, y6));
+  rb = mix(rb, c2, smoothstep(1.92, 2.08, y6));
+  rb = mix(rb, c3, smoothstep(2.92, 3.08, y6));
+  rb = mix(rb, c4, smoothstep(3.92, 4.08, y6));
+  rb = mix(rb, c5, smoothstep(4.92, 5.08, y6));
+  glowCol = rb * (0.58 + 0.14 * w2);
 } else if (uPatternMode > 1.5 && uPatternMode < 2.5) {
   float band = fract(vSfCrownUv.y * 4.0 + uTime * 0.14);
   vec3 cStrip = band < 0.35 ? uThemeColorA : (band < 0.66 ? vec3(0.96, 0.98, 1.0) : uThemeColorB);
   glowCol = cStrip * (0.65 + 0.35 * w2) + vec3(1.0) * smoothstep(0.75, 0.99, sin(col * 3.1 + uTime * 2.6) * cos(row * 3.7 - uTime * 1.8));
 } else if (uPatternMode > 2.5 && uPatternMode < 3.5) {
-  float strata = smoothstep(0.1, 0.9, vSfCrownUv.y + 0.14 * sin(vSfCrownUv.x * 18.84 + uTime * 0.5));
-  glowCol = mix(uThemeColorB, uThemeColorA, strata) * (0.6 + 0.4 * w2) + vec3(1.0, 0.88, 0.55) * spark * 0.45;
+  float yN = clamp(vSfCrownUv.y + 0.04 * sin(vSfCrownUv.x * 12.566 - uTime * 0.6), 0.0, 1.0);
+  vec3 navy = vec3(0.02, 0.09, 0.48);
+  vec3 white = vec3(0.68, 0.72, 0.80);
+  vec3 gold = vec3(0.88, 0.54, 0.03);
+  vec3 fw = mix(navy, white, smoothstep(0.36, 0.42, yN));
+  fw = mix(fw, gold, smoothstep(0.62, 0.68, yN));
+  glowCol = fw * (0.62 + 0.16 * w2) + vec3(0.95, 0.75, 0.25) * spark * 0.28;
 } else if (uPatternMode > 3.5 && uPatternMode < 4.5) {
   float curtain = 0.5 + 0.5 * sin(vSfCrownUv.x * 25.13 - uTime * 0.8 + vSfCrownUv.y * 4.0);
   float goldRibbon = smoothstep(0.72, 0.96, sin(vSfCrownUv.x * 12.56 + vSfCrownUv.y * 9.0 + uTime * 1.1));
@@ -1182,7 +1194,27 @@ diffuseColor.rgb *= mix(1.0, 0.22, uNight);`
             `#include <emissivemap_fragment>
 float st = clamp((vSpireY - 241.0) / 51.0, 0.0, 1.0);
 vec3 ledCol;
-if (abs(uMode - 2.0) < 0.25) {
+if (abs(uMode - 1.0) < 0.25) {
+  float s6 = st * 6.0;
+  vec3 p0 = vec3(0.46, 0.06, 0.68); // violet
+  vec3 p1 = vec3(0.06, 0.30, 0.92); // blue
+  vec3 p2 = vec3(0.04, 0.60, 0.16); // green
+  vec3 p3 = vec3(0.95, 0.80, 0.06); // yellow
+  vec3 p4 = vec3(0.96, 0.40, 0.04); // orange
+  vec3 p5 = vec3(0.90, 0.06, 0.06); // red
+  ledCol = mix(p0, p1, smoothstep(0.90, 1.10, s6));
+  ledCol = mix(ledCol, p2, smoothstep(1.90, 2.10, s6));
+  ledCol = mix(ledCol, p3, smoothstep(2.90, 3.10, s6));
+  ledCol = mix(ledCol, p4, smoothstep(3.90, 4.10, s6));
+  ledCol = mix(ledCol, p5, smoothstep(4.90, 5.10, s6));
+  ledCol *= 0.90 + 0.08 * sin(uTime * 1.4 - st * 4.0);
+} else if (abs(uMode - 3.0) < 0.25) {
+  // Fleet Week: crisp navy blue -> white -> gold bands (distinct from July 4)
+  ledCol = mix(uLow, uMid, smoothstep(0.35, 0.41, st));
+  ledCol = mix(ledCol, uHigh, smoothstep(0.61, 0.67, st));
+  float wave = 0.90 + 0.10 * sin(st * 12.0 - uTime * 2.2);
+  ledCol *= wave;
+} else if (abs(uMode - 2.0) < 0.25) {
   // July 4th: crisp patriotic stacked blue -> white -> red bands + celebratory shimmer
   ledCol = mix(uLow, uMid, smoothstep(0.305, 0.375, st));
   ledCol = mix(ledCol, uHigh, smoothstep(0.635, 0.705, st));
@@ -5067,21 +5099,18 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: chSpireMat, max: 1.25 });
 
     // Alternating illuminated recessed colonnade bay materials (deep architectural glass by day, rich saturated holiday bays at night)
-    chBayMatA = new THREE.MeshStandardMaterial({
-      color: 0x26384a,
-      roughness: 0.24,
-      metalness: 0.45,
-      emissive: 0xffdc96,
-      emissiveIntensity: 0.0,
-    });
-    chBayMatB = new THREE.MeshStandardMaterial({
-      color: 0x26384a,
-      roughness: 0.24,
-      metalness: 0.45,
-      emissive: 0xffdc96,
-      emissiveIntensity: 0.0,
-    });
-    nightMaterials.push({ mat: chBayMatA, max: 1.35 }, { mat: chBayMatB, max: 1.35 });
+    // Keyed `${oldIdx}_${rainbowIdx}` so non-Pride themes keep the exact 2-color alternation while Pride shows 6 distinct bands
+    for (const key of ['0_0', '1_1', '0_2', '1_3', '0_4', '1_5', '0_5']) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x26384a,
+        roughness: 0.24,
+        metalness: 0.45,
+        emissive: 0xffdc96,
+        emissiveIntensity: 0.0,
+      });
+      chBayMats.set(key, mat);
+      nightMaterials.push({ mat, max: 1.35 });
+    }
 
     const chArcadeMat = new THREE.MeshStandardMaterial({
       color: 0x2a2620,
@@ -5299,13 +5328,13 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // East (Polk St) & West (Van Ness Ave): 8 deep recessed wing bays + 3 central portico bays behind freestanding fluted Corinthian columns
     const wingBaySpec = [
-      [-48.0, 0], [-40.8, 1], [-33.6, 1], [-26.4, 0],
-      [26.4, 0], [33.6, 1], [40.8, 1], [48.0, 0],
+      [-48.0, '0_0'], [-40.8, '1_1'], [-33.6, '1_1'], [-26.4, '0_2'],
+      [26.4, '0_4'], [33.6, '1_5'], [40.8, '1_5'], [48.0, '0_5'],
     ];
-    const centerBaySpec = [[-8.6, 1], [0, 0], [8.6, 1]];
+    const centerBaySpec = [[-8.6, '1_3'], [0, '0_4'], [8.6, '1_5']];
     for (const side of [-1, 1]) {
-      for (const [wz, matIdx] of wingBaySpec) {
-        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 13.8, 4.8), matIdx === 0 ? chBayMatA : chBayMatB);
+      for (const [wz, matKey] of wingBaySpec) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 13.8, 4.8), chBayMats.get(matKey));
         bay.position.set(side * 43.2, 18.0, wz);
         const groundArch = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.6, 3.6), chArcadeMat);
         groundArch.position.set(side * 43.7, 5.4, wz);
@@ -5320,8 +5349,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
           ch.add(col);
         }
       }
-      for (const [wz, matIdx] of centerBaySpec) {
-        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14.8, 5.8), matIdx === 0 ? chBayMatA : chBayMatB);
+      for (const [wz, matKey] of centerBaySpec) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14.8, 5.8), chBayMats.get(matKey));
         bay.position.set(side * 43.4, 18.4, wz);
         const portal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 6.4, 5.2), chArcadeMat);
         portal.position.set(side * 43.8, 5.5, wz);
@@ -5330,10 +5359,10 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     }
 
     // North (McAllister) & South (Grove) end facades: 5 recessed bays framed by paired freestanding columns
-    const nsBays = [[-25, 0], [-12.5, 1], [0, 0], [12.5, 1], [25, 0]];
+    const nsBays = [[-25, '0_0'], [-12.5, '1_1'], [0, '0_2'], [12.5, '1_3'], [25, '0_4']];
     for (const sideZ of [-1, 1]) {
-      for (const [wx, matIdx] of nsBays) {
-        const bay = new THREE.Mesh(new THREE.BoxGeometry(7.2, 13.8, 0.9), matIdx === 0 ? chBayMatA : chBayMatB);
+      for (const [wx, matKey] of nsBays) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(7.2, 13.8, 0.9), chBayMats.get(matKey));
         bay.position.set(wx, 18.0, sideZ * 59.2);
         const gWin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 4.4, 0.9), chArcadeMat);
         gWin.position.set(wx, 5.4, sideZ * 59.7);
@@ -5441,7 +5470,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         drumColInst.setMatrixAt(colIdx++, dummy.matrix);
       }
       const midAng = ((i + 0.5) / 16) * Math.PI * 2;
-      const bay = new THREE.Mesh(new THREE.BoxGeometry(1.1, 13.4, 4.3), i % 2 === 0 ? chBayMatA : chBayMatB);
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(1.1, 13.4, 4.3), chBayMats.get(`${i % 2}_${i % 6}`));
       bay.position.set(Math.cos(midAng) * 16.45, 55.6, Math.sin(midAng) * 16.45);
       bay.rotation.y = -midAng;
       // Circular gilded attic oculus + scroll bracket
@@ -6875,7 +6904,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       coitShaftMatRef.emissive.setHex(themeId === 'christmas' ? 0xfff2d4 : ll.uplightHex);
     }
     if (coitLoggiaMatRef) {
-      const goldenLoggia = themeId === 'normal' || themeId === 'christmas' || themeId === 'thanksgiving';
+      const goldenLoggia = themeId === 'normal' || themeId === 'christmas' || themeId === 'fleetweek';
       coitLoggiaMatRef.emissive.setHex(goldenLoggia ? 0xffcf70 : ll.crownA);
     }
 
@@ -6891,30 +6920,62 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       }
       if (cityHallDomeMat) {
         cityHallDomeMat.color.setHex(themeId === 'christmas' ? 0x16a84c : 0x5c807c);
-        cityHallDomeMat.emissive.setHex(themeId === 'christmas' ? 0x14e05c : app.cityHallColors.dome);
+        cityHallDomeMat.emissive.setHex(
+          themeId === 'christmas' ? 0x14e05c
+            : themeId === 'pride' ? 0x7b2cbf
+            : themeId === 'fleetweek' ? 0x1a3fa8
+            : app.cityHallColors.dome
+        );
       }
       if (cityHallLanternMat) {
         cityHallLanternMat.color.setHex(themeId === 'christmas' ? 0xe64828 : 0xeee8d8);
-        cityHallLanternMat.emissive.setHex(themeId === 'christmas' ? 0xff6b2c : app.cityHallColors.drum);
+        cityHallLanternMat.emissive.setHex(
+          themeId === 'christmas' ? 0xff6b2c
+            : themeId === 'pride' ? 0xffd43b
+            : themeId === 'fleetweek' ? 0xf4f8ff
+            : app.cityHallColors.drum
+        );
       }
       if (cityHallSpireMat) {
         cityHallSpireMat.color.setHex(themeId === 'christmas' ? 0x1ae060 : 0xe6be4d);
-        cityHallSpireMat.emissive.setHex(themeId === 'christmas' ? 0x1aff6e : app.cityHallColors.dome);
+        cityHallSpireMat.emissive.setHex(
+          themeId === 'christmas' ? 0x1aff6e
+            : themeId === 'pride' ? 0xff5a20
+            : themeId === 'fleetweek' ? 0xffcc40
+            : app.cityHallColors.dome
+        );
       }
-      if (chBayMatA && chBayMatB) {
-        const bayPalettes = {
-          normal: [0x26384a, 0xffdc96, 0x26384a, 0xffdc96],
-          christmas: [0x0f8a42, 0x10c858, 0xa81c22, 0xd82830],
-          july4: [0x1d4fd8, 0x2f6ff0, 0xb8222a, 0xe0323a],
-          valentine: [0xd93870, 0xf24a84, 0xe684a8, 0xff9ec0],
-          thanksgiving: [0xd98a24, 0xf0a038, 0xb8481c, 0xd8602c],
-          lunar: [0xc81e1e, 0xe82e28, 0xd9a828, 0xf5be38],
-        };
-        const bp = bayPalettes[themeId] || bayPalettes.normal;
-        chBayMatA.color.setHex(bp[0]);
-        chBayMatA.emissive.setHex(bp[1]);
-        chBayMatB.color.setHex(bp[2]);
-        chBayMatB.emissive.setHex(bp[3]);
+      if (chBayMats.size > 0) {
+        if (themeId === 'pride') {
+          const prideBays = [
+            [0x9e1218, 0xe41e24], // red
+            [0xb84c08, 0xf57c10], // orange
+            [0xb89608, 0xf2cb18], // yellow
+            [0x0d6b24, 0x14a838], // green
+            [0x123cb8, 0x1c64ff], // blue
+            [0x5a1482, 0x9824d8], // violet
+          ];
+          for (const [key, mat] of chBayMats.entries()) {
+            const rainbowIdx = Number(key.split('_')[1]);
+            const [baseHex, emHex] = prideBays[rainbowIdx];
+            mat.color.setHex(baseHex);
+            mat.emissive.setHex(emHex);
+          }
+        } else {
+          const bayPalettes = {
+            normal: [0x26384a, 0xffdc96, 0x26384a, 0xffdc96],
+            christmas: [0x0f8a42, 0x10c858, 0xa81c22, 0xd82830],
+            july4: [0x1d4fd8, 0x2f6ff0, 0xb8222a, 0xe0323a],
+            fleetweek: [0x122a66, 0x1d4ab8, 0xb88618, 0xffc838],
+            lunar: [0xc81e1e, 0xe82e28, 0xd9a828, 0xf5be38],
+          };
+          const bp = bayPalettes[themeId] || bayPalettes.normal;
+          for (const [key, mat] of chBayMats.entries()) {
+            const oldIdx = key.startsWith('0_') ? 0 : 1;
+            mat.color.setHex(oldIdx === 0 ? bp[0] : bp[2]);
+            mat.emissive.setHex(oldIdx === 0 ? bp[1] : bp[3]);
+          }
+        }
       }
     }
 
