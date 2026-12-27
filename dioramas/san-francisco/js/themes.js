@@ -558,17 +558,28 @@ function buildFireboat() {
     { from: [0, 4.6, 11.5], dir: [0, 1], dist: 26, peak: 19 },
   ];
   for (const arc of nozzleArcs) {
-    const segs = 10;
     const dl = Math.hypot(arc.dir[0], arc.dir[1]);
-    const ux = arc.dir[0] / dl;
-    const uz = arc.dir[1] / dl;
-    for (let k = 0; k < segs; k++) {
-      const f = k / (segs - 1);
-      const px = arc.from[0] + ux * arc.dist * f;
-      const pz = arc.from[2] + uz * arc.dist * f;
-      const py = arc.from[1] + Math.sin(f * Math.PI) * arc.peak - f * 2.2;
-      const r = 0.55 + f * 1.95;
-      sprayParts.push(new THREE.SphereGeometry(r, 6, 5).translate(px, py, pz));
+    const [ux, uz] = [arc.dir[0] / dl, arc.dir[1] / dl];
+    // Four thin streams per nozzle that spread apart and fade out as they fall to the water
+    for (let k = 0; k < 4; k++) {
+      const spread = (k - 1.5) * 1.7;
+      const reach = arc.dist * (1 - k * 0.07);
+      const peak = arc.peak * (1 - (k % 2) * 0.12);
+      const pts = [];
+      for (let i = 0; i <= 12; i++) {
+        const f = i / 12;
+        pts.push(new THREE.Vector3(
+          arc.from[0] + ux * reach * f - uz * spread * f,
+          arc.from[1] * (1 - f) + Math.sin(f * Math.PI) * peak,
+          arc.from[2] + uz * reach * f + ux * spread * f,
+        ));
+      }
+      const stream = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.3, 5, false);
+      const count = stream.attributes.position.count;
+      const fade = new Float32Array(count * 4).fill(1);
+      for (let i = 0; i < count; i++) fade[i * 4 + 3] = 0.85 * (1 - 0.8 * stream.attributes.uv.getX(i));
+      stream.setAttribute('color', new THREE.BufferAttribute(fade, 4));
+      sprayParts.push(stream);
     }
   }
   return {
@@ -748,6 +759,18 @@ export function buildThemes({
           });
         }
       });
+
+      // Walkers in both outer lanes, between the boarding islands and the kerb, in loose groups
+      const laneStep = isLite ? 12 : 6;
+      for (const side of [-1, 1]) {
+        for (let d = 0; d < ROUTE_LEN; d += laneStep) {
+          if (noise(Math.floor(d / 42) + side * 31) < 0.25) continue;
+          for (const lat of [4.5, 5.4]) {
+            const n = noise(d * 0.37 + lat * 5 + side);
+            marchers.push({ d0: d + n * laneStep * 0.6, lat: side * lat, color: RAINBOW[Math.floor(n * 6) % 6], phase: n * 6.3, hasFlag: n > 0.6 });
+          }
+        }
+      }
 
       const marchHeadInst = new THREE.InstancedMesh(headLegGeo, flagMat, marchers.length);
       const marchTorsoInst = new THREE.InstancedMesh(torsoGeo, personMat, marchers.length);
@@ -944,7 +967,7 @@ export function buildThemes({
         { kind: 'large', length: 155, beam: 20, height: 10.6, x0: -340, style: 'large' },
         { kind: 'patrol', length: 88, beam: 12, height: 6.2, x0: -980, style: 'patrol' },
       ];
-      const sprayMat = new THREE.MeshBasicMaterial({ color: 0xf4faff, transparent: true, opacity: 0.72, depthWrite: false });
+      const sprayMat = new THREE.MeshBasicMaterial({ color: 0xf4faff, vertexColors: true, transparent: true, depthWrite: false });
       const paradeShips = paradeSpecs.map((spec) => {
         const vessel = new THREE.Group();
         const built = spec.kind === 'fireboat' ? buildFireboat() : buildNavalShip(spec);
@@ -1099,7 +1122,7 @@ export function buildThemes({
               const fy = surfaceY(fx, fz);
               const turn = Math.atan2(seg.seaX, seg.seaZ);
               if (placedFlags.length % 2 === 1) usFlagSpots.push({ x: fx, y: fy, z: fz, turn });
-              else sigFlagSpots.push({ x: fx, y: fy, z: fz, turn, color: SIGNAL_PALETTE[placedFlags.length % SIGNAL_PALETTE.length] });
+              else sigFlagSpots.push({ x: fx, y: fy, z: fz, turn });
             }
           }
 

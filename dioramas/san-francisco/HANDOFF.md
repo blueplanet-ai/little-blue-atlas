@@ -57,3 +57,9 @@
 | Fleet Week (`14:00`) | `1,054` calls (`+20`), `2,651,660` tris (`+14,526`) | `1,054` calls (`+20`), `2,066,700` tris (`+12,766`) |
 
 - **Compressed page download** (`dioramas/san-francisco/` excluding `scripts/`, `README.md`, `HANDOFF.md`, Three.js, and fonts): **`3.53 MB` gzipped** (`6.11 MB` raw; limit `4.00 MB`).
+
+## Review fixes (Claude, 2026-12-27)
+
+- Fleet Week: Embarcadero flagpoles and signal flags keep their own colours. An instance colour was multiplied over the painted colours, which turned poles black and white stripes dark.
+- Fleet Week: the fireboat's water is thin arching streams, not a row of balls.
+- Pride: groups of walkers fill both outer lanes of Market Street, 4.5 and 5.4 m from the centre, clear of the boarding islands and the kerb. Pride at the opening view is now about 2.81 million triangles on desktop, with the same 1,038 draw calls.
