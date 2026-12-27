@@ -8,6 +8,9 @@ import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 export const LANDMARK_EXCLUSIONS = [
   // 1. Sydney Opera House (Bennelong Point)
   { x0: 175, x1: 325, z0: -348, z1: -170 },
+  // 2. Sydney Harbour Bridge (4 granite pylons + cross-walls)
+  { x0: -332, x1: -268, z0: -550, z1: -498 },
+  { x0: -70, x1: -6, z0: -1052, z1: -1000 },
 ];
 
 function isExcluded(cx, cz) {

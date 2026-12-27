@@ -82,9 +82,7 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
   const roads = roadsData?.roads || [];
 
   const isHarbourBridgeCore = (r) => {
-    const name = (r.n || '').toLowerCase();
-    if (!name.includes('bradfield')) return false;
-    return r.p.some(([, z]) => z > -1200 && z < -320);
+    return r.p.some(([x, z]) => x > -360 && x < 25 && z > -1150 && z < -390);
   };
 
   const pushBoxSeg = (arr, x1, y1, z1, x2, y2, z2, halfW, thick) => {
