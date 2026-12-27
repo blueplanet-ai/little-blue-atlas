@@ -2466,7 +2466,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       horseInst.instanceMatrix.needsUpdate = true;
     });
 
-    // ORGANIC K-DOCK SEA LION & SEAL COLONY (16 staggered floats off the beveled Sea Lion Viewing Area)
+    // ORGANIC K-DOCK SEA LION & SEAL COLONY (11 staggered floats beside the mapped ones, off the beveled Sea Lion Viewing Area)
     const raftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94 });
     const pilingGeo = new THREE.CylinderGeometry(0.32, 0.36, 4.6, 6);
     const kDockSpecs = [
@@ -2478,18 +2478,13 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       // Cluster row 2
       { x: -67.8, z: -93, w: 8.0, l: 9.4, yaw: -0.06 },
       { x: -66.5, z: -104, w: 9.4, l: 10.8, yaw: 0.04 },
-      { x: -68.2, z: -116, w: 8.8, l: 10.0, yaw: -0.08 },
-      { x: -66.2, z: -128, w: 8.4, l: 9.2, yaw: 0.05 },
       // Cluster row 3
       { x: -77.6, z: -98, w: 8.6, l: 9.8, yaw: 0.07 },
-      { x: -76.8, z: -110, w: 9.0, l: 10.6, yaw: -0.04 },
-      { x: -78.4, z: -122, w: 8.2, l: 9.4, yaw: 0.06 },
+      { x: -77.4, z: -110, w: 7.6, l: 10.6, yaw: -0.04 },
+      { x: -78.0, z: -122, w: 6.6, l: 9.4, yaw: 0.06 },
       { x: -75.5, z: -134, w: 7.2, l: 8.2, yaw: -0.07 },
-      // Cluster row 4 (outer staggered floats)
+      // Outer float
       { x: -86.5, z: -95, w: 7.2, l: 8.4, yaw: -0.05 },
-      { x: -87.4, z: -106, w: 7.8, l: 9.6, yaw: 0.08 },
-      { x: -86.2, z: -118, w: 7.6, l: 8.8, yaw: -0.06 },
-      { x: -85.0, z: -129, w: 6.8, l: 7.8, yaw: 0.04 },
     ];
     const kPileSpots = [];
     kDockSpecs.forEach((f, idx) => {
@@ -2528,11 +2523,11 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     kDockSpecs.forEach((_, idx) => bargeInst.setColorAt(idx, tmpCol.setHex(floatTints[idx % floatTints.length])));
     p39.add(bargeInst);
 
-    // ~110 sculpted multi-part California sea lions & harbor seals across the 16 floats
+    // ~160 sculpted multi-part California sea lions & harbor seals: 6–8 on each big float, 2 on each mapped one
     const sealCoats = [0x9c7852, 0x7d5838, 0x59402e, 0x3d332c];
     const sealData = [];
     kDockSpecs.forEach((f, rIdx) => {
-      const count = 6 + (rIdx % 3); // 6–8 per float ≈ 110 total
+      const count = 6 + (rIdx % 3);
       for (let k = 0; k < count; k++) {
         const a = k * 2.399 + rIdx * 0.9;
         const rx = f.w * 0.36;
@@ -2555,7 +2550,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     kDockFloats(roadsData, p39).forEach(([fx, fz], f) => {
       for (let k = 0; k < 2; k++) {
         sealData.push({
-          sx: fx + (k - 0.5) * 1.1, sy: -0.9, sz: fz + ((f + k) % 2 - 0.5) * 1.2, yaw: f * 1.7 + k * 2.2,
+          sx: fx + (k - 0.5) * 0.8, sy: 0.24, sz: fz + (k - 0.5) * 3 + ((f % 3) - 1) * 0.4, yaw: f * 1.7 + k * 2.2,
           sc: 0.8 + ((f * 5 + k * 3) % 7) * 0.04, barking: (f + k) % 4 === 0, coat: sealCoats[(f + k) % sealCoats.length],
         });
       }
@@ -2630,10 +2625,11 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       side: THREE.DoubleSide,
       depthWrite: false,
     });
+    // [centre x, centre z, loop half-width, loop half-length], kept clear of every float, dock and breakwater
     const swimLoops = [
-      [-46, -78, 2.2, 4.5], [-58, -76, 4.5, 2.2], [-94, -92, 2.8, 4.5], [-94, -116, 2.8, 5.0],
-      [-74, -142, 4.5, 2.6], [-54, -146, 3.8, 2.6], [-98, -134, 3.0, 4.5], [-82, -74, 4.2, 2.4],
-      [-106, -108, 3.0, 6.0], [-64, -144, 3.8, 2.4],
+      [-46, -78, 2.2, 4.5], [-58, -76, 4.5, 2.2], [-94, -92, 2.8, 4.5], [-114, -116, 1.8, 6.0],
+      [-78, -152, 5.0, 2.0], [-54, -146, 3.8, 2.6], [-104, -141, 4.0, 2.5], [-82, -74, 4.2, 2.4],
+      [-103, -97, 4.0, 2.6], [-62, -153, 4.0, 2.2],
     ];
     const swimGeo = createSwimmingSeaLionGeometry();
     const wakeGeo = new THREE.PlaneGeometry(2.6, 5.4);

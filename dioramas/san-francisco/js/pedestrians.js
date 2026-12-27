@@ -120,13 +120,13 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   for (let i = 0; i < 8; i++) {
     const ox = -22.5 + ((i % 3) - 1) * 0.9;
     const [x1, z1] = pier39ToWorld(ox, 128);
-    const [x2, z2] = pier39ToWorld(ox, 188);
+    const [x2, z2] = pier39ToWorld(ox, 208);
     walkers.push({
       x1, z1, x2, z2,
       floorY: skybridgeY,
       t: (i * 0.13) % 1,
       dir: i % 2 === 0 ? 1 : -1,
-      speed: 1.55 / 60,
+      speed: 1.55 / 80,
       phase: i * 1.4,
       scale: 0.9 + (i % 3) * 0.05,
     });
