@@ -1154,7 +1154,7 @@ def fetch_osm_roads_rail_piers():
       way["man_made"~"^(pier|wharf|jetty)$"]({s},{w},{n},{e});
       relation["man_made"~"^(pier|wharf|jetty)$"]({s},{w},{n},{e});
     );
-    out tags geom;
+    out geom;
     """
     piers_data = query_overpass(ql_piers, cache_name="osm_piers")
     piers = []
@@ -1219,7 +1219,7 @@ def fetch_osm_parks_trees():
       way["landuse"~"^(grass|recreation_ground|meadow|village_green)$"]({s},{w},{n},{e});
       relation["landuse"~"^(grass|recreation_ground|meadow|village_green)$"]({s},{w},{n},{e});
     );
-    out tags geom;
+    out geom;
     """
     pdata = query_overpass(ql_parks, cache_name="osm_parks")
     parks = []
@@ -1447,7 +1447,7 @@ def fetch_osm_buildings(harbour_polys, roads_payload):
           relation["building:part"]({ts},{tw},{tn},{te});
           relation["type"="building"]({ts},{tw},{tn},{te});
         );
-        out tags geom;
+        out geom;
         """
         td = query_overpass(ql, cache_name=f"osm_bldg_{tname}")
         for el in td.get("elements", []):
@@ -1458,6 +1458,26 @@ def fetch_osm_buildings(harbour_polys, roads_payload):
                     if m.get("role") == "outline":
                         outline_ids.add((m.get("type"), m.get("ref")))
         print(f"  Tile {tname}: {len(td.get('elements', []))} elements (unique total {len(raw_elements)})")
+
+    # Fetch building relations with full member geometry (cached tiles used `out tags geom;`)
+    ql_rels = f"""
+    [out:json][timeout:120];
+    (
+      relation["building"]({s},{w},{n},{e});
+      relation["building:part"]({s},{w},{n},{e});
+      relation["type"="building"]({s},{w},{n},{e});
+    );
+    out geom;
+    """
+    rd = query_overpass(ql_rels, cache_name="osm_bldg_rels")
+    for el in rd.get("elements", []):
+        key = (el.get("type"), el.get("id"))
+        raw_elements[key] = el
+        if el.get("type") == "relation" and el.get("tags", {}).get("type") == "building":
+            for m in el.get("members", []):
+                if m.get("role") == "outline":
+                    outline_ids.add((m.get("type"), m.get("ref")))
+    print(f"  Building relations: {len(rd.get('elements', []))} (unique total {len(raw_elements)})")
 
     is_water = make_water_tester(harbour_polys)
     pier_indexed = [(ring_bbox(p["p"]), p["p"]) for p in roads_payload.get("piers", [])]
