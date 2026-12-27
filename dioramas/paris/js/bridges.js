@@ -30,6 +30,17 @@ export const BRIDGES = [
   { name: "Pont d'Arcole", a: [2311.9, 819.1], b: [2348.1, 743.7], w: 20, walk: 3.5, tier: 2, style: 'steel', spans: [1] },
 ];
 
+/** The centre line of a bridge. Some map lines stop short of the bank: both ends are carried on until they stand on land. */
+export function bridgeLine(spec, isWater) {
+  let [ax, az] = spec.a;
+  let [bx, bz] = spec.b;
+  const len = Math.hypot(bx - ax, bz - az);
+  const ux = (bx - ax) / len, uz = (bz - az) / len;
+  for (let i = 0; i < 25 && (isWater(ax, az) || isWater(ax - ux * 3, az - uz * 3)); i++) { ax -= ux; az -= uz; }
+  for (let i = 0; i < 25 && (isWater(bx, bz) || isWater(bx + ux * 3, bz + uz * 3)); i++) { bx += ux; bz += uz; }
+  return { a: [ax, az], b: [bx, bz], dir: [ux, uz] };
+}
+
 const BED_Y = -2.2;
 const smooth = (t) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 
@@ -92,13 +103,7 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
   for (const spec of BRIDGES) {
     const { style, w } = spec;
     const half = w / 2;
-    let [ax, az] = spec.a;
-    let [bx, bz] = spec.b;
-    const len0 = Math.hypot(bx - ax, bz - az);
-    const ux = (bx - ax) / len0, uz = (bz - az) / len0;
-    // Some map lines stop short of the bank: carry both ends on until they stand on land
-    for (let i = 0; i < 25 && (isWater(ax, az) || isWater(ax - ux * 3, az - uz * 3)); i++) { ax -= ux; az -= uz; }
-    for (let i = 0; i < 25 && (isWater(bx, bz) || isWater(bx + ux * 3, bz + uz * 3)); i++) { bx += ux; bz += uz; }
+    const { a: [ax, az], b: [bx, bz], dir: [ux, uz] } = bridgeLine(spec, isWater);
     const len = Math.hypot(bx - ax, bz - az);
     const at = (s, side, y) => [ax + ux * s - uz * side, y, az + uz * s + ux * side];
 
@@ -234,7 +239,9 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
 
     if (walk) {
       const pts = [];
-      for (let s = 0; s <= len; s += len / 16) { const [x, , z] = at(s, 0, 0); pts.push({ x, y: deckY(s) + 0.08, z }); }
+      for (let k = 0; k <= 16; k++) {
+        const s = (len * k) / 16;
+        const [x, , z] = at(s, 0, 0); pts.push({ x, y: deckY(s) + 0.08, z }); }
       paths.push({ points: pts, halfW: half - walk });
     }
   }

@@ -3,6 +3,19 @@ import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
 import { getAshlarTexture, applyUplightShader } from './shared.js';
 
+const DECK_Y = 8.4;
+const FLAT = 58.5; // half of the level part
+const REACH = { '-1': 90, 1: 83 }; // each approach stops at the kerb of its quay
+
+/** The roadway over the bridge, for the cars. */
+export function alexandreRoad(getElevation) {
+  const pos = latLonToXZ(48.86364, 2.31355);
+  const a = (-4.5 * Math.PI) / 180;
+  const at = (d, y) => ({ x: pos.x + d * Math.sin(a), y, z: pos.z + d * Math.cos(a) });
+  const street = (d) => { const p = at(d, 0); return at(d, getElevation(p.x, p.z) + 0.37); };
+  return { points: [street(-REACH['-1']), at(-FLAT, DECK_Y + 0.47), at(FLAT, DECK_Y + 0.47), street(REACH[1])], halfW: 13 };
+}
+
 /**
  * Landmark 7: Pont Alexandre III (1896–1900 Exposition Universelle)
  * Verified facts:
@@ -61,14 +74,13 @@ export function buildPontAlexandreIII(getElevation) {
     roughness: 0.25,
   });
 
-  const deckY = 8.4; // Clears Seine water (y=0.65) by > 6.5 m under the central arch for river boats
+  const deckY = DECK_Y; // Clears Seine water (y=0.65) by > 6.5 m under the central arch for river boats
   const halfSpan = 56; // 112 m main clear span over the Seine
-  const halfTotal = 78; // 156 m total length including river-bank abutments
   const halfW = 19.8; // ~40 m wide Beaux-Arts bridge
 
   // 1. Roadway deck & wide stone pedestrian sidewalks (level past shore abutments, then smooth ramp to avenues)
-  const flat = 58.5;
-  const reach = { '-1': halfTotal + 12, 1: halfTotal + 5 }; // each approach stops at the kerb of its quay
+  const flat = FLAT;
+  const reach = REACH;
   const rampEnds = {};
   for (const sz of [-1, 1]) {
     const a = root.rotation.y;
