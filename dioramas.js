@@ -4,6 +4,8 @@
 
 const SITE = {
   name: "Little Blue Atlas",
+  // Follows the name in the browser tab and in bookmarks. Keep <title> in index.html the same.
+  tagline: "Interactive 3D models of cities",
   intro: "Real cities and landscapes, rebuilt as models you can turn, light and walk through in your browser.",
   sister: { name: "Blueprint Museum", url: "https://blueplanet-ai.github.io/blueprint-museum/" },
 };

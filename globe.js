@@ -15,7 +15,7 @@ const LIGHT = {
 };
 
 // Page text
-document.title = SITE.name;
+document.title = `${SITE.name}: ${SITE.tagline}`;
 document.querySelectorAll("[data-site-name]").forEach((n) => (n.textContent = SITE.name));
 document.querySelector("[data-site-intro]").textContent = SITE.intro;
 Object.assign(document.querySelector("[data-sister]"), { textContent: SITE.sister.name, href: SITE.sister.url });
