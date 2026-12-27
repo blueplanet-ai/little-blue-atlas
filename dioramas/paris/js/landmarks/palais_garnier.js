@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getPalaceFacadeTextures } from './shared.js';
+import { getAshlarTexture, getPalaceFacadeTextures, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 11: Palais Garnier (Opéra National de Paris, Charles Garnier, 1861–1875)
@@ -32,6 +32,7 @@ export function buildPalaisGarnier(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 48, span: 102, baseBoost: 1.10, topKeep: 0.28, roofDamp: 0.86 });
   const facadeMat = new THREE.MeshStandardMaterial({
     color: 0xe3d8c4,
     map: facadeMap,

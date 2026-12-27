@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 9: Place de la Concorde
@@ -49,6 +49,9 @@ export function buildConcorde(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 14, span: 220, baseBoost: 1.05, topKeep: 0.30, roofDamp: 0.88 });
+  applyUplightShader(pinkGraniteMat, { height: 32, span: 6, baseBoost: 1.25, topKeep: 0.45, roofDamp: 0.75 });
+  applyUplightShader(pedestalMat, { height: 10, span: 8, baseBoost: 1.15, topKeep: 0.35, roofDamp: 0.85 });
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xf2c641,
     roughness: 0.22,

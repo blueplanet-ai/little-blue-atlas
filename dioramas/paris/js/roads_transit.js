@@ -154,7 +154,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   }
 
   // 4. Rideable Seine River Boat (Bateau-Mouche) & Métro Line 6 Train
-  const boat = createSeineBoat(transitNightMats);
+  const boatBeamMats = [];
+  const boat = createSeineBoat(transitNightMats, boatBeamMats);
   const metro = createMetro6Train(transitNightMats);
   group.add(boat, metro);
 
@@ -178,6 +179,11 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     const glow = 0.12 + nightFactor * 1.65;
     for (let i = 0; i < transitNightMats.length; i++) {
       transitNightMats[i].emissiveIntensity = glow;
+    }
+    bridges.updateNight?.(nightFactor);
+    const beamOp = Math.pow(nightFactor, 1.4) * 0.24;
+    for (let i = 0; i < boatBeamMats.length; i++) {
+      boatBeamMats[i].opacity = beamOp;
     }
 
     // Cars (European right-hand side of roadway)
@@ -247,7 +253,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   return { group, boat, metro, updateTransit, isNearMetro: metroLine ? metroLine.isNear : () => false };
 }
 
-function createSeineBoat(nightMats) {
+function createSeineBoat(nightMats, beamMats) {
   const g = new THREE.Group();
   g.name = 'SeineRiverBoat';
   const hullMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.45, metalness: 0.15 });
@@ -278,6 +284,27 @@ function createSeineBoat(nightMats) {
   roof.position.set(0, 2.85, -0.5);
   g.add(hull, stripe, bow, cabin, roof);
   mergeStatic(g);
+
+  // Signature Parisian Bateau-Mouche twin evening floodlights sweeping the quays ahead
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0c4,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  beamMats.push(beamMat);
+  const beamGeo = new THREE.ConeGeometry(4.2, 26, 8, 1, true);
+  beamGeo.translate(0, -13, 0);
+  beamGeo.rotateX(-Math.PI / 2);
+  for (const sx of [-1, 1]) {
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(sx * 1.8, 2.55, 8.6);
+    beam.rotation.y = sx * 0.28;
+    beam.rotation.x = -0.04;
+    g.add(beam);
+  }
   return g;
 }
 

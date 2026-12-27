@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getPalaceFacadeTextures } from './shared.js';
+import { getAshlarTexture, getPalaceFacadeTextures, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 6: Grand Palais & Petit Palais (1900 Exposition Universelle)
@@ -32,6 +32,7 @@ export function buildGrandPetitPalais(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 32, span: 240, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.88 });
   const facadeMat = new THREE.MeshStandardMaterial({
     color: 0xe7decb,
     map: facadeMap,

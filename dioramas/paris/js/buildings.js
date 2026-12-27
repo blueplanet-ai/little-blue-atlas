@@ -202,7 +202,7 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
 
     const sa = signedAreaXZ(pts);
     const area = Math.abs(sa);
-    if (area < (isLite ? 48.0 : 5.0)) continue;
+    if (area < (isLite ? 62.0 : 14.0)) continue;
 
     const outer = sa > 0 ? pts.slice().reverse() : pts;
     const baseElev = getElevation(cx, cz);
@@ -271,7 +271,7 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
     const hasMansard =
       style !== 4 &&
       gutterH >= 7.5 &&
-      area >= (isLite ? 240.0 : 38.0) &&
+      area >= (isLite ? 260.0 : 68.0) &&
       spanMin >= 5.5;
 
     const roofCol = new THREE.Color(
@@ -341,8 +341,8 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
       }
 
       // Scatter iconic Parisian chimney stacks along larger mansard roofs
-      const chimStride = isLite ? 5 : 2;
-      if (i % chimStride === 0 && area >= 90 && chimneySpots.length < (isLite ? 1800 : 6500)) {
+      const chimStride = isLite ? 6 : 3;
+      if (i % chimStride === 0 && area >= 120 && chimneySpots.length < (isLite ? 1400 : 4200)) {
         const edgeIdx = i % deckOuter.length;
         const [ex1, ez1] = deckOuter[edgeIdx];
         const [ex2, ez2] = deckOuter[(edgeIdx + 1) % deckOuter.length];

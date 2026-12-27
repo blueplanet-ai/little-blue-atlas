@@ -27,11 +27,14 @@
 - **Themes (`themes.js`, `APPEARANCES` in `config.js`):** Everyday, Spring blossom, Bastille Day, Golden autumn, Christmas. Each theme's props are built the first time it is picked. `findAppearance()` sends old Valentine links to Spring blossom and Lunar New Year links to Everyday. Picking a theme shows its note.
 - **Still simplified:** Cars turn round at the end of their street. Garden paths cover the main gardens only.
 
+## City of Light & Landmark Upgrades (In Progress on `paris-city-of-light`)
+- **Phase 1 — Budget Reclaim & Night Illumination Engine:** Compacted Parisian tree crowns into a single two-lobe merged geometry (`environment.js`) and tuned tiny courtyard shed/chimney thresholds (`buildings.js`), reclaiming ~263K desktop triangles. Added reusable architectural floodlight uplight shader (`applyUplightShader` in `js/landmarks/shared.js`) across all 10 limestone landmarks so monuments keep crisp shadow depth at night instead of flat uniform glow; added single-draw-call `ParisNightHalos` (`js/night_halos.js`, wired in `js/landmarks.js`) for landmarks and Seine bridges; added Seine riverbank night reflection shimmer (`terrain.js`), bridge evening arch glow (`bridges.js`), and *Bateau-Mouche* twin bow searchlights (`roads_transit.js`). Verified with `qa_geometry.py` (0 failures) and Playwright desktop/lite visual checks (0 console errors).
+
 ## What Was Checked vs. Not Checked
-- **Checked:** Headless Chromium (Playwright + SwiftShader) on `http://localhost:8080/` and `/dioramas/paris/`: 0 console/page errors across home page (both pins, globe turning, 4 hours, Paris slab pin alignment), desktop `1440×900` (all 11 landmarks day & night, slab edges, both rides full loop, walk, jetpack, tour, all 6 seasons, share link restore), mobile `390×844` touch + `?quality=lite`, San Francisco regression check, `scripts/qa_geometry.py` (0 failures), and `git diff main --stat` (only allowed paths modified).
-- **Not checked:** Real hardware GPU frame rate, real touch gestures on a physical phone, audible Web Audio output (headless browser has no speaker), and live Open-Meteo network fetch during an interactive click (tested via code review only; no console errors on load).
+- **Checked:** Headless Chromium (Playwright + SwiftShader) on `http://localhost:8080/dioramas/paris/`: Phase 1 desktop (`234` calls, `2,226,019` tris) & `?quality=lite` (`234` calls, `1,755,414` tris), 0 console/page errors, visual night renders of Overview, Arc de Triomphe, Notre-Dame, and Pont Alexandre III/Seine, `scripts/qa_geometry.py` (0 failures).
+- **Not checked:** Real hardware GPU frame rate, physical phone touch gestures, and audible Web Audio output (headless environment has no speaker).
 
 ## Metrics
-- **Desktop, opening view:** 229 draw calls, 2,457,000 triangles, and up to 273 calls and 2.50M in a theme (limits about 900 and 2.5M).
-- **Lite, 390×844:** 229 draw calls, 1,780,585 triangles (limit 1.8M).
-- **Compressed page download (without Three.js and fonts):** 1.59 MB (limit 4 MB).
+- **Desktop, opening view:** 234 draw calls, 2,226,019 triangles (limits ~900 and 2.5M).
+- **Lite, 390×844:** 234 draw calls, 1,755,414 triangles (limit 1.8M).
+- **Compressed page download (without Three.js and fonts):** 1.39 MB (`~1.59 MB` with cutout; limit 4 MB).

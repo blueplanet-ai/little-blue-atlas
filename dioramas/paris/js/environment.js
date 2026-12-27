@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
@@ -248,13 +249,34 @@ void main() {
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
 
   const treeCount = treeCoords.length;
-  const puffGeo = isLite ? new THREE.OctahedronGeometry(3.8, 0) : new THREE.IcosahedronGeometry(3.8, 0);
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02 });
-  const canopyInst = new THREE.InstancedMesh(puffGeo, canopyMat, Math.max(1, treeCount * 2));
+  const paintShade = (rawGeo, shade) => {
+    const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+    g.deleteAttribute('uv');
+    const n = g.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    cols.fill(shade);
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return g;
+  };
+  const primaryLobe = (isLite ? new THREE.OctahedronGeometry(3.8, 0) : new THREE.SphereGeometry(3.8, 4, 3))
+    .scale(1.05, 0.96, 1.05)
+    .translate(0, 6.8, 0);
+  const sideLobe = new THREE.OctahedronGeometry(3.8, 0)
+    .scale(0.78, 0.72, 0.78)
+    .rotateX(0.5)
+    .rotateY(1.0)
+    .rotateZ(0.3)
+    .translate(1.9, 5.7, 0);
+  const canopyGeo = mergeGeometries([paintShade(primaryLobe, 1.04), paintShade(sideLobe, 0.90)], false);
+  primaryLobe.dispose();
+  sideLobe.dispose();
+
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.02 });
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, treeCount));
   canopyInst.castShadow = !isLite;
   canopyInst.receiveShadow = true;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, isLite ? 3 : 4, 1, true);
+  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, 3, 1, true);
   trunkGeo.translate(0, 2.2, 0);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b523e, roughness: 0.95 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeCount));
@@ -272,23 +294,10 @@ void main() {
     dummy.rotation.set(0, rot, 0);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
+    canopyInst.setMatrixAt(i, dummy.matrix);
 
     const species = i % 11 === 0 ? 4 : i % 4;
     treeSpecies.push(species);
-
-    // 2 sculpted Parisian plane/chestnut tree canopy puffs
-    const puffs = [
-      [0, 6.8, 0, 1.05],
-      [Math.cos(rot) * 1.9, 5.7, Math.sin(rot) * 1.9, 0.78],
-    ];
-    for (let p = 0; p < 2; p++) {
-      const [ox, oy, oz, ps] = puffs[p];
-      dummy.position.set(tx + ox * sc, ty + oy * sc, tz + oz * sc);
-      dummy.scale.set(sc * ps, sc * ps * 0.92, sc * ps);
-      dummy.rotation.set(p * 0.5, rot + p, p * 0.3);
-      dummy.updateMatrix();
-      canopyInst.setMatrixAt(i * 2 + p, dummy.matrix);
-    }
   }
   if (treeCount > 0) group.add(canopyInst, trunkInst);
 
@@ -299,15 +308,11 @@ void main() {
     return near ? i % 5 !== 0 : i % 13 === 0;
   });
   const tmpTreeCol = new THREE.Color();
-  const tmpPuffCol = new THREE.Color();
   function applyTreePalette(themeObj) {
     const { treePalette, blossom } = themeObj;
     for (let i = 0; i < treeCount; i++) {
       tmpTreeCol.setHex(blossom && isCherry[i] ? blossom[treeSpecies[i] % blossom.length] : treePalette[treeSpecies[i]]);
-      for (let p = 0; p < 2; p++) {
-        tmpPuffCol.copy(tmpTreeCol).multiplyScalar(p === 0 ? 1.04 : 0.92);
-        canopyInst.setColorAt(i * 2 + p, tmpPuffCol);
-      }
+      canopyInst.setColorAt(i, tmpTreeCol);
     }
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
     parkMat.color.setHex(themeObj.parkColor);

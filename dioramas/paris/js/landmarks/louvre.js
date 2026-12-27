@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 3: Palais du Louvre & Cour Napoléon Pyramid
@@ -41,6 +41,7 @@ export function buildLouvre(getElevation) {
     emissive: new THREE.Color(0xffcf88),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 34, span: 400, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.88 });
   const plazaMat = new THREE.MeshStandardMaterial({
     color: 0xd5cdb9,
     roughness: 0.92,

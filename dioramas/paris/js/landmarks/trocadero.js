@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 5: Palais de Chaillot & Jardins du Trocadéro (1937, Carlu, Boileau & Azéma)
@@ -36,6 +36,8 @@ export function buildTrocadero(getElevation) {
     emissive: new THREE.Color(0xffc878),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 28, span: 380, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.90 });
+  applyUplightShader(trimMat, { height: 28, span: 380, baseBoost: 0.85, topKeep: 0.18, roofDamp: 0.92 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x364656,
     emissive: new THREE.Color(0xffce7e),

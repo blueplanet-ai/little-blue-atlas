@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
+import { applyUplightShader } from './shared.js';
 
 /**
  * Landmark 2: Cathédrale Notre-Dame de Paris (1163–1345, Île de la Cité)
@@ -34,6 +35,8 @@ export function buildNotreDame(getElevation) {
     emissive: new THREE.Color(0xffc578),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 69, span: 128, baseBoost: 1.05, topKeep: 0.24, roofDamp: 0.86 });
+  applyUplightShader(stoneTrimMat, { height: 69, span: 128, baseBoost: 0.95, topKeep: 0.20, roofDamp: 0.90 });
   const recessMat = new THREE.MeshStandardMaterial({
     color: 0x4b433a,
     roughness: 0.94,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 7: Pont Alexandre III (1896–1900 Exposition Universelle)
@@ -29,6 +29,7 @@ export function buildPontAlexandreIII(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 28, span: 154, baseBoost: 1.15, topKeep: 0.35, roofDamp: 0.84 });
   const ironMat = new THREE.MeshStandardMaterial({
     color: 0x3b4744, // Deep Paris bronze-grey painted steelwork
     roughness: 0.45,

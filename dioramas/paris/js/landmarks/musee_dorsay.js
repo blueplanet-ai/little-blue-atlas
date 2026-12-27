@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getPalaceFacadeTextures } from './shared.js';
+import { getAshlarTexture, getPalaceFacadeTextures, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 10: Musée d'Orsay (Former Gare d'Orsay, Victor Laloux, 1900; Museum 1986)
@@ -32,6 +32,7 @@ export function buildMuseeDOrsay(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 32, span: 152, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.88 });
   const facadeMat = new THREE.MeshStandardMaterial({
     color: 0xe4d9c5,
     map: facadeMap,

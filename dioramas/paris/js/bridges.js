@@ -239,13 +239,35 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
     }
   }
 
-  const mat = (color, roughness, metalness = 0.03) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side: THREE.DoubleSide });
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0xb5a991, roughness: 0.9, metalness: 0.03, side: THREE.DoubleSide,
+    emissive: new THREE.Color(0xffc978), emissiveIntensity: 0.0,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xc4b9a3, roughness: 0.84, metalness: 0.03, side: THREE.DoubleSide,
+    emissive: new THREE.Color(0xffd28c), emissiveIntensity: 0.0,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x55665f, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide,
+    emissive: new THREE.Color(0xffca7a), emissiveIntensity: 0.0,
+  });
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0xb4ab99, roughness: 0.92, metalness: 0.03, side: THREE.DoubleSide,
+  });
   for (const m of [
-    stone.mesh('SeineBridgeStone', mat(0xb5a991, 0.9)),
-    trim.mesh('SeineBridgeParapets', mat(0xc4b9a3, 0.84)),
-    steel.mesh('SeineBridgeSteel', mat(0x55665f, 0.55, 0.35)),
-    floor.mesh('SeineBridgePavements', mat(0xb4ab99, 0.92)),
+    stone.mesh('SeineBridgeStone', stoneMat),
+    trim.mesh('SeineBridgeParapets', trimMat),
+    steel.mesh('SeineBridgeSteel', steelMat),
+    floor.mesh('SeineBridgePavements', floorMat),
   ]) if (m) group.add(m);
-  return { group, paths };
+
+  function updateNight(nightFactor) {
+    const g = Math.pow(nightFactor, 1.3);
+    stoneMat.emissiveIntensity = g * 0.22;
+    trimMat.emissiveIntensity = g * 0.14;
+    steelMat.emissiveIntensity = g * 0.12;
+  }
+
+  return { group, paths, updateNight };
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 4: Arc de Triomphe de l'Étoile (Place Charles de Gaulle, 1806–1836, Jean Chalgrin)
@@ -48,6 +48,9 @@ export function buildArcDeTriomphe(getElevation) {
     emissive: new THREE.Color(0xffd28a),
     emissiveIntensity: 0.0,
   });
+  applyUplightShader(stoneMat, { height: 50, span: 45, baseBoost: 1.15, topKeep: 0.25, roofDamp: 0.85 });
+  applyUplightShader(trimMat, { height: 50, span: 45, baseBoost: 1.0, topKeep: 0.22, roofDamp: 0.88 });
+  applyUplightShader(reliefMat, { height: 50, span: 45, baseBoost: 1.3, topKeep: 0.42, roofDamp: 0.82 });
   const plazaMat = new THREE.MeshStandardMaterial({
     color: 0xcbc4b6,
     roughness: 0.92,
