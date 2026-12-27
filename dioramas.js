@@ -8,6 +8,13 @@ const SITE = {
   sister: { name: "Blueprint Museum", url: "https://blueplanet-ai.github.io/blueprint-museum/" },
 };
 
+//
+// Cutouts are 1616 x 804 WebP, all taken the same way so every slab sits level above the globe:
+// - A long lens from far away: about 2.4 x the slab's diagonal, 26.8 degrees above the horizon,
+//   aimed at the slab's centre. The normal opening camera is too close and makes a slab look tilted.
+// - Turned so the slab's left and right corners are at the same height. Paris (5.1 x 3.0 km) is seen
+//   from 31 degrees west of south; a square slab from close to its corner.
+// - Scaled so the slab spans x = 4 to 1609, with its lowest corner at y = 798.
 const DIORAMAS = [
   {
     id: "paris",
