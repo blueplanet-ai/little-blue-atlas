@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { createNightHalos } from './night_halos.js';
+import { buildOperaHouse } from './landmarks/opera_house.js';
 
 /**
  * Hero landmarks coordinator for Sydney Harbour.
  * Individual landmarks are added one at a time in Phase 3 under js/landmarks/.
  */
-export function buildLandmarks(_getElevation, _roadsData = null, _buildingIndex = null) {
+export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex = null) {
   const group = new THREE.Group();
   group.name = 'SydneyLandmarksGroup';
 
@@ -29,8 +30,7 @@ export function buildLandmarks(_getElevation, _roadsData = null, _buildingIndex 
     }
   }
 
-  // Phase 3 landmarks will be registered here in strict Part A order.
-  void register;
+  register(buildOperaHouse(getElevation));
 
   const nightHalos = createNightHalos(haloSpots.length ? haloSpots : [{ position: [0, -200, 0], radius: 1, color: 0x000000, strength: 0 }]);
   group.add(nightHalos.points);

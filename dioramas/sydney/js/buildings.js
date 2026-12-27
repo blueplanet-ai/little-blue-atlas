@@ -5,7 +5,10 @@ import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
  * Exclusions added incrementally as each Phase 3 landmark is built.
  * Each entry: { x, z, r } or { x0, x1, z0, z1 }.
  */
-export const LANDMARK_EXCLUSIONS = [];
+export const LANDMARK_EXCLUSIONS = [
+  // 1. Sydney Opera House (Bennelong Point)
+  { x0: 175, x1: 325, z0: -348, z1: -170 },
+];
 
 function isExcluded(cx, cz) {
   for (let i = 0; i < LANDMARK_EXCLUSIONS.length; i++) {

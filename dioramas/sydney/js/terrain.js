@@ -467,8 +467,8 @@ export function buildTerrain(terrainData, context = {}) {
   };
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.14,
-    metalness: 0.28,
+    roughness: 0.28,
+    metalness: 0.12,
     transparent: true,
     opacity: 0.94,
   });
