@@ -814,13 +814,17 @@ export function buildThemes({
           for (const fl of floats) {
             const d = (fl.d0 + elapsed * SPEED) % ROUTE_LEN;
             const p = route.sampleAt(d);
-            const pAhead = route.sampleAt(Math.min(ROUTE_LEN, d + 6));
             const y = Math.max(0.85, heightAt(p.x, p.z)) + 0.55;
-            const yAhead = Math.max(0.85, heightAt(pAhead.x, pAhead.z)) + 0.55;
+            if (d + 6 <= ROUTE_LEN) {
+              const pAhead = route.sampleAt(d + 6);
+              const yAhead = Math.max(0.85, heightAt(pAhead.x, pAhead.z)) + 0.55;
+              targetVec.set(pAhead.x, yAhead, pAhead.z);
+            } else {
+              targetVec.set(p.x + p.fx * 6, y, p.z + p.fz * 6);
+            }
             const fade = endFade(d);
             fl.mesh.visible = fade > 0.01;
             fl.mesh.position.set(p.x, y, p.z);
-            targetVec.set(pAhead.x, yAhead, pAhead.z);
             fl.mesh.lookAt(targetVec);
             fl.mesh.scale.setScalar(fade);
           }
@@ -830,12 +834,16 @@ export function buildThemes({
           for (let i = 0; i < LONG_SEGS; i++) {
             const sd = (flagCenter + (i - (LONG_SEGS - 1) * 0.5) * LONG_SEG_LEN + ROUTE_LEN) % ROUTE_LEN;
             const p = route.sampleAt(sd);
-            const pAhead = route.sampleAt(Math.min(ROUTE_LEN, sd + 4));
             const y = Math.max(0.85, heightAt(p.x, p.z)) + 2.05;
-            const yAhead = Math.max(0.85, heightAt(pAhead.x, pAhead.z)) + 2.05;
-            const fade = endFade(sd);
             dummy.position.set(p.x, y, p.z);
-            dummy.lookAt(pAhead.x, yAhead, pAhead.z);
+            if (sd + 4 <= ROUTE_LEN) {
+              const pAhead = route.sampleAt(sd + 4);
+              const yAhead = Math.max(0.85, heightAt(pAhead.x, pAhead.z)) + 2.05;
+              dummy.lookAt(pAhead.x, yAhead, pAhead.z);
+            } else {
+              dummy.lookAt(p.x + p.fx * 4, y, p.z + p.fz * 4);
+            }
+            const fade = endFade(sd);
             dummy.scale.set(fade, fade, fade);
             dummy.updateMatrix();
             longFlagInst.setMatrixAt(i, dummy.matrix);
@@ -902,7 +910,6 @@ export function buildThemes({
           across, 0, back + 3.2, across - 5.8, -0.1, back - 5.2, across + 5.8, -0.1, back - 5.2,
         ], 3));
         wings.computeVertexNormals();
-        wings.setAttribute('uv', new THREE.Float32BufferAttribute(6, 2));
         const tailL = new THREE.BoxGeometry(0.22, 2.4, 2.8).rotateZ(0.35).translate(across - 1.15, 1.25, back - 5.4);
         const tailR = new THREE.BoxGeometry(0.22, 2.4, 2.8).rotateZ(-0.35).translate(across + 1.15, 1.25, back - 5.4);
         jetGeos.push(paint(fuselage, 0xc6ced6), paint(canopy, 0x36424e), paint(wings, 0xbec7d0), paint(tailL, 0xbec7d0), paint(tailR, 0xbec7d0));
@@ -1007,10 +1014,13 @@ export function buildThemes({
         rope.translate(mid.x, mid.y, mid.z);
         gwParts.push(paint(rope, 0x262c32));
       }
-      visiting.add(new THREE.Mesh(mergeGeometries(gwParts), paintedMat));
+      const gangwayGroup = new THREE.Group();
+      gangwayGroup.position.set(553, WATER_Y, -1323);
+      gangwayGroup.rotation.y = visitYaw;
+      gangwayGroup.add(new THREE.Mesh(mergeGeometries(gwParts), paintedMat));
       const visitingLights = createOutlineLights(visitingBuilt.lightPts);
       visiting.add(visitingLights.points);
-      props.add(visiting);
+      props.add(visiting, gangwayGroup);
 
       // 4. Embarcadero US flags, signal flags, and waterfront spectators (Pier 27 to Pier 39)
       const inlandPt = latLonToXZ(37.795356, -122.407979);
@@ -1087,7 +1097,7 @@ export function buildThemes({
               const [fx, fz] = spot;
               placedFlags.push({ x: fx, z: fz, r: 1.5 });
               const fy = surfaceY(fx, fz);
-              const turn = Math.atan2(seg.seaX, seg.seaZ) + Math.PI * 0.5;
+              const turn = Math.atan2(seg.seaX, seg.seaZ);
               if (placedFlags.length % 2 === 1) usFlagSpots.push({ x: fx, y: fy, z: fz, turn });
               else sigFlagSpots.push({ x: fx, y: fy, z: fz, turn, color: SIGNAL_PALETTE[placedFlags.length % SIGNAL_PALETTE.length] });
             }
