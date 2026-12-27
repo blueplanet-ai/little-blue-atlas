@@ -401,19 +401,24 @@ export function addPier39Sights({
     cg.castShadow = true;
   }
 
-  // Twin curved exterior stair flights hugging the Carousel base up to its second level
+  // Twin curved stairs that start on the deck, clear the carousel base and end at its second level
   const brassRailMat = new THREE.MeshStandardMaterial({ color: 0xd9b14e, roughness: 0.35, metalness: 0.6 });
+  const CAROUSEL_STEPS = 15;
   for (const side of [-1, 1]) {
-    const startA = side * 0.55;
-    const endA = side * 1.48;
-    const stairR = 9.85;
-    for (let k = 0; k < 10; k++) {
-      const f = k / 9;
-      const a = startA + (endA - startA) * f;
-      const sy = deck + 1.4 + f * 3.1;
-      add(new THREE.BoxGeometry(1.5, 0.24, 0.85), deckWoodMat, Math.sin(a) * stairR, sy, -110 + Math.cos(a) * stairR, a);
-      add(post(0.95, 0.06), brassRailMat, Math.sin(a) * (stairR + 0.68), sy + 0.52, -110 + Math.cos(a) * (stairR + 0.68));
+    const rail = [];
+    for (let k = 0; k < CAROUSEL_STEPS; k++) {
+      const f = k / (CAROUSEL_STEPS - 1);
+      const a = side * (0.5 + f * 1.0);
+      const sin = Math.sin(a);
+      const cos = Math.cos(a);
+      const r = 10.5 - f * 1.5;
+      const top = 0.3 + f * 4.3; // above the deck
+      add(new THREE.BoxGeometry(0.95, 0.2, 1.5), deckWoodMat, sin * r, deck + top - 0.1, -110 + cos * r, a, true);
+      const outer = r + 0.65;
+      if (k % 2 === 0) add(post(top + 0.95, 0.06), brassRailMat, sin * outer, deck + (top + 0.95) / 2, -110 + cos * outer);
+      rail.push(new THREE.Vector3(sin * outer, deck + top + 0.95, -110 + cos * outer));
     }
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rail), 28, 0.07, 5), brassRailMat, 0, 0, 0);
   }
 
   // Patio umbrellas and tables: Wipeout, the Bay End pavilions and the overlook
@@ -509,26 +514,12 @@ export function addPier39Sights({
   scatter(new THREE.BoxGeometry(2.6, 2.0, 2.6), shopMat, dormers.map((o) => ({ ...o, color: 0xe9e2d4 })), true);
   scatter(createGableRoofGeometry(3.2, 1.1, 3.0), roofMat, dormers.map((o) => ({ ...o, y: o.y + 1.0, ry: Math.PI / 2, color: 0x66798a })));
 
-  // --- K-Dock: raised viewing deck behind the lower one + Sea Lion Center pavilion ---
+  // --- K-Dock: raised viewing deck behind the lower one ---
   add(scaleUV(new THREE.BoxGeometry(6, 1.9, 40), 0.7, 4.4), deckWoodMat, -31.4, deck + 0.95, -78);
   add(new THREE.BoxGeometry(0.16, 0.14, 40), railWoodMat, -34.2, deck + 2.95, -78);
   scatter(new THREE.BoxGeometry(0.16, 1.05, 0.16), railWoodMat, Array.from({ length: 11 }, (_, k) => ({ x: -34.2, y: deck + 2.45, z: -98 + k * 4 })));
   for (const [dz, k] of [[20.4, 0], [21.1, 1], [-20.4, 0], [-21.1, 1]]) {
     add(new THREE.BoxGeometry(6, 1.2 - k * 0.55, 0.7), darkTimberMat, -31.4, deck + (0.6 - k * 0.27), -78 + dz);
-  }
-
-  // Sea Lion Center interpretive pavilion seated on the raised K-Dock deck
-  {
-    const slX = -30.5;
-    const slZ = -66;
-    const slBaseY = deck + 1.9;
-    add(new THREE.BoxGeometry(5.4, 3.8, 9.5), shopMat, slX, slBaseY + 1.9, slZ, 0, true);
-    const slWin = add(new THREE.BoxGeometry(0.2, 1.4, 7.6), glassMat, slX - 2.72, slBaseY + 2.1, slZ);
-    slWin.castShadow = false;
-    const slRoof = add(createGableRoofGeometry(6.4, 1.6, 10.4), roofMat, slX, slBaseY + 3.8, slZ, 0, true);
-    slRoof.material = roofMat.clone();
-    slRoof.material.color.setHex(0x3f7b8a);
-    addSign('SEA LION CENTER', '#1d4f63', '#e8f7fa', 6.4, slX - 2.85, slBaseY + 3.3, slZ, -Math.PI / 2, 42);
   }
 
   // --- Creosote-timber wave-attenuator breakwaters enclosing East & West Marinas ---
