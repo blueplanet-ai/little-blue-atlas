@@ -150,7 +150,7 @@ export const LANDMARKS = [
     lon: 2.33160,
     labelHeight: 62,
     aimHeight: 28,
-    camOffset: [-165, 115, 185],
+    camOffset: [75, 105, 220],
     desc: 'Charles Garnier’s Second Empire opera house opened in 1875, measuring 154.9 m long and rising 56 m to the apex of its flytower behind a copper-domed auditorium.',
   },
   {

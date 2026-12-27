@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getPalaceFacadeTextures, applyUplightShader } from './shared.js';
+import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 11: Palais Garnier (Opéra National de Paris, Charles Garnier, 1861–1875)
@@ -21,7 +21,7 @@ export function buildPalaisGarnier(getElevation) {
   // South main facade faces Place de l'Opéra & Avenue de l'Opéra (+15 deg east of south -> ry = +15 deg)
   root.rotation.y = (15.0 * Math.PI) / 180;
 
-  const { map: facadeMap, emissiveMap: facadeEmissive } = getPalaceFacadeTextures();
+  const { map: facadeMap, emissiveMap: facadeEmissive } = getScaledPalaceFacadeTextures();
   const ashlarTex = getAshlarTexture();
 
   const stoneMat = new THREE.MeshStandardMaterial({
@@ -32,7 +32,7 @@ export function buildPalaisGarnier(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
-  applyUplightShader(stoneMat, { height: 48, span: 102, baseBoost: 1.10, topKeep: 0.28, roofDamp: 0.86 });
+  const stoneUplight = applyUplightShader(stoneMat, { height: 48, span: 102, baseBoost: 1.12, topKeep: 0.30, roofDamp: 0.86 });
   const facadeMat = new THREE.MeshStandardMaterial({
     color: 0xe3d8c4,
     map: facadeMap,
@@ -43,12 +43,14 @@ export function buildPalaisGarnier(getElevation) {
     metalness: 0.04,
   });
   const marbleMat = new THREE.MeshStandardMaterial({
-    color: 0xc99c8c, // Rose marble accents on Second Empire loggia
-    roughness: 0.55,
+    color: 0xc99684, // Rose marble columns on Second Empire loggia
+    roughness: 0.52,
     metalness: 0.08,
+    emissive: new THREE.Color(0xffc896),
+    emissiveIntensity: 0.0,
   });
   const copperMat = new THREE.MeshStandardMaterial({
-    color: 0x5c9482, // Iconic verdigris green patinated copper dome & roofs
+    color: 0x56917d, // Iconic verdigris green patinated copper dome & roofs
     roughness: 0.42,
     metalness: 0.42,
     emissive: new THREE.Color(0x3a6c5e),
@@ -67,10 +69,10 @@ export function buildPalaisGarnier(getElevation) {
     emissiveIntensity: 0.0,
   });
   const recessMat = new THREE.MeshStandardMaterial({
-    color: 0x2c2824,
-    emissive: new THREE.Color(0xffb858),
+    color: 0x261e1a,
+    emissive: new THREE.Color(0xe88a2e),
     emissiveIntensity: 0.0,
-    roughness: 0.8,
+    roughness: 0.72,
   });
 
   // 1. Stepped grand stone base & south entrance staircase (154 m N-S × 72 m main width)
@@ -78,9 +80,14 @@ export function buildPalaisGarnier(getElevation) {
   basePlinth.position.set(0, 1.0, 0);
   basePlinth.receiveShadow = true;
   root.add(basePlinth);
+  for (let s = 0; s < 3; s++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(64 + s * 3.2, 0.75, 2.8), stoneMat);
+    st.position.set(0, 2.2 - s * 0.58, 76.6 + s * 2.2);
+    root.add(st);
+  }
 
-  // Main Palais body (south foyer to north administrative block)
-  const mainBody = new THREE.Mesh(new THREE.BoxGeometry(68, 28, 144), facadeMat);
+  // Main Palais body (south foyer to north administrative block) with scaled Beaux-Arts bays
+  const mainBody = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(68, 28, 144), 68, 144, 5.2), facadeMat);
   mainBody.position.set(0, 15.5, 0);
   mainBody.castShadow = true;
   mainBody.receiveShadow = true;
@@ -93,51 +100,111 @@ export function buildPalaisGarnier(getElevation) {
     const rotBase = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 17.5, 21, 16), stoneMat);
     rotBase.position.set(sx * 36, 12.0, 2);
     rotBase.castShadow = true;
+    const rotCornice = new THREE.Mesh(new THREE.CylinderGeometry(17.6, 17.2, 1.8, 16), stoneMat);
+    rotCornice.position.set(sx * 36, 22.8, 2);
     const rotDome = new THREE.Mesh(new THREE.SphereGeometry(16.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), copperMat);
-    rotDome.position.set(sx * 36, 22.5, 2);
-    root.add(rotBase, rotDome);
+    rotDome.position.set(sx * 36, 23.2, 2);
+    const rotFin = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.8, 6), goldMat);
+    rotFin.position.set(sx * 36, 32.2, 2);
+    root.add(rotBase, rotCornice, rotDome, rotFin);
   }
 
   // 3. Monumental South Facade facing Place de l'Opéra (z = +72, height 32 m)
-  const southFront = new THREE.Mesh(new THREE.BoxGeometry(72, 31.5, 12), stoneMat);
-  southFront.position.set(0, 17.2, 69);
-  southFront.castShadow = true;
-  root.add(southFront);
-  // 7 ground-floor entrance arches + grand upper loggia colonnade with rose marble columns
+  const southCore = new THREE.Mesh(new THREE.BoxGeometry(72, 31.5, 10.5), stoneMat);
+  southCore.position.set(0, 17.2, 68.5);
+  southCore.castShadow = true;
+  root.add(southCore);
+
+  // Continuous 7-arch ground-floor entrance arcade wall over warm recessed foyer
+  const arcShape = new THREE.Shape();
+  arcShape.moveTo(-36, 0);
   for (let i = -3; i <= 3; i++) {
-    const ax = i * 8.6;
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 10.5, 1.8), recessMat);
-    arch.position.set(ax, 7.5, 74.8);
-    root.add(arch);
-    // Paired Corinthian columns across the upper loggia
-    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.72, 12.5, 8), marbleMat);
-    col1.position.set(ax - 1.1, 20.0, 75.5);
-    const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.72, 12.5, 8), marbleMat);
-    col2.position.set(ax + 1.1, 20.0, 75.5);
-    root.add(col1, col2);
+    const ax = i * 8.8;
+    arcShape.lineTo(ax - 2.8, 0);
+    arcShape.lineTo(ax - 2.8, 7.2);
+    arcShape.absarc(ax, 7.2, 2.8, Math.PI, 0, true);
+    arcShape.lineTo(ax + 2.8, 0);
   }
-  // Gilded frieze & attic medallions + twin gilded corner winged Harmony/Poetry sculptures
-  const goldFrieze = new THREE.Mesh(new THREE.BoxGeometry(73.2, 2.2, 1.4), goldMat);
-  goldFrieze.position.set(0, 29.0, 75.4);
-  root.add(goldFrieze);
+  arcShape.lineTo(36, 0);
+  arcShape.lineTo(36, 13.0);
+  arcShape.lineTo(-36, 13.0);
+  arcShape.closePath();
+  const arcGeo = new THREE.ExtrudeGeometry(arcShape, { depth: 2.2, bevelEnabled: false, curveSegments: 8 });
+  const arcMesh = new THREE.Mesh(arcGeo, stoneMat);
+  arcMesh.position.set(0, 2.2, 73.6);
+  root.add(arcMesh);
+
+  // Warm recessed ground foyer & upper loggia glass behind the 7 bays
+  const foyerRecess = new THREE.Mesh(new THREE.BoxGeometry(62, 10.5, 0.8), recessMat);
+  foyerRecess.position.set(0, 7.6, 73.9);
+  const loggiaBack = new THREE.Mesh(new THREE.BoxGeometry(64, 12.2, 0.8), recessMat);
+  loggiaBack.position.set(0, 21.2, 73.9);
+  const midBalcony = new THREE.Mesh(new THREE.BoxGeometry(73.8, 1.6, 3.6), stoneMat);
+  midBalcony.position.set(0, 15.2, 74.6);
+  root.add(foyerRecess, loggiaBack, midBalcony);
+
+  // 8 pairs of rose-marble Corinthian columns across the grand upper loggia + 7 gilded composer medallions
+  for (let i = -3; i <= 3; i++) {
+    const ax = i * 8.8;
+    // Gilded oval composer medallion/bust above each loggia arch
+    const med = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.8, 10), goldMat);
+    med.rotation.x = Math.PI / 2;
+    med.position.set(ax, 25.8, 75.3);
+    root.add(med);
+    // Warm foyer lantern hanging in each ground arch
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), goldMat);
+    lamp.position.set(ax, 8.6, 74.6);
+    root.add(lamp);
+  }
+  for (let i = -4; i <= 3; i++) {
+    const px = i * 8.8 + 4.4;
+    for (const dx of [-0.95, 0.95]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.62, 11.4, 6), marbleMat);
+      col.position.set(px + dx, 21.4, 75.6);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 1.4), goldMat);
+      cap.position.set(px + dx, 27.3, 75.6);
+      root.add(col, cap);
+    }
+  }
+  // Gilded frieze & attic balustrade + sculpted gilded corner Harmony & Poetry winged groups
+  const goldFrieze = new THREE.Mesh(new THREE.BoxGeometry(73.4, 2.0, 1.8), goldMat);
+  goldFrieze.position.set(0, 29.2, 75.4);
+  const topAttic = new THREE.Mesh(new THREE.BoxGeometry(73.0, 2.8, 4.2), stoneMat);
+  topAttic.position.set(0, 32.0, 73.6);
+  root.add(goldFrieze, topAttic);
+
   for (const sx of [-1, 1]) {
-    const cornerSculpt = new THREE.Mesh(new THREE.ConeGeometry(2.6, 6.2, 6), goldMat);
-    cornerSculpt.position.set(sx * 32, 35.8, 72);
-    root.add(cornerSculpt);
+    const gx = sx * 32.2;
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.0, 4.4), stoneMat);
+    ped.position.set(gx, 34.0, 72.8);
+    const fig = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.25, 5.0, 6), goldMat);
+    fig.position.set(gx, 37.4, 72.8);
+    root.add(ped, fig);
+    for (const ws of [-1, 1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.6, 2.2), goldMat);
+      w.position.set(gx + ws * 1.4, 38.6, 72.2);
+      w.rotation.z = ws * -0.5;
+      root.add(w);
+    }
   }
 
-  // 4. Iconic Green Patinated Copper Auditorium Dome (z = +16, rising to ~46 m)
+  // 4. Iconic Green Patinated Copper Auditorium Dome (z = +16, rising to ~47 m) with 12 ribs
   const audDrum = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21.5, 9.0, 20), stoneMat);
   audDrum.position.set(0, 32.5, 16);
-  root.add(audDrum);
   const audDome = new THREE.Mesh(new THREE.SphereGeometry(20.2, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), copperMat);
   audDome.position.set(0, 36.8, 16);
   audDome.castShadow = true;
-  root.add(audDome);
-  // Gilded dome crown & vertical ribs
-  const domeCrown = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 5.0, 2.2, 12), goldMat);
-  domeCrown.position.set(0, 47.0, 16);
-  root.add(domeCrown);
+  const domeCrown = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 5.2, 2.4, 12), goldMat);
+  domeCrown.position.set(0, 47.2, 16);
+  const domeFinial = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.6, 8), goldMat);
+  domeFinial.position.set(0, 50.0, 16);
+  root.add(audDrum, audDome, domeCrown, domeFinial);
+  for (let i = 0; i < 6; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(20.35, 0.36, 4, 16, Math.PI), goldMat);
+    rib.rotation.y = (i / 6) * Math.PI;
+    rib.position.set(0, 36.8, 16);
+    root.add(rib);
+  }
 
   // 5. Towering 56 m Stage Flytower behind the Dome (z = -24, width 52 m, depth 34 m)
   const flytower = new THREE.Mesh(new THREE.BoxGeometry(52, 46, 34), stoneMat);
@@ -157,14 +224,26 @@ export function buildPalaisGarnier(getElevation) {
   flyRoof.castShadow = true;
   root.add(flyRoof);
 
-  // Gilded statue of Apollo lifting his lyre at the 56 m apex + twin Pegasi at pediment corners!
-  const apollo = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.0, 6.2, 8), goldMat);
-  apollo.position.set(0, 60.2, -7.2);
-  root.add(apollo);
+  // Sculpted Gilded Apollo lifting his Golden Lyre at the 56 m apex + twin Winged Pegasi at pediment corners!
+  const apBase = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 3.2), stoneMat);
+  apBase.position.set(0, 57.8, -7.2);
+  const apBody = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.35, 5.2, 6), goldMat);
+  apBody.position.set(0, 61.2, -7.2);
+  const apLyre = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.28, 5, 10), goldMat);
+  apLyre.position.set(0, 65.2, -7.2);
+  root.add(apBase, apBody, apLyre);
+
   for (const sx of [-1, 1]) {
-    const pegasus = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.4, 3.6), goldMat);
-    pegasus.position.set(sx * 25.0, 49.8, -7.2);
-    root.add(pegasus);
+    const px = sx * 25.0;
+    const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 3.2, 6), goldMat);
+    pBody.position.set(px, 49.4, -7.2);
+    pBody.rotation.z = sx * -0.65;
+    const pNeck = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.8, 0.8), goldMat);
+    pNeck.position.set(px + sx * 1.1, 51.0, -7.2);
+    const pWing = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.2, 2.2), goldMat);
+    pWing.position.set(px - sx * 0.4, 51.4, -7.2);
+    pWing.rotation.z = sx * 0.45;
+    root.add(pBody, pNeck, pWing);
   }
 
   // Dark slate roofs over northern administration wing
@@ -179,15 +258,18 @@ export function buildPalaisGarnier(getElevation) {
     const cfg = APPEARANCES[id]?.landmarkLights || APPEARANCES.normal.landmarkLights;
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
+    stoneUplight.uUplightMode.value = id === 'christmas' ? 1 : 0;
   }
 
-  function update(_elapsed, nightFactor) {
+  function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
-    stoneMat.emissiveIntensity = g * 0.30;
-    facadeMat.emissiveIntensity = g * 0.78;
-    recessMat.emissiveIntensity = g * 1.15;
-    copperMat.emissiveIntensity = g * 0.14;
-    goldMat.emissiveIntensity = g * 1.1;
+    stoneUplight.uUplightTime.value = elapsed;
+    stoneMat.emissiveIntensity = g * 0.32;
+    facadeMat.emissiveIntensity = g * 0.80;
+    marbleMat.emissiveIntensity = g * 0.28;
+    recessMat.emissiveIntensity = g * 0.68;
+    copperMat.emissiveIntensity = g * 0.16;
+    goldMat.emissiveIntensity = g * 1.2;
   }
 
   return { group: root, update, setAppearance };

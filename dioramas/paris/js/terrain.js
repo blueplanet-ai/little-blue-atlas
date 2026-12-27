@@ -577,6 +577,8 @@ diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
       for (const [x, z] of pts) { cx += x; cz += z; }
       cx /= pts.length;
       cz /= pts.length;
+      // Place de la Concorde's twin fountains are modelled in 3D in concorde.js
+      if (Math.hypot(cx - 174.3, cz + 330.6) < 80) continue;
       const by = getElevation(cx, cz);
       if (by < 1.5) continue;
       let sa = 0;

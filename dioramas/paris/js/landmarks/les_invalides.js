@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getPalaceFacadeTextures, applyUplightShader } from './shared.js';
+import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 8: Hôtel National des Invalides & Dôme des Invalides (1671–1706)
@@ -21,7 +21,7 @@ export function buildLesInvalides(getElevation) {
   // Aligns along Esplanade des Invalides -> Pont Alexandre III (+4.5 deg east of north -> ry = -4.5 deg)
   root.rotation.y = (-4.5 * Math.PI) / 180;
 
-  const { map: facadeMap, emissiveMap: facadeEmissive } = getPalaceFacadeTextures();
+  const { map: facadeMap, emissiveMap: facadeEmissive } = getScaledPalaceFacadeTextures();
   const ashlarTex = getAshlarTexture();
 
   const stoneMat = new THREE.MeshStandardMaterial({
@@ -32,7 +32,7 @@ export function buildLesInvalides(getElevation) {
     emissive: new THREE.Color(0xffd28c),
     emissiveIntensity: 0.0,
   });
-  applyUplightShader(stoneMat, { height: 65, span: 206, baseBoost: 1.0, topKeep: 0.28, roofDamp: 0.88 });
+  const stoneUplight = applyUplightShader(stoneMat, { height: 65, span: 206, baseBoost: 1.0, topKeep: 0.28, roofDamp: 0.88 });
   const facadeMat = new THREE.MeshStandardMaterial({
     color: 0xe3d8c4,
     map: facadeMap,
@@ -55,9 +55,15 @@ export function buildLesInvalides(getElevation) {
     emissiveIntensity: 0.0,
   });
   const darkLeadMat = new THREE.MeshStandardMaterial({
-    color: 0x3b444c,
-    roughness: 0.52,
-    metalness: 0.45,
+    color: 0x303840,
+    roughness: 0.50,
+    metalness: 0.48,
+  });
+  const drumWinMat = new THREE.MeshStandardMaterial({
+    color: 0x26313d,
+    emissive: new THREE.Color(0xffc26e),
+    emissiveIntensity: 0.0,
+    roughness: 0.35,
   });
   const plazaMat = new THREE.MeshStandardMaterial({
     color: 0xd2cab8,
@@ -67,21 +73,22 @@ export function buildLesInvalides(getElevation) {
   // =========================================================================
   // 1. DÔME DES INVALIDES (107 m tall gilded Baroque royal chapel at local 0, 0)
   // =========================================================================
-  // Square Greek-cross base church (56 m × 56 m, 29 m tall)
-  const churchBase = new THREE.Mesh(new THREE.BoxGeometry(54, 28, 54), stoneMat);
+  // Square Greek-cross base church (54 m × 54 m, 28 m tall) with scaled classical bays
+  const churchBase = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(54, 28, 54), 54, 54, 5.4), facadeMat);
   churchBase.position.set(0, 14, 0);
   churchBase.castShadow = true;
   churchBase.receiveShadow = true;
-  root.add(churchBase);
+  const churchCornice = new THREE.Mesh(new THREE.BoxGeometry(55.4, 2.0, 55.4), stoneMat);
+  churchCornice.position.set(0, 28.4, 0);
+  root.add(churchBase, churchCornice);
 
   // Projecting classical south & north temple porticos with triangular pediments
   for (const sz of [-1, 1]) {
     const port = new THREE.Mesh(new THREE.BoxGeometry(28, 26, 8), stoneMat);
     port.position.set(0, 13, sz * 29);
     root.add(port);
-    // Classical Corinthian columns across portico
     for (let cx = -10; cx <= 10; cx += 4) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 22, 8), stoneMat);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 22, 6), stoneMat);
       col.position.set(cx, 11, sz * 33.4);
       root.add(col);
     }
@@ -92,73 +99,98 @@ export function buildLesInvalides(getElevation) {
     root.add(ped);
   }
 
-  // Lower colonnaded circular stone drum (y = 28..50, r = 17.5 m)
+  // Lower colonnaded circular stone drum (y = 28..50, r = 17.5 m) with recessed tall arched windows
   const drumLower = new THREE.Mesh(new THREE.CylinderGeometry(17.2, 18.2, 22, 24), stoneMat);
   drumLower.position.set(0, 39, 0);
   drumLower.castShadow = true;
   root.add(drumLower);
 
-  // Ring of 20 paired classical columns encircling the drum
+  // Ring of 20 classical columns + 12 recessed tall windows around the drum
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2;
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 19, 6), stoneMat);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.80, 19, 6), stoneMat);
     col.position.set(Math.cos(a) * 18.4, 38.5, Math.sin(a) * 18.4);
     root.add(col);
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 12.0, 0.7), drumWinMat);
+    win.position.set(Math.cos(a) * 17.5, 39.0, Math.sin(a) * 17.5);
+    win.rotation.y = -a + Math.PI / 2;
+    root.add(win);
   }
   const drumCornice = new THREE.Mesh(new THREE.CylinderGeometry(19.4, 18.8, 2.6, 24), stoneMat);
   drumCornice.position.set(0, 50.2, 0);
   root.add(drumCornice);
 
-  // Upper attic drum (y = 51..61, r = 15.6 m) with arched clerestory windows
+  // Upper attic drum (y = 51..61, r = 15.6 m) with 12 arched clerestory windows
   const drumUpper = new THREE.Mesh(new THREE.CylinderGeometry(15.2, 15.8, 10.5, 24), stoneMat);
   drumUpper.position.set(0, 56.2, 0);
   root.add(drumUpper);
+  for (let i = 0; i < 12; i++) {
+    const a = ((i + 0.5) / 12) * Math.PI * 2;
+    const cWin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 5.8, 0.7), drumWinMat);
+    cWin.position.set(Math.cos(a) * 15.5, 56.2, Math.sin(a) * 15.5);
+    cWin.rotation.y = -a + Math.PI / 2;
+    root.add(cWin);
+  }
 
-  // ICONIC GILDED BAROQUE CUPOLA (y = 61..82, height 21 m, r = 15.4 m)
-  const cupolaGeo = new THREE.SphereGeometry(15.4, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
-  cupolaGeo.scale(1.0, 1.38, 1.0);
-  const cupola = new THREE.Mesh(cupolaGeo, goldMat);
-  cupola.position.set(0, 61.0, 0);
-  cupola.castShadow = true;
-  root.add(cupola);
+  // ICONIC GILDED BAROQUE CUPOLA (y = 61..82, height 21 m) with charcoal-lead base + 12 bright gold ribs & trophies
+  const cupolaLeadGeo = new THREE.SphereGeometry(15.25, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  cupolaLeadGeo.scale(1.0, 1.38, 1.0);
+  const cupolaLead = new THREE.Mesh(cupolaLeadGeo, darkLeadMat);
+  cupolaLead.position.set(0, 61.0, 0);
+  cupolaLead.castShadow = true;
+  root.add(cupolaLead);
 
-  // 12 sculpted vertical ribs & dark lead shadow flutes giving the unmistakable Baroque gold silhouette
+  // 12 sculpted gilded vertical ribs + alternating gilded trophy panels giving unmistakable gold-on-charcoal contrast
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(15.5, 0.45, 5, 14, Math.PI * 0.48), goldMat);
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(15.48, 0.68, 5, 14, Math.PI * 0.48), goldMat);
     rib.scale.set(1.0, 1.38, 1.0);
     rib.rotation.y = a;
     rib.position.set(0, 61.0, 0);
     root.add(rib);
+    // Gilded baroque trophy medallion centered in each dark lead bay
+    const ma = a + Math.PI / 12;
+    const trophy = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 7.2, 5), goldMat);
+    trophy.position.set(Math.cos(ma) * 13.8, 69.5, Math.sin(ma) * 13.8);
+    trophy.rotation.y = -ma;
+    trophy.rotation.z = 0.38;
+    root.add(trophy);
   }
+  // Gilded upper cupola crown collar
+  const crownCapGeo = new THREE.SphereGeometry(15.5, 18, 6, 0, Math.PI * 2, 0, Math.PI * 0.22);
+  crownCapGeo.scale(1.0, 1.38, 1.0);
+  const crownCap = new THREE.Mesh(crownCapGeo, goldMat);
+  crownCap.position.set(0, 61.0, 0);
+  root.add(crownCap);
 
   // Slender Gilded Lantern & Finial Spire rising right to 107.0 m!
   const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.2, 3.5, 12), stoneMat);
   lanternBase.position.set(0, 82.8, 0);
-  root.add(lanternBase);
   const lanternBody = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.8, 8.5, 12), goldMat);
   lanternBody.position.set(0, 88.6, 0);
-  root.add(lanternBody);
   const spireCone = new THREE.Mesh(new THREE.ConeGeometry(3.6, 11.5, 10), goldMat);
   spireCone.position.set(0, 98.4, 0);
-  root.add(spireCone);
-  // Final cross finial topping at 107 m
   const crossV = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 4.4, 6), goldMat);
   crossV.position.set(0, 105.0, 0);
   const crossH = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.3, 0.3), goldMat);
   crossH.position.set(0, 105.6, 0);
-  root.add(crossV, crossH);
+  root.add(lanternBase, lanternBody, spireCone, crossV, crossH);
 
   // =========================================================================
   // 2. HÔTEL DES INVALIDES & COUR D'HONNEUR (north of Dôme: z = -255..-55)
   // =========================================================================
   // Saint-Louis-des-Invalides nave linking the Dôme north to Cour d'Honneur
-  const nave = new THREE.Mesh(new THREE.BoxGeometry(30, 22, 56), stoneMat);
+  const nave = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(30, 22, 56), 30, 56, 5.0), facadeMat);
   nave.position.set(0, 11, -55);
   nave.castShadow = true;
   root.add(nave);
-  const naveRoof = new THREE.Mesh(new THREE.BoxGeometry(26, 6.5, 54), darkLeadMat);
-  naveRoof.position.set(0, 24.5, -55);
+  const naveRoofShape = new THREE.Shape([new THREE.Vector2(-14.5, 0), new THREE.Vector2(14.5, 0), new THREE.Vector2(0, 7.2)]);
+  const naveRoofGeo = new THREE.ExtrudeGeometry(naveRoofShape, { depth: 56, bevelEnabled: false });
+  const naveRoof = new THREE.Mesh(naveRoofGeo, darkLeadMat);
+  naveRoof.position.set(0, 22.0, -83);
   root.add(naveRoof);
 
   // Courtyard paving apron
@@ -167,40 +199,56 @@ export function buildLesInvalides(getElevation) {
   courPlinth.receiveShadow = true;
   root.add(courPlinth);
 
-  const addClassicalWing = (cx, cz, w, d, h = 18.5) => {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
+  const addClassicalWing = (cx, cz, w, d, h = 18.5, roofH = 5.4) => {
+    const body = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(w, h, d), w, d, 4.8), facadeMat);
     body.position.set(cx, h * 0.5, cz);
     body.castShadow = true;
     body.receiveShadow = true;
     root.add(body);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 5.2, d + 0.4), slateMat);
-    roof.position.set(cx, h + 2.6, cz);
+    // Pitched slate mansard roof
+    const inset = Math.min(w, d) * 0.16;
+    const rGeo = new THREE.CylinderGeometry(1, 1, roofH, 4, 1);
+    rGeo.rotateY(Math.PI / 4);
+    const rp = rGeo.attributes.position;
+    for (let i = 0; i < rp.count; i++) {
+      const cut = rp.getY(i) > 0 ? inset * 2 : -0.4;
+      rp.setX(i, (rp.getX(i) * Math.max(2.0, w - cut)) / Math.SQRT2);
+      rp.setZ(i, (rp.getZ(i) * Math.max(2.0, d - cut)) / Math.SQRT2);
+    }
+    rGeo.computeVertexNormals();
+    const roof = new THREE.Mesh(rGeo, slateMat);
+    roof.position.set(cx, h + roofH * 0.5, cz);
+    roof.castShadow = true;
     root.add(roof);
   };
 
   // Grand 206 m North Facade facing Esplanade des Invalides (z = -242)
-  addClassicalWing(0, -242, 206, 20, 19.5);
-  // Central triumphal arched entrance pavilion on North Facade
+  addClassicalWing(0, -242, 206, 20, 19.5, 5.6);
+  // Central triumphal arched entrance pavilion on North Facade (Louis XIV equestrian relief crest)
   const northPav = new THREE.Mesh(new THREE.BoxGeometry(34, 24.5, 24), stoneMat);
   northPav.position.set(0, 12.25, -244);
   northPav.castShadow = true;
-  root.add(northPav);
+  const northArch = new THREE.Mesh(new THREE.BoxGeometry(10.5, 13.5, 1.4), drumWinMat);
+  northArch.position.set(0, 6.8, -255.8);
+  const northCrest = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1.0, 10), goldMat);
+  northCrest.rotation.x = Math.PI / 2;
+  northCrest.position.set(0, 20.5, -256.2);
   const northPed = new THREE.Mesh(new THREE.ConeGeometry(16, 7.5, 3), stoneMat);
   northPed.rotation.y = Math.PI;
   northPed.scale.set(1.0, 1.0, 0.25);
   northPed.position.set(0, 28.0, -255);
-  root.add(northPed);
+  root.add(northPav, northArch, northCrest, northPed);
 
   // South, East, West wings enclosing Cour d'Honneur + flanking east/west outer wings
-  addClassicalWing(0, -96, 206, 20, 19.0); // South Cour d'Honneur wing
-  addClassicalWing(-94, -169, 20, 166, 18.5); // Outer West wing
-  addClassicalWing(94, -169, 20, 166, 18.5); // Outer East wing
-  addClassicalWing(-46, -169, 16, 152, 18.5); // Inner West Cour d'Honneur arcade
-  addClassicalWing(46, -169, 16, 152, 18.5); // Inner East Cour d'Honneur arcade
+  addClassicalWing(0, -96, 206, 20, 19.0, 5.4);
+  addClassicalWing(-94, -169, 20, 166, 18.5, 5.2);
+  addClassicalWing(94, -169, 20, 166, 18.5, 5.2);
+  addClassicalWing(-46, -169, 16, 152, 18.5, 5.0);
+  addClassicalWing(46, -169, 16, 152, 18.5, 5.0);
 
-  // Lower flanking pavilions beside the Dôme (east & west wings at z = -22..+20)
-  addClassicalWing(-84, -36, 46, 86, 12.0);
-  addClassicalWing(84, -36, 46, 86, 12.0);
+  // Lower flanking pavilions beside the Dôme
+  addClassicalWing(-84, -36, 46, 86, 12.0, 4.0);
+  addClassicalWing(84, -36, 46, 86, 12.0, 4.0);
 
   mergeStatic(root);
 
@@ -209,13 +257,16 @@ export function buildLesInvalides(getElevation) {
     const cfg = APPEARANCES[id]?.landmarkLights || APPEARANCES.normal.landmarkLights;
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
+    stoneUplight.uUplightMode.value = id === 'christmas' ? 1 : 0;
   }
 
-  function update(_elapsed, nightFactor) {
+  function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
+    stoneUplight.uUplightTime.value = elapsed;
     stoneMat.emissiveIntensity = g * 0.34;
-    facadeMat.emissiveIntensity = g * 0.72;
-    goldMat.emissiveIntensity = g * 1.05;
+    facadeMat.emissiveIntensity = g * 0.74;
+    drumWinMat.emissiveIntensity = g * 0.95;
+    goldMat.emissiveIntensity = g * 1.15;
   }
 
   return { group: root, update, setAppearance };
