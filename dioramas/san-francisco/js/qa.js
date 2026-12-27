@@ -63,6 +63,12 @@ export const EXTRA_QA_SHOTS = [
     camOffset: [220, 145, -210],
   },
   {
+    id: 'pier39_bay_end',
+    label: 'Pier 39 Bay End & Courtyard',
+    latLon: [37.81055, -122.41065],
+    camOffset: [-75, 58, -68],
+  },
+  {
     id: 'k_dock_seals',
     label: 'K-Dock Sea Lions & Seals',
     latLon: [37.81042, -122.41115],

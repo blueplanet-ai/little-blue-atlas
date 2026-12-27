@@ -379,12 +379,12 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       }
     }
     if (!excluded) {
-      // Oriented box matching real Pier 39 footprint (catches unnamed pier stub #9912 without affecting Pier 41 or Embarcadero)
+      // Oriented box matching real chamfered Pier 39 footprint (catches unnamed pier stub #9912 without affecting Pier 41 or Embarcadero)
       const relX = cx - p39CenterPt.x;
       const relZ = cz - p39CenterPt.z;
       const localX = relX * p39Cos - relZ * p39Sin;
       const localZ = relX * p39Sin + relZ * p39Cos;
-      if (Math.abs(localX) < 50 && localZ > -160 && localZ < 145) {
+      if (Math.abs(localX) < 54 && localZ > -176 && localZ < 145) {
         excluded = true;
       }
       // Stray unnamed OSM building:part artifacts in front of Bill Graham Civic Auditorium & Asian Art Museum NE corner

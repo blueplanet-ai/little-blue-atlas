@@ -50,12 +50,15 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     const dz = z - p39.z;
     const lx = dx * p39Cos - dz * p39Sin;
     const lz = dx * p39Sin + dz * p39Cos;
-    return lz < PIER39_DECK.south && lz > PIER39_DECK.north && Math.abs(lx) < (lz > 90 ? 23 : PIER39_DECK.halfWidth);
+    if (lz >= PIER39_DECK.south || lz <= PIER39_DECK.north) return false;
+    if (lz > 90) return Math.abs(lx) < 23;
+    if (lz > -76) return Math.abs(lx) < PIER39_DECK.halfWidth;
+    return lx > -48 && lx < 44;
   }
 
   // Things to walk around at the Pier 39 entrance, as [x, z, radius] on the deck:
-  // flower beds, information kiosk, sea lion statue, Christmas tree
-  const pier39Fixtures = [[-14, 126.5, 2.9], [14, 121, 2.9], [14, 126.5, 2.9], [13.5, 114.5, 3.4], [-14, 119, 3.8], [0, 112, 3.6]]
+  // flower beds, information kiosk, sea lion statue, Christmas tree, circular plaza fountain
+  const pier39Fixtures = [[-14, 126.5, 2.9], [14, 121, 2.9], [14, 126.5, 2.9], [13.5, 114.5, 3.4], [-14, 119, 3.8], [0, 112, 3.6], [0, 123, 4.1]]
     .map(([lx, lz, r]) => [...pier39ToWorld(lx, lz), r]);
   function crossesPier39Fixture(x1, z1, x2, z2) {
     const dx = x2 - x1;
@@ -82,6 +85,50 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
       speed: 1.5 / 36,
       phase: i * 1.3,
       scale: 0.88 + (i % 5) * 0.05,
+    });
+  }
+
+  // Bay End strollers: Alcatraz northern overlook, beveled Sea Lion Viewing Area, and Carousel approach
+  const bayEndPaths = [
+    // Northern Alcatraz overlook promenade (6, kept strictly clear of pergola posts at z = -160.5 ± 1.7)
+    [-20, -163.8, 18, -163.8], [-18, -164.4, 16, -164.4], [-10, -163.6, 10, -163.6],
+    [18, -164.2, -18, -164.2], [12, -157.8, -14, -157.8], [-22, -157.4, -4, -157.4],
+    // Beveled Sea Lion Viewing Area boardwalk (6, strictly inside the [-48,-138] -> [-28,-166] bevel)
+    [-44, -138, -32, -156], [-43, -140, -33, -155], [-41, -138, -30, -155],
+    [-45, -135, -39, -147], [-38, -149, -28, -159], [-43.5, -142, -30, -158],
+    // Carousel courtyard approach (6, clear of Bay Plunge at x = -11.2, z = -97.5)
+    [-5.5, -78, -5.5, -104], [5.5, -78, 5.5, -104], [-2.5, -80, -2.5, -103],
+    [2.5, -82, 2.5, -103], [-6.2, -96, 6.2, -96], [0, -78, 0, -105],
+  ];
+  bayEndPaths.forEach(([ax, az, bx, bz], i) => {
+    const [x1, z1] = pier39ToWorld(ax, az);
+    const [x2, z2] = pier39ToWorld(bx, bz);
+    const d = Math.hypot(x2 - x1, z2 - z1);
+    walkers.push({
+      x1, z1, x2, z2,
+      onDeck: true,
+      t: (i * 0.21) % 1,
+      dir: i % 2 === 0 ? 1 : -1,
+      speed: 1.45 / Math.max(8, d),
+      phase: i * 1.15,
+      scale: 0.9 + (i % 4) * 0.04,
+    });
+  });
+
+  // Embarcadero Pedestrian Overpass Skybridge walkers (deck slab top = baseY + top + 5.1 + 0.34)
+  const skybridgeY = PIER39_DECK.baseY + PIER39_DECK.top + 5.44;
+  for (let i = 0; i < 8; i++) {
+    const ox = -22.5 + ((i % 3) - 1) * 0.9;
+    const [x1, z1] = pier39ToWorld(ox, 128);
+    const [x2, z2] = pier39ToWorld(ox, 188);
+    walkers.push({
+      x1, z1, x2, z2,
+      floorY: skybridgeY,
+      t: (i * 0.13) % 1,
+      dir: i % 2 === 0 ? 1 : -1,
+      speed: 1.55 / 60,
+      phase: i * 1.4,
+      scale: 0.9 + (i % 3) * 0.05,
     });
   }
 
