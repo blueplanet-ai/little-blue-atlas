@@ -10,6 +10,7 @@ import { buildLesInvalides } from './landmarks/les_invalides.js';
 import { buildConcorde } from './landmarks/concorde.js';
 import { buildMuseeDOrsay } from './landmarks/musee_dorsay.js';
 import { buildPalaisGarnier } from './landmarks/palais_garnier.js';
+import { buildColonneVendome, buildSainteChapelle } from './landmarks/district_accents.js';
 import { createNightHalos } from './night_halos.js';
 import { BRIDGES } from './bridges.js';
 import { latLonToXZ } from './config.js';
@@ -17,7 +18,7 @@ import { latLonToXZ } from './config.js';
 /**
  * Hero landmarks coordinator for Paris.
  * Individual landmarks live under js/landmarks/.
- * Collects per-landmark and Seine-bridge evening light halos into a single NightHalos draw call.
+ * Collects per-landmark, district-accent, Seine-bridge, and seasonal evening halos into a single NightHalos draw call.
  */
 export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex = null) {
   const group = new THREE.Group();
@@ -54,12 +55,18 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   register(buildConcorde(getElevation));
   register(buildMuseeDOrsay(getElevation));
   register(buildPalaisGarnier(getElevation));
+  register(buildColonneVendome(getElevation));
+  register(buildSainteChapelle(getElevation));
 
   // Core Paris "Ville Lumière" landmark & Seine bridge night halos (1 draw call total)
   const addLLHalo = (lat, lon, liftY, radius, color, strength, extra = {}) => {
     const pt = latLonToXZ(lat, lon);
     const y = Math.max(2.0, getElevation(pt.x, pt.z)) + liftY;
     haloSpots.push({ position: new THREE.Vector3(pt.x, y, pt.z), radius, color, strength, ...extra });
+  };
+  const addXZHalo = (x, z, liftY, radius, color, strength, extra = {}) => {
+    const y = Math.max(2.0, getElevation(x, z)) + liftY;
+    haloSpots.push({ position: new THREE.Vector3(x, y, z), radius, color, strength, ...extra });
   };
 
   // Eiffel Tower: summit beacon + 2nd & 1st deck golden glow
@@ -91,6 +98,9 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   addLLHalo(48.87196, 2.33172, 46, 42, 0xffd278, 0.56);
   // Trocadéro Warsaw Fountain illuminated basin
   addLLHalo(48.86140, 2.28960, 12, 38, 0x9ce0f5, 0.38);
+  // District landmark accents: Colonne Vendôme & Sainte-Chapelle
+  addLLHalo(48.86747, 2.32944, 36, 30, 0xffd87a, 0.50);
+  addLLHalo(48.85537, 2.34507, 28, 30, 0xd8a6ff, 0.48);
 
   // Subtle warm arch-lamp halos across the iconic Seine bridges
   for (const b of BRIDGES) {
@@ -102,6 +112,41 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
       color: 0xffcf7e,
       strength: b.style === 'stone' ? 0.36 : 0.28,
     });
+  }
+
+  // Christmas-only Paris illuminations visible from overview & mid-shots (0 extra draw calls)
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13;
+    const cx = -1680 + (50 - -1680) * t;
+    const cz = -1230 + (-375 - -1230) * t;
+    addXZHalo(cx, cz, 14, 58, i % 3 === 0 ? 0xfff2cc : 0xffc668, 0.54, { theme: 'christmas', pulse: 0.16, phase: i * 0.65 });
+  }
+  // Avenue Montaigne icy-white/sapphire Christmas trees
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4;
+    addXZHalo(-1065 + 225 * t, -275 - 430 * t, 12, 36, i % 2 ? 0xa6dcff : 0xfff8e6, 0.46, { theme: 'christmas', pulse: 0.14, phase: i });
+  }
+  // Notre-Dame Parvis giant Sapin de Noël
+  addLLHalo(48.85348, 2.34848, 16, 44, 0xffd472, 0.78, { theme: 'christmas', pulse: 0.14 });
+  // Place Vendôme 8 giant conical Christmas trees & illuminated arcades
+  addLLHalo(48.86747, 2.32944, 16, 62, 0xffdc88, 0.72, { theme: 'christmas', pulse: 0.14 });
+  // Hôtel de Ville blue-and-white snowflake facade & Parvis Enchanted Forest
+  addXZHalo(2390, 668, 18, 64, 0x80ccff, 0.76, { theme: 'christmas', pulse: 0.18 });
+  // Galeries Lafayette & Printemps Boulevard Haussmann holiday facades
+  addXZHalo(980, -1195, 22, 58, 0xffb866, 0.68, { theme: 'christmas', pulse: 0.15 });
+  addXZHalo(692, -1265, 22, 48, 0xffd27a, 0.56, { theme: 'christmas', pulse: 0.14 });
+  // Tuileries Christmas Market & Grande Roue
+  addXZHalo(751, -208, 34, 62, 0xffd88a, 0.74, { theme: 'christmas', pulse: 0.16 });
+  // Grand Palais des Glaces icy-blue & violet holiday aura
+  addLLHalo(48.86618, 2.31255, 36, 76, 0x70c4ff, 0.66, { theme: 'christmas', pulse: 0.22 });
+
+  // Spring Blossom soft evening garden glow (Tuileries, Trocadéro, Notre-Dame Square)
+  addLLHalo(48.8635, 2.3275, 16, 66, 0xffc4d8, 0.34, { theme: 'spring', pulse: 0.08 });
+  addLLHalo(48.8612, 2.2898, 14, 54, 0xffc8dc, 0.34, { theme: 'spring', pulse: 0.08 });
+
+  // Golden Autumn warm café terrace & Left Bank bookstall riverfront glow
+  for (const [ax, az] of [[1120, 740], [1680, 920], [820, -450], [1480, 420], [-220, -820]]) {
+    addXZHalo(ax, az, 12, 68, 0xffa84c, 0.42, { theme: 'autumn', pulse: 0.10 });
   }
 
   const nightHalos = createNightHalos(haloSpots);

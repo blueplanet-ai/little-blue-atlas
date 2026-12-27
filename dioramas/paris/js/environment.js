@@ -301,8 +301,13 @@ void main() {
   }
   if (treeCount > 0) group.add(canopyInst, trunkInst);
 
-  // Most trees near the Eiffel Tower and Notre-Dame, and a few elsewhere, flower in spring
-  const orchards = [[eiffelPt, 420], [latLonToXZ(48.85297, 2.3499), 210]];
+  // Cherry blossoms flourish around Champ de Mars, Trocadéro, Tuileries, and Notre-Dame in spring
+  const orchards = [
+    [eiffelPt, 420],
+    [latLonToXZ(48.85297, 2.3499), 220],
+    [latLonToXZ(48.8635, 2.3275), 220],
+    [latLonToXZ(48.8612, 2.2898), 185],
+  ];
   const isCherry = treeCoords.map(([x, , z], i) => {
     const near = orchards.some(([p, reach]) => Math.hypot(p.x - x, p.z - z) < reach);
     return near ? i % 5 !== 0 : i % 13 === 0;
