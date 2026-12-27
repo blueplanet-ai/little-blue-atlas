@@ -30,3 +30,11 @@ Then open http://localhost:8080.
 - Elevation from Mapzen and USGS SRTM
 - Live weather from [Open-Meteo](https://open-meteo.com/)
 - Coastlines from [Natural Earth](https://www.naturalearthdata.com/), public domain
+
+## License
+
+© 2026 Chuhee Lee.
+
+- **Code:** [MIT](LICENSE)
+- **Models, renders and text:** [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Reuse them with credit, but not commercially.
+- **Third-party material** is not covered by either license. The map, building, elevation and coastline data listed above, including the copies in each diorama's `data/` folder and `land-110m.json`, keep their own terms, as do the libraries and fonts the pages load.
