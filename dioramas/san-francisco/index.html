@@ -51,6 +51,7 @@
   <link rel="modulepreload" href="js/street_details.js" />
   <link rel="modulepreload" href="js/roads_transit.js" />
   <link rel="modulepreload" href="js/pedestrians.js" />
+  <link rel="modulepreload" href="js/themes.js" />
   <link rel="modulepreload" href="js/environment.js" />
   <link rel="modulepreload" href="js/controls.js" />
   <link rel="modulepreload" href="js/ui.js" />
@@ -146,11 +147,11 @@
     <div class="hud-top-right">
       <div class="season-pill" data-group="scene" role="group" aria-label="Season or holiday">
         <button class="season-btn appearance-btn active" data-appearance="normal"><span class="dot sf"></span>Everyday</button>
-        <button class="season-btn appearance-btn" data-appearance="valentine"><span class="dot rose"></span>Valentine</button>
-        <button class="season-btn appearance-btn" data-appearance="july4"><span class="dot patriot"></span>July 4</button>
-        <button class="season-btn appearance-btn" data-appearance="thanksgiving"><span class="dot autumn"></span>Autumn</button>
-        <button class="season-btn appearance-btn" data-appearance="christmas"><span class="dot xmas"></span>Christmas</button>
         <button class="season-btn appearance-btn" data-appearance="lunar"><span class="dot lunar"></span>Lunar New Year</button>
+        <button class="season-btn appearance-btn" data-appearance="pride"><span class="dot pride"></span>Pride</button>
+        <button class="season-btn appearance-btn" data-appearance="july4"><span class="dot patriot"></span>July 4</button>
+        <button class="season-btn appearance-btn" data-appearance="fleetweek"><span class="dot fleetweek"></span>Fleet Week</button>
+        <button class="season-btn appearance-btn" data-appearance="christmas"><span class="dot xmas"></span>Christmas</button>
       </div>
       <div class="time-pill" data-group="scene">
         <button class="circle-play" id="btn-time-play" aria-label="Play a day" title="Play or pause a whole day in two minutes (T)"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg></button>
@@ -222,6 +223,11 @@
     <span class="keys-only jetpack-only"><strong>Space</strong> up, <strong>Q</strong> down</span>
     <span class="keys-only"><strong>Esc</strong> back to the model</span>
     <span class="touch-only">Round pad to move, drag to look</span>
+  </div>
+
+  <div id="theme-note" class="theme-note hidden" role="status">
+    <p><strong id="theme-note-name"></strong> <span id="theme-note-text"></span></p>
+    <button class="close-btn" id="btn-theme-note-close" aria-label="Close note"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
 
   <div id="toast" class="toast" role="status"></div>
