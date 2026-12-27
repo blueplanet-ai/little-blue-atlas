@@ -1907,8 +1907,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     }
     bridgeGroup.add(ancGroup);
 
-    // Iconic Art Deco Suspension Tower at towerZ (height 162 m)
-    const towerZ = spanLen * 0.66;
+    // Iconic Art Deco Suspension Tower in open water between Pier 26 and the slab's east edge (height 162 m)
+    const towerZ = 466;
     const caissonBase = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 22), concreteMat);
     caissonBase.position.set(0, 2, towerZ);
     caissonBase.receiveShadow = true;
@@ -1987,52 +1987,51 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     ]);
     addBeamList(xBracePairs, 1.55, towerSteelMat);
 
-    // Arched concrete East approach viaduct pier
-    const endPierZ = spanLen - 5;
-    for (const px of [-9.5, 9.5]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(5.5, deckY + 2, 7.5), concreteMat);
-      leg.position.set(px, (deckY - 4) / 2, endPierZ);
-      bridgeGroup.add(leg);
-    }
-    const endBeam = new THREE.Mesh(new THREE.BoxGeometry(26, 6.5, 8.2), concreteMat);
-    endBeam.position.set(0, lowerDeckY - 3.2, endPierZ);
-    bridgeGroup.add(endBeam);
-
     // Twin main suspension cables + instanced collar bands + vertical suspender cables ("Bay Lights")
+    // Separate west/east curves meet at the tower saddle so the short east tail keeps its original slope
+    const eastSlopeSpan = 209;
     const suspEntries = [];
     const collarPositions = [];
+    const xmasCableMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
+    const eastCableY = (cz) => 158 - Math.sin(((cz - towerZ) / eastSlopeSpan) * Math.PI * 0.55) * 68;
     for (const side of [-14.2, 14.2]) {
-      const cablePts = [];
-      const steps = 44;
-      for (let i = 0; i <= steps; i++) {
-        const s = i / steps;
-        const cz = s * spanLen;
-        let cy;
-        if (s < 0.66) {
-          const u = s / 0.66;
-          cy = 62 + Math.pow(u, 1.85) * (158 - 62);
-        } else {
-          const u = (s - 0.66) / 0.34;
-          cy = 158 - Math.sin(u * Math.PI * 0.55) * 68;
-        }
-        cablePts.push(new THREE.Vector3(side, cy, cz));
+      const westCablePts = [];
+      const westSteps = 38;
+      for (let i = 0; i <= westSteps; i++) {
+        const u = i / westSteps;
+        const cz = u * towerZ;
+        const cy = 62 + Math.pow(u, 1.85) * (158 - 62);
+        westCablePts.push(new THREE.Vector3(side, cy, cz));
 
-        if (i % 2 === 1 && cy > deckY + 5 && Math.abs(cz - towerZ) > 9) {
+        if (i % 2 === 1 && cy > deckY + 5 && towerZ - cz > 9) {
           suspEntries.push({ side, h: cy - deckY, cz });
           collarPositions.push([side, cy, cz]);
         }
       }
-      const curve = new THREE.CatmullRomCurve3(cablePts);
-      const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 1.35, 7, false), steelMat);
-      cableMesh.castShadow = true;
-      bridgeGroup.add(cableMesh);
+      const eastCablePts = [];
+      const eastSteps = 6;
+      for (let j = 0; j <= eastSteps; j++) {
+        const cz = towerZ + (j / eastSteps) * (spanLen - towerZ);
+        eastCablePts.push(new THREE.Vector3(side, eastCableY(cz), cz));
+      }
+      for (const offset of [14, 28]) {
+        const cz = towerZ + offset;
+        if (cz <= spanLen - 5) {
+          const cy = eastCableY(cz);
+          suspEntries.push({ side, h: cy - deckY, cz });
+          collarPositions.push([side, cy, cz]);
+        }
+      }
 
-      // Glowing warm-gold holiday LED contour string along main catenary suspension cable (Christmas)
-      const xmasCablePts = cablePts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z));
-      const xmasCableMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(xmasCablePts), 44, 0.55, 6, false),
-        new THREE.MeshBasicMaterial({ color: 0xffe08a })
-      );
+      const westCurve = new THREE.CatmullRomCurve3(westCablePts);
+      const eastCurve = new THREE.CatmullRomCurve3(eastCablePts);
+      const westCableMesh = new THREE.Mesh(new THREE.TubeGeometry(westCurve, westSteps, 1.35, 7, false), steelMat);
+      const eastCableMesh = new THREE.Mesh(new THREE.TubeGeometry(eastCurve, eastSteps, 1.35, 7, false), steelMat);
+      westCableMesh.castShadow = true;
+      eastCableMesh.castShadow = true;
+      bridgeGroup.add(westCableMesh, eastCableMesh);
+
+      // Glowing warm-gold holiday LED contour string along both main cable spans (Christmas)
       if (!bridgeGroup.userData.bbXmas) {
         const bbXmas = new THREE.Group();
         bbXmas.position.copy(bridgeGroup.position);
@@ -2040,7 +2039,12 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         christmasProps.add(bbXmas);
         bridgeGroup.userData.bbXmas = bbXmas;
       }
-      bridgeGroup.userData.bbXmas.add(xmasCableMesh);
+      const xmasWestPts = westCablePts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z));
+      const xmasEastPts = eastCablePts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z));
+      bridgeGroup.userData.bbXmas.add(
+        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(xmasWestPts), westSteps, 0.55, 6, false), xmasCableMat),
+        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(xmasEastPts), eastSteps, 0.55, 6, false), xmasCableMat)
+      );
     }
 
     if (collarPositions.length > 0) {
