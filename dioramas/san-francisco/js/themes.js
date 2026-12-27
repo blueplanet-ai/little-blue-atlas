@@ -277,7 +277,7 @@ function buildRainbowBannerGeos(width, height, xOffset, yBottom, thickness = 0.0
 
 function buildFloatGeometry(variant) {
   const parts = [];
-  const deckColors = [0xffffff, 0xff5a8f, 0xff9f1c, 0x16b8b2, 0x2ca84f, 0x1e64e8, 0x8a30cc, 0xd82848];
+  const deckColors = [0xff3b6b, 0xff5a8f, 0xff9f1c, 0x16b8b2, 0x2ca84f, 0x1e64e8, 0x8a30cc, 0xd82848];
   const deckCol = deckColors[variant % deckColors.length];
 
   // Low flatbed chassis + front cab (local +Z is forward, width <= 3.1 m to clear boarding islands)
@@ -645,7 +645,7 @@ export function buildThemes({
             const x = pt.x + pt.rx * side * off;
             const z = pt.z + pt.rz * side * off;
             if (isOnRoad(x, z, 0.65) || isBuilding(x, z, 1.5)) continue;
-            if (isNearTree(x, z, 3.2) || isNearPointList(obstacles, x, z, 1.0)) continue;
+            if (isNearTree(x, z, 3.2) || isNearPointList(obstacles, x, z, 4.2)) continue;
             chosen = [x, z];
             break;
           }
@@ -657,9 +657,9 @@ export function buildThemes({
           flagSpots.push({ x, y: Math.max(0.85, heightAt(x, z)) + 0.42, z, turn: inwardYaw });
         }
       }
-      const poleGeo = paint(new THREE.CylinderGeometry(0.11, 0.14, 11.3, 5).translate(0, 5.15, 0), 0xdce2e6);
-      const finialGeo = paint(new THREE.SphereGeometry(0.18, 6, 5).translate(0, 10.85, 0), 0xe6c34d);
-      const bannerGeos = buildRainbowBannerGeos(4.2, 3.2, 2.24, 7.3, 0.08);
+      const poleGeo = paint(new THREE.CylinderGeometry(0.11, 0.14, 13.0, 5).translate(0, 6.0, 0), 0xdce2e6);
+      const finialGeo = paint(new THREE.SphereGeometry(0.2, 6, 5).translate(0, 12.6, 0), 0xe6c34d);
+      const bannerGeos = buildRainbowBannerGeos(4.8, 3.6, 2.54, 8.8, 0.08);
       props.add(scatter(mergeGeometries([poleGeo, finialGeo, ...bannerGeos]), flagMat, flagSpots));
 
       // 2. Large rainbow flag at Civic Center Plaza (City Hall axis, clear of reflecting pool & walkers)
@@ -674,17 +674,17 @@ export function buildThemes({
       bigGroup.rotation.y = CIVIC_ROT_Y - 0.18;
       const bigBase = mergeGeometries([
         paint(new THREE.CylinderGeometry(2.6, 3.1, 1.5, 12).translate(0, 0.1, 0), 0xcbc4b4),
-        paint(new THREE.CylinderGeometry(0.24, 0.34, 26.8, 8).translate(0, 13.4, 0), 0xe4e9ed),
-        paint(new THREE.SphereGeometry(0.55, 8, 6).translate(0, 27.1, 0), 0xf0c846),
+        paint(new THREE.CylinderGeometry(0.28, 0.4, 36.0, 8).translate(0, 18.0, 0), 0xe4e9ed),
+        paint(new THREE.SphereGeometry(0.65, 8, 6).translate(0, 36.3, 0), 0xf0c846),
       ]);
       bigGroup.add(new THREE.Mesh(bigBase, flagMat));
-      // Large 14 m x 8.4 m waving 6-stripe rainbow flag (red top -> violet bottom)
+      // Large 22 m x 13.2 m waving 6-stripe rainbow flag (red top -> violet bottom)
       const waveFlagParts = [];
       const cols = 10;
-      const segW = 14.0 / cols;
+      const segW = 22.0 / cols;
       for (let c = 0; c < cols; c++) {
-        const waveZ = Math.sin((c / cols) * Math.PI * 2.2) * 0.45;
-        const stripeGeos = buildRainbowBannerGeos(segW + 0.04, 8.4, 0.35 + (c + 0.5) * segW, 17.6, 0.12);
+        const waveZ = Math.sin((c / cols) * Math.PI * 2.2) * 0.55;
+        const stripeGeos = buildRainbowBannerGeos(segW + 0.04, 13.2, 0.4 + (c + 0.5) * segW, 21.8, 0.14);
         for (const sg of stripeGeos) {
           sg.translate(0, 0, waveZ);
           waveFlagParts.push(sg);
@@ -705,9 +705,9 @@ export function buildThemes({
         return { mesh, d0 };
       });
 
-      // 4. One very long rainbow flag (44 m x 3.1 m) carried flat by 24 marchers
+      // 4. One very long rainbow flag (52 m x 3.1 m) carried flat by 26 marchers
       const LONG_FLAG_D0 = 1155;
-      const LONG_SEGS = 11;
+      const LONG_SEGS = 13;
       const LONG_SEG_LEN = 4.0;
       const longSegParts = [];
       const stripeW = 3.1 / 6;
@@ -722,12 +722,12 @@ export function buildThemes({
       const contingentCenters = [45, 215, 300, 490, 575, 765, 850, 1045, 1265, 1460, 1535, 1715, 1790, 1960, 2030, 2180];
       const perContingent = isLite ? 6 : 10;
       const marchers = [];
-      // 24 flag carriers flanking the long rainbow flag (at +-1.48 m, clear of boarding islands at +-1.87 m)
-      for (let k = 0; k < 24; k++) {
+      // 26 flag carriers flanking the long rainbow flag (at +-1.48 m, clear of boarding islands at +-1.87 m)
+      for (let k = 0; k < 26; k++) {
         const row = Math.floor(k / 2);
         const side = k % 2 === 0 ? -1 : 1;
         marchers.push({
-          d0: LONG_FLAG_D0 + (row - 5.5) * 3.8,
+          d0: LONG_FLAG_D0 + (row - 6.0) * 3.8,
           lat: side * 1.48,
           color: RAINBOW[(row + (side > 0 ? 1 : 0)) % 6],
           phase: k * 0.7,
@@ -918,13 +918,13 @@ export function buildThemes({
         for (let k = 0; k < pieces; k++) {
           const n0 = k / pieces;
           const n1 = (k + 1) / pieces;
-          const ends = [n0, n1].map((n) => ({ z: back - 7.5 - n * 780, w: 2.0 + n * 5.6, a: 0.88 * Math.pow(1 - n, 1.25) }));
+          const ends = [n0, n1].map((n) => ({ z: back - 7.5 - n * 960, w: 3.6 + n * 8.4, a: 0.94 * Math.pow(1 - n, 1.15) }));
           for (const [ux, uy] of [[1, 0], [0, 1]]) {
             const corner = (e, s) => ({ p: [across + ux * e.w * s, uy * e.w * s, e.z], a: e.a });
             const [a, b, c, d] = [corner(ends[0], -1), corner(ends[0], 1), corner(ends[1], 1), corner(ends[1], -1)];
             for (const v of [a, b, c, a, c, d]) {
               trailPos.push(...v.p);
-              trailCol.push(0.97, 0.985, 1.0, v.a);
+              trailCol.push(0.98, 0.99, 1.0, v.a);
             }
           }
         }
