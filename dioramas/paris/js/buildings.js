@@ -17,9 +17,11 @@ import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85826, lon: 2.29448, r: 94 }, // Eiffel Tower
   { lat: 48.85298, lon: 2.35003, hw: 70, hd: 34, rot: (-26.2 * Math.PI) / 180 }, // Notre-Dame de Paris
+  { lat: 48.85259, lon: 2.34974, hw: 52, hd: 20, rot: (-26.2 * Math.PI) / 180 }, // Notre-Dame Sacristy & Square Jean XXIII
   { lat: 48.86077, lon: 2.33709, hw: 212, hd: 154, rot: (-18.8 * Math.PI) / 180 }, // Louvre Cour Carrée, Denon & Richelieu
   { lat: 48.86256, lon: 2.33503, hw: 246, hd: 24, rot: (-25.7 * Math.PI) / 180 }, // Louvre range along the Rue de Rivoli
   { lat: 48.85923, lon: 2.33195, hw: 138, hd: 34, rot: (-18.8 * Math.PI) / 180 }, // Louvre Flore western south arm
+  { lat: 48.86169, lon: 2.33285, r: 22 }, // Arc de Triomphe du Carrousel
   { lat: 48.87379, lon: 2.29503, r: 44 }, // Arc de Triomphe
   { lat: 48.86200, lon: 2.28868, hw: 205, hd: 58, rot: Math.PI / 4 }, // Trocadéro / Palais de Chaillot
   { lat: 48.86618, lon: 2.31222, hw: 135, hd: 128, rot: (-4.5 * Math.PI) / 180 }, // Grand Palais
@@ -29,6 +31,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.86547, lon: 2.32113, hw: 112, hd: 118, rot: (-18.5 * Math.PI) / 180 }, // Place de la Concorde
   { lat: 48.85994, lon: 2.32673, hw: 94, hd: 44, rot: (-24.1 * Math.PI) / 180 }, // Musée d'Orsay
   { lat: 48.87196, lon: 2.33172, hw: 58, hd: 84, rot: (15.0 * Math.PI) / 180 }, // Palais Garnier
+  { lat: 48.85537, lon: 2.34507, r: 16 }, // Sainte-Chapelle
 ];
 
 function seeded(i, a, b) {
@@ -202,7 +205,7 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
 
     const sa = signedAreaXZ(pts);
     const area = Math.abs(sa);
-    if (area < (isLite ? 48.0 : 5.0)) continue;
+    if (area < (isLite ? 62.0 : 14.0)) continue;
 
     const outer = sa > 0 ? pts.slice().reverse() : pts;
     const baseElev = getElevation(cx, cz);
@@ -271,7 +274,7 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
     const hasMansard =
       style !== 4 &&
       gutterH >= 7.5 &&
-      area >= (isLite ? 240.0 : 38.0) &&
+      area >= (isLite ? 260.0 : 68.0) &&
       spanMin >= 5.5;
 
     const roofCol = new THREE.Color(
@@ -341,8 +344,8 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
       }
 
       // Scatter iconic Parisian chimney stacks along larger mansard roofs
-      const chimStride = isLite ? 5 : 2;
-      if (i % chimStride === 0 && area >= 90 && chimneySpots.length < (isLite ? 1800 : 6500)) {
+      const chimStride = isLite ? 6 : 3;
+      if (i % chimStride === 0 && area >= 120 && chimneySpots.length < (isLite ? 1400 : 4200)) {
         const edgeIdx = i % deckOuter.length;
         const [ex1, ez1] = deckOuter[edgeIdx];
         const [ex2, ez2] = deckOuter[(edgeIdx + 1) % deckOuter.length];

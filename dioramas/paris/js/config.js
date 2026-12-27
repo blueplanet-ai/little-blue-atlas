@@ -150,7 +150,7 @@ export const LANDMARKS = [
     lon: 2.33160,
     labelHeight: 62,
     aimHeight: 28,
-    camOffset: [-165, 115, 185],
+    camOffset: [75, 105, 220],
     desc: 'Charles Garnier’s Second Empire opera house opened in 1875, measuring 154.9 m long and rising 56 m to the apex of its flytower behind a copper-domed auditorium.',
   },
   {
@@ -331,7 +331,7 @@ export const APPEARANCES = {
   },
   christmas: {
     name: 'Christmas',
-    note: 'December in Paris: the Champs-Élysées trees sparkle, and a market with a big wheel opens in the Tuileries.',
+    note: 'December in Paris: champagne-gold lights shimmer along the Champs-Élysées, giant Christmas trees glow at Notre-Dame, Place Vendôme and Hôtel de Ville, snowflakes dance on facades, and a market with a big wheel fills the Tuileries.',
     defaultHour: 20.5,
     fogDensity: 0.00017,
     parkColor: 0xc3d2c8,

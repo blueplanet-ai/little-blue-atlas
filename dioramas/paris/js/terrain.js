@@ -551,6 +551,11 @@ wBase = mix(wBase, vec3(0.85, 0.91, 0.94) * (0.35 + 0.65 * uDayFactor), wFoamMas
 vec3 wHalfV = normalize(normalize(uSunDir) + wViewDir);
 float wSpec = pow(max(dot(wN, wHalfV), 0.0), 110.0) * 0.62 + pow(max(dot(wN, wHalfV), 0.0), 22.0) * 0.08;
 wBase += uSunColor * wSpec * (0.22 + 0.78 * uDayFactor);
+// Subtle warm golden city-light shimmer reflecting along the Seine quays & bridges at night
+float wNight = 1.0 - uDayFactor;
+float wQuayGlow = (1.0 - smoothstep(2.0, 34.0, wFoamD)) * wNight;
+float wGlint = pow(clamp(0.5 + 0.5 * (wRN1.x * 0.7 + wRN2.y * 0.7), 0.0, 1.0), 3.0);
+wBase += vec3(1.0, 0.76, 0.42) * wQuayGlow * (0.10 + 0.28 * wGlint);
 diffuseColor.rgb = wBase;
 diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
       );
@@ -572,6 +577,8 @@ diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
       for (const [x, z] of pts) { cx += x; cz += z; }
       cx /= pts.length;
       cz /= pts.length;
+      // Place de la Concorde's twin fountains are modelled in 3D in concorde.js
+      if (Math.hypot(cx - 174.3, cz + 330.6) < 80) continue;
       const by = getElevation(cx, cz);
       if (by < 1.5) continue;
       let sa = 0;

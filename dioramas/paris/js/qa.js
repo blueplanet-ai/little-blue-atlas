@@ -20,7 +20,7 @@ export const EXTRA_QA_SHOTS = [
   { id: 'invalides', label: 'Les Invalides', latLon: [48.85655, 2.31255], camOffset: [-260, 175, -240], targetYOffset: 44 },
   { id: 'concorde', label: 'Place de la Concorde', latLon: [48.86547, 2.32113], camOffset: [-185, 115, 185], targetYOffset: 14 },
   { id: 'orsay', label: "Musée d'Orsay", latLon: [48.85997, 2.32656], camOffset: [-175, 105, -165], targetYOffset: 16 },
-  { id: 'garnier', label: 'Palais Garnier', latLon: [48.87196, 2.33160], camOffset: [-165, 115, 185], targetYOffset: 26 },
+  { id: 'garnier', label: 'Palais Garnier', latLon: [48.87196, 2.33160], camOffset: [75, 105, 220], targetYOffset: 26 },
   { id: 'metro6', label: 'Métro Line 6 & Pont de Bir-Hakeim', latLon: [48.8556, 2.2877], camOffset: [-150, 88, 165], targetYOffset: 10 },
   { id: 'courtyards', label: 'Haussmann Courtyards & Quays', latLon: [48.8625, 2.3340], camOffset: [-180, 210, 180], targetYOffset: 10 },
   { id: 'seine_bridges', label: 'Seine Bridges', latLon: [48.8588, 2.3360], camOffset: [-220, 115, 170], targetYOffset: 8 },

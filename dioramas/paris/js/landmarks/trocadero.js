@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 5: Palais de Chaillot & Jardins du Trocadéro (1937, Carlu, Boileau & Azéma)
@@ -36,6 +36,8 @@ export function buildTrocadero(getElevation) {
     emissive: new THREE.Color(0xffc878),
     emissiveIntensity: 0.0,
   });
+  const stoneUplight = applyUplightShader(stoneMat, { height: 28, span: 380, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.90 });
+  const trimUplight = applyUplightShader(trimMat, { height: 28, span: 380, baseBoost: 0.85, topKeep: 0.18, roofDamp: 0.92 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x364656,
     emissive: new THREE.Color(0xffce7e),
@@ -45,8 +47,8 @@ export function buildTrocadero(getElevation) {
   });
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xe4b844,
-    roughness: 0.30,
-    metalness: 0.82,
+    roughness: 0.28,
+    metalness: 0.84,
     emissive: new THREE.Color(0xffcc55),
     emissiveIntensity: 0.0,
   });
@@ -59,9 +61,9 @@ export function buildTrocadero(getElevation) {
   });
   const sprayMat = new THREE.MeshStandardMaterial({
     color: 0xf4f9fc,
-    emissive: new THREE.Color(0xd8ecff),
+    emissive: new THREE.Color(0xffe4b8),
     emissiveIntensity: 0.0,
-    roughness: 0.4,
+    roughness: 0.38,
     transparent: true,
     opacity: 0.78,
   });
@@ -102,13 +104,25 @@ export function buildTrocadero(getElevation) {
       col.position.set(pavX + cx, 12.0, -2);
       root.add(col);
     }
-    // Crown attic cornice + gilded allegorical bronze statue atop each pavilion
+    // Crown attic cornice + gilded Paul Valéry inscription frieze + sculpted Art Deco allegorical bronze group
     const crown = new THREE.Mesh(new THREE.BoxGeometry(30, 2.6, 38), trimMat);
     crown.position.set(pavX, 25.5, -2);
-    root.add(crown);
-    const statue = new THREE.Mesh(new THREE.BoxGeometry(4.0, 4.5, 6.0), goldMat);
-    statue.position.set(pavX - sx * 10, 28.8, 12);
-    root.add(statue);
+    const goldBand = new THREE.Mesh(new THREE.BoxGeometry(27, 1.1, 0.6), goldMat);
+    goldBand.position.set(pavX, 23.6, 16.5);
+    root.add(crown, goldBand);
+
+    // Sculpted gilded bronze Art Deco figure (stepped plinth + standing figure + arched arm/wings)
+    const stX = pavX - sx * 9.5;
+    const stPlinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.0, 4.4), trimMat);
+    stPlinth.position.set(stX, 27.6, 12);
+    const stBody = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 4.6, 6), goldMat);
+    stBody.position.set(stX, 30.8, 12);
+    const stHead = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), goldMat);
+    stHead.position.set(stX, 33.5, 12);
+    const stArm = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.75, 1.1), goldMat);
+    stArm.position.set(stX, 32.0, 12);
+    stArm.rotation.z = sx * 0.35;
+    root.add(stPlinth, stBody, stHead, stArm);
 
     // Sweeping curved wing (6 articulated segments curving gently forward toward +Z)
     const segs = 6;
@@ -116,7 +130,7 @@ export function buildTrocadero(getElevation) {
       const t0 = k / segs;
       const t1 = (k + 1) / segs;
       const tm = (t0 + t1) * 0.5;
-      const arcAngle = tm * 0.62; // sweeps forward ~35 deg
+      const arcAngle = tm * 0.62;
       const wx = sx * (66 + tm * 124);
       const wz = -4 + Math.pow(tm, 1.65) * 62;
       const segW = 24.5;
@@ -171,6 +185,8 @@ export function buildTrocadero(getElevation) {
     { z: 102, len: 34, w: 26 },
     { z: 158, len: 74, w: 26 },
   ];
+  const plumeGroup = new THREE.Group();
+  plumeGroup.name = 'WarsawWaterCannons';
   for (const pool of pools) {
     const yHi = sampleSlopeY(pool.z - pool.len * 0.45);
     const yLo = sampleSlopeY(pool.z + pool.len * 0.45);
@@ -185,19 +201,21 @@ export function buildTrocadero(getElevation) {
     basinWater.position.set(0, yTop + 0.15, pool.z);
     root.add(basinWater);
 
-    // Iconic twin rows of parabolic water-cannon plumes along the Warsaw basin
-    const step = pool.len > 50 ? 14 : 12;
-    for (let bz = pool.z - pool.len * 0.36; bz <= pool.z + pool.len * 0.36; bz += step) {
+    // Iconic twin rows of 20 parabolic water-cannon plumes along the Warsaw basin
+    const step = pool.len > 50 ? 11.5 : 10.5;
+    for (let bz = pool.z - pool.len * 0.38; bz <= pool.z + pool.len * 0.38; bz += step) {
       for (const sx of [-7.5, 7.5]) {
-        const plume = new THREE.Mesh(new THREE.ConeGeometry(1.1, 7.2, 6), sprayMat);
-        plume.position.set(sx, yTop + 3.8, bz);
-        plume.rotation.z = sx > 0 ? 0.36 : -0.36;
-        root.add(plume);
+        const plume = new THREE.Mesh(new THREE.ConeGeometry(1.05, 8.0, 6), sprayMat);
+        plume.position.set(sx, yTop + 4.1, bz);
+        plume.rotation.z = sx > 0 ? 0.42 : -0.42;
+        plumeGroup.add(plume);
       }
     }
   }
 
   mergeStatic(root);
+  mergeStatic(plumeGroup);
+  root.add(plumeGroup);
 
   let gain = 1.0;
   function setAppearance(id) {
@@ -205,16 +223,27 @@ export function buildTrocadero(getElevation) {
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
     trimMat.emissive.setHex(cfg.uplightHex);
+    const mode = id === 'christmas' ? 1 : 0;
+    stoneUplight.uUplightMode.value = mode;
+    trimUplight.uUplightMode.value = mode;
+    if (id === 'spring') sprayMat.emissive.setHex(0xffc6d6);
+    else if (id === 'bastille') sprayMat.emissive.setHex(0x8ec2ff);
+    else if (id === 'christmas') sprayMat.emissive.setHex(0x9ce0ff);
+    else sprayMat.emissive.setHex(0xffe4b8);
   }
 
-  function update(_elapsed, nightFactor) {
+  function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
-    stoneMat.emissiveIntensity = g * 0.28;
-    trimMat.emissiveIntensity = g * 0.22;
-    glassMat.emissiveIntensity = g * 0.95;
-    goldMat.emissiveIntensity = g * 0.85;
-    waterMat.emissiveIntensity = g * 0.45;
-    sprayMat.emissiveIntensity = g * 0.55;
+    stoneUplight.uUplightTime.value = elapsed;
+    trimUplight.uUplightTime.value = elapsed;
+    stoneMat.emissiveIntensity = g * 0.30;
+    trimMat.emissiveIntensity = g * 0.24;
+    glassMat.emissiveIntensity = g * 0.98;
+    goldMat.emissiveIntensity = g * 0.95;
+    waterMat.emissiveIntensity = g * 0.55;
+    sprayMat.emissiveIntensity = g * 0.95;
+    // Live gentle surge in the 20 Warsaw water cannons
+    plumeGroup.position.y = Math.sin(elapsed * 3.1) * 0.28;
   }
 
   return { group: root, update, setAppearance };

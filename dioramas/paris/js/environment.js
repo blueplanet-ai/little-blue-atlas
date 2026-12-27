@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
@@ -248,13 +249,34 @@ void main() {
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
 
   const treeCount = treeCoords.length;
-  const puffGeo = isLite ? new THREE.OctahedronGeometry(3.8, 0) : new THREE.IcosahedronGeometry(3.8, 0);
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02 });
-  const canopyInst = new THREE.InstancedMesh(puffGeo, canopyMat, Math.max(1, treeCount * 2));
+  const paintShade = (rawGeo, shade) => {
+    const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+    g.deleteAttribute('uv');
+    const n = g.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    cols.fill(shade);
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return g;
+  };
+  const primaryLobe = (isLite ? new THREE.OctahedronGeometry(3.8, 0) : new THREE.SphereGeometry(3.8, 4, 3))
+    .scale(1.05, 0.96, 1.05)
+    .translate(0, 6.8, 0);
+  const sideLobe = new THREE.OctahedronGeometry(3.8, 0)
+    .scale(0.78, 0.72, 0.78)
+    .rotateX(0.5)
+    .rotateY(1.0)
+    .rotateZ(0.3)
+    .translate(1.9, 5.7, 0);
+  const canopyGeo = mergeGeometries([paintShade(primaryLobe, 1.04), paintShade(sideLobe, 0.90)], false);
+  primaryLobe.dispose();
+  sideLobe.dispose();
+
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.02 });
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, treeCount));
   canopyInst.castShadow = !isLite;
   canopyInst.receiveShadow = true;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, isLite ? 3 : 4, 1, true);
+  const trunkGeo = new THREE.CylinderGeometry(0.42, 0.72, 4.4, 3, 1, true);
   trunkGeo.translate(0, 2.2, 0);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b523e, roughness: 0.95 });
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeCount));
@@ -272,42 +294,30 @@ void main() {
     dummy.rotation.set(0, rot, 0);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
+    canopyInst.setMatrixAt(i, dummy.matrix);
 
     const species = i % 11 === 0 ? 4 : i % 4;
     treeSpecies.push(species);
-
-    // 2 sculpted Parisian plane/chestnut tree canopy puffs
-    const puffs = [
-      [0, 6.8, 0, 1.05],
-      [Math.cos(rot) * 1.9, 5.7, Math.sin(rot) * 1.9, 0.78],
-    ];
-    for (let p = 0; p < 2; p++) {
-      const [ox, oy, oz, ps] = puffs[p];
-      dummy.position.set(tx + ox * sc, ty + oy * sc, tz + oz * sc);
-      dummy.scale.set(sc * ps, sc * ps * 0.92, sc * ps);
-      dummy.rotation.set(p * 0.5, rot + p, p * 0.3);
-      dummy.updateMatrix();
-      canopyInst.setMatrixAt(i * 2 + p, dummy.matrix);
-    }
   }
   if (treeCount > 0) group.add(canopyInst, trunkInst);
 
-  // Most trees near the Eiffel Tower and Notre-Dame, and a few elsewhere, flower in spring
-  const orchards = [[eiffelPt, 420], [latLonToXZ(48.85297, 2.3499), 210]];
+  // Cherry blossoms flourish around Champ de Mars, Trocadéro, Tuileries, and Notre-Dame in spring
+  const orchards = [
+    [eiffelPt, 420],
+    [latLonToXZ(48.85297, 2.3499), 220],
+    [latLonToXZ(48.8635, 2.3275), 220],
+    [latLonToXZ(48.8612, 2.2898), 185],
+  ];
   const isCherry = treeCoords.map(([x, , z], i) => {
     const near = orchards.some(([p, reach]) => Math.hypot(p.x - x, p.z - z) < reach);
     return near ? i % 5 !== 0 : i % 13 === 0;
   });
   const tmpTreeCol = new THREE.Color();
-  const tmpPuffCol = new THREE.Color();
   function applyTreePalette(themeObj) {
     const { treePalette, blossom } = themeObj;
     for (let i = 0; i < treeCount; i++) {
       tmpTreeCol.setHex(blossom && isCherry[i] ? blossom[treeSpecies[i] % blossom.length] : treePalette[treeSpecies[i]]);
-      for (let p = 0; p < 2; p++) {
-        tmpPuffCol.copy(tmpTreeCol).multiplyScalar(p === 0 ? 1.04 : 0.92);
-        canopyInst.setColorAt(i * 2 + p, tmpPuffCol);
-      }
+      canopyInst.setColorAt(i, tmpTreeCol);
     }
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
     parkMat.color.setHex(themeObj.parkColor);
@@ -381,28 +391,36 @@ void main() {
   const leavesMat = new THREE.PointsMaterial({ vertexColors: true, map: softDotTex, size: 7.5, transparent: true, opacity: 0.0, depthWrite: false });
   group.add(new THREE.Points(leavesGeo, leavesMat));
 
-  // 8. 14 July Bastille Day Fireworks launched around the Eiffel Tower & Champ de Mars
+  // 8. 14 July Bastille Day Fireworks (launched from Eiffel Tower decks & Champ de Mars) + Illuminated Drone Show
   const fireworksGroup = new THREE.Group();
   fireworksGroup.name = 'BastilleDayFireworks';
   fireworksGroup.visible = false;
+  const fwSparkTex = createCrispSparkTexture();
   const fwCenters = [
-    [eiffelPt.x - 110, 290, eiffelPt.z - 80],
-    [eiffelPt.x + 120, 310, eiffelPt.z + 90],
-    [eiffelPt.x - 40, 360, eiffelPt.z + 40],
-    [eiffelPt.x + 180, 250, eiffelPt.z - 110],
-    [eiffelPt.x - 160, 260, eiffelPt.z + 130],
-    [eiffelPt.x + 40, 340, eiffelPt.z - 150],
+    // Launched directly around the Eiffel Tower upper shaft & decks
+    [eiffelPt.x - 55, 295, eiffelPt.z - 45, 0x2f74ff],
+    [eiffelPt.x + 65, 320, eiffelPt.z + 55, 0xffffff],
+    [eiffelPt.x - 25, 365, eiffelPt.z + 30, 0xff3b3b],
+    [eiffelPt.x + 115, 255, eiffelPt.z - 75, 0xffd65c],
+    [eiffelPt.x - 125, 245, eiffelPt.z + 95, 0x3b86ff],
+    [eiffelPt.x + 35, 345, eiffelPt.z - 115, 0xff4848],
+    [eiffelPt.x - 165, 280, eiffelPt.z - 90, 0xffe288],
+    [eiffelPt.x + 150, 290, eiffelPt.z + 115, 0xffffff],
+    // Lower deck fan salutes springing out from the 1st/2nd deck perimeter
+    [eiffelPt.x - 32, 138, eiffelPt.z + 32, 0xffd24c],
+    [eiffelPt.x + 32, 138, eiffelPt.z - 32, 0x5aa4ff],
   ];
-  const fwPalette = [0x2f74ff, 0xffffff, 0xff3b3b, 0xffd24c];
   const fwBursts = [];
   for (let b = 0; b < fwCenters.length; b++) {
-    const pCount = 140;
+    const isWillow = b % 3 === 0;
+    const pCount = isLite ? 95 : 150;
     const basePos = new Float32Array(pCount * 3);
     const dirs = new Float32Array(pCount * 3);
     for (let k = 0; k < pCount; k++) {
       const th = Math.random() * Math.PI * 2;
       const ph = Math.acos(2 * Math.random() - 1);
-      const spd = 80 + Math.random() * 65;
+      const ringBias = b % 2 === 0 ? (0.85 + Math.random() * 0.22) : (0.45 + Math.random() * 0.65);
+      const spd = (isWillow ? 72 : 92) * ringBias;
       dirs[k * 3] = Math.sin(ph) * Math.cos(th) * spd;
       dirs[k * 3 + 1] = Math.cos(ph) * spd;
       dirs[k * 3 + 2] = Math.sin(ph) * Math.sin(th) * spd;
@@ -410,25 +428,69 @@ void main() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
     const mat = new THREE.PointsMaterial({
-      color: fwPalette[b % fwPalette.length],
-      map: softDotTex,
-      size: 19.0,
+      color: fwCenters[b][3],
+      map: fwSparkTex,
+      size: isWillow ? 11.5 : 13.5,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
     fireworksGroup.add(pts);
     fwBursts.push({
-      geo, mat, dirs,
+      geo, mat, dirs, isWillow,
       originX: fwCenters[b][0],
       originY: fwCenters[b][1],
       originZ: fwCenters[b][2],
-      phase: b * 0.56,
-      period: 3.4,
+      phase: b * 0.37,
+      period: 2.9 + (b % 3) * 0.45,
     });
   }
+
+  // Modern Paris Bastille Day choreographed LED drone swarm hovering over Champ de Mars
+  const dronePts = [];
+  const droneCols = [];
+  const dcB = new THREE.Color(0x3a82ff);
+  const dcW = new THREE.Color(0xffffff);
+  const dcR = new THREE.Color(0xff4242);
+  const dcG = new THREE.Color(0xffdc72);
+  // Concentric luminous tricolore rings + star crown SE of the Eiffel Tower
+  for (let ring = 0; ring < 3; ring++) {
+    const r = 34 + ring * 24;
+    const count = 28 + ring * 14;
+    const col = ring === 0 ? dcB : (ring === 1 ? dcW : dcR);
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * Math.PI * 2;
+      dronePts.push(Math.cos(a) * r, Math.sin(a) * r * 0.85, Math.sin(a * 3) * 12);
+      droneCols.push(col.r, col.g, col.b);
+    }
+  }
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    const r = k % 2 === 0 ? 22 : 10;
+    dronePts.push(Math.cos(a) * r, Math.sin(a) * r, 0);
+    droneCols.push(dcG.r, dcG.g, dcG.b);
+  }
+  const droneGeo = new THREE.BufferGeometry();
+  droneGeo.setAttribute('position', new THREE.Float32BufferAttribute(dronePts, 3));
+  droneGeo.setAttribute('color', new THREE.Float32BufferAttribute(droneCols, 3));
+  const droneMat = new THREE.PointsMaterial({
+    vertexColors: true,
+    map: fwSparkTex,
+    size: 9.5,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const droneSwarm = new THREE.Points(droneGeo, droneMat);
+  droneSwarm.position.set(eiffelPt.x + 195, 225, eiffelPt.z + 195);
+  droneSwarm.rotation.y = Math.PI / 4;
+  droneSwarm.frustumCulled = false;
+  fireworksGroup.add(droneSwarm);
+
   group.add(fireworksGroup);
   scene.add(group);
 
@@ -633,28 +695,49 @@ void main() {
 
     themes.update(elapsed, nightFactor);
 
-    fireworksGroup.visible = Boolean(activeTheme.fireworks) && nightFactor > 0.5;
+    fireworksGroup.visible = Boolean(activeTheme.fireworks) && nightFactor > 0.45;
     if (fireworksGroup.visible) {
       for (const fw of fwBursts) {
         const localT = (elapsed + fw.phase) % fw.period;
         const life = localT / fw.period;
         const arr = fw.geo.attributes.position.array;
-        const expand = Math.pow(life, 0.55) * 1.65;
-        const grav = 0.5 * 44 * localT * localT;
+        const expand = Math.pow(life, fw.isWillow ? 0.48 : 0.56) * (fw.isWillow ? 1.45 : 1.72);
+        const grav = 0.5 * (fw.isWillow ? 62 : 40) * localT * localT;
         for (let k = 0; k < fw.dirs.length; k += 3) {
           arr[k] = fw.originX + fw.dirs[k] * expand;
           arr[k + 1] = fw.originY + fw.dirs[k + 1] * expand - grav;
           arr[k + 2] = fw.originZ + fw.dirs[k + 2] * expand;
         }
         fw.geo.attributes.position.needsUpdate = true;
-        fw.mat.opacity = Math.max(0, (1.0 - life) * (life < 0.08 ? life / 0.08 : 1.0));
+        const fadeIn = life < 0.07 ? life / 0.07 : 1.0;
+        const fadeOut = Math.pow(Math.max(0, 1.0 - life), fw.isWillow ? 0.85 : 1.15);
+        fw.mat.opacity = Math.min(1.0, fadeIn * fadeOut * 1.15);
       }
+      droneSwarm.rotation.y = Math.PI / 4 + Math.sin(elapsed * 0.28) * 0.25;
+      droneSwarm.position.y = 225 + Math.sin(elapsed * 0.8) * 6.0;
+      droneMat.opacity = 0.78 + 0.18 * Math.sin(elapsed * 2.4);
     }
 
     return { dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
   return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment };
+}
+
+function createCrispSparkTexture() {
+  const s = 64;
+  const c = document.createElement('canvas');
+  c.width = s; c.height = s;
+  const ctx = c.getContext('2d');
+  const cx = s / 2;
+  const g = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.42, 'rgba(255,248,230,0.32)');
+  g.addColorStop(1.0, 'rgba(255,240,210,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(c);
 }
 
 function createSoftPuffTexture() {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
+import { applyUplightShader } from './shared.js';
 
 /**
  * Landmark 2: Cathédrale Notre-Dame de Paris (1163–1345, Île de la Cité)
@@ -34,9 +35,15 @@ export function buildNotreDame(getElevation) {
     emissive: new THREE.Color(0xffc578),
     emissiveIntensity: 0.0,
   });
+  const stoneUplight = applyUplightShader(stoneMat, { height: 69, span: 128, baseBoost: 1.05, topKeep: 0.24, roofDamp: 0.86 });
+  const trimUplight = applyUplightShader(stoneTrimMat, { height: 69, span: 128, baseBoost: 0.95, topKeep: 0.20, roofDamp: 0.90 });
   const recessMat = new THREE.MeshStandardMaterial({
-    color: 0x4b433a,
+    color: 0x3b352e,
     roughness: 0.94,
+  });
+  const louverMat = new THREE.MeshStandardMaterial({
+    color: 0x262320,
+    roughness: 0.88,
   });
   const lancetMat = new THREE.MeshStandardMaterial({
     color: 0x232d38,
@@ -55,6 +62,13 @@ export function buildNotreDame(getElevation) {
     roughness: 0.50,
     metalness: 0.42,
     emissive: new THREE.Color(0x9fb2c8),
+    emissiveIntensity: 0.0,
+  });
+  const copperStatueMat = new THREE.MeshStandardMaterial({
+    color: 0x4d7e6f, // Oxidized verdigris copper (Viollet-le-Duc's 12 Apostles & 4 Evangelists)
+    roughness: 0.48,
+    metalness: 0.46,
+    emissive: new THREE.Color(0x6fb89d),
     emissiveIntensity: 0.0,
   });
   const goldMat = new THREE.MeshStandardMaterial({
@@ -106,8 +120,8 @@ export function buildNotreDame(getElevation) {
   };
   const addLancet = (w, h, x, y, z, turn) => place(new THREE.Mesh(new THREE.ShapeGeometry(pointed(w, h), 4), lancetMat), x, y, z, turn);
   const addRose = (r, x, y, z, turn) => {
-    place(new THREE.Mesh(new THREE.CircleGeometry(r, 40), roseGlassMat), x, y, z, turn);
-    place(new THREE.Mesh(new THREE.TorusGeometry(r + 0.25, 0.45, 6, 40), stoneTrimMat), x, y, z, turn);
+    place(new THREE.Mesh(new THREE.CircleGeometry(r, 32), roseGlassMat), x, y, z, turn);
+    place(new THREE.Mesh(new THREE.TorusGeometry(r + 0.25, 0.45, 6, 32), stoneTrimMat), x, y, z, turn);
   };
   // Nested arches stepping back into the wall, with two doors and a carved tympanum
   const addPortal = (x, z, w, h, turn) => {
@@ -175,12 +189,34 @@ export function buildNotreDame(getElevation) {
   transRoof.position.set(-2, 34.8, -27.5);
   root.add(transRoof);
 
-  // Transept Gothic gables, pinnacles & famous 13 m Rose Windows
+  // Transept Gothic pierced stone gables (gâbles), pinnacles & famous 13 m Rose Windows
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-9.2, 0);
+  gableShape.lineTo(9.2, 0);
+  gableShape.lineTo(0, 11.8);
+  gableShape.closePath();
+  const gableOculus = new THREE.Path();
+  gableOculus.absarc(0, 4.2, 2.2, 0, Math.PI * 2, true);
+  gableShape.holes.push(gableOculus);
+
   for (const sz of [-1, 1]) {
-    addRose(6.4, -2, 23.5, sz * 27.55, sz > 0 ? 0 : Math.PI);
-    // A band of tall lancets below the rose, and a gable above
-    for (let k = -3; k <= 3; k++) addLancet(1.5, 7.5, -2 + k * 2.1, 8.6, sz * 27.56, sz > 0 ? 0 : Math.PI);
-    addPortal(-2, sz * 27.5, 5.2, 7.4, sz > 0 ? 0 : Math.PI);
+    const turn = sz > 0 ? 0 : Math.PI;
+    addRose(6.4, -2, 23.5, sz * 27.55, turn);
+    // Band of tall lancets below the rose + deep Gothic portal
+    for (let k = -3; k <= 3; k++) addLancet(1.5, 7.5, -2 + k * 2.1, 8.6, sz * 27.56, turn);
+    addPortal(-2, sz * 27.5, 5.2, 7.4, turn);
+
+    // Pierced triangular Gothic gable crowning each transept facade above the rose
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 1.1, bevelEnabled: false, curveSegments: 8 });
+    gableGeo.translate(0, 0, -0.55);
+    place(new THREE.Mesh(gableGeo, stoneMat), -2, 33.4, sz * 27.4, turn);
+    // Small glowing trefoil oculus inset in the gable
+    place(new THREE.Mesh(new THREE.CircleGeometry(2.15, 16), roseGlassMat), -2, 37.6, sz * 27.55, turn);
+    // Gable apex crocket finial
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.65, 3.6, 4), stoneTrimMat);
+    finial.position.set(-2, 46.8, sz * 27.4);
+    root.add(finial);
+
     // Flanking corner turrets/pinnacles
     for (const sx of [-1, 1]) {
       addBox(2.4, 42, 2.4, -2 + sx * 9.5, 21, sz * 27.2, stoneTrimMat);
@@ -201,7 +237,7 @@ export function buildNotreDame(getElevation) {
   addBox(0.3, 4.2, 43.6, -63.0, 19.9, 0, recessMat);
   for (let k = 0; k < 28; k++) {
     const z = -21 + (k * 42) / 27;
-    const king = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 3.0, 6), stoneMat);
+    const king = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.42, 3.0, 5), stoneMat);
     king.position.set(-63.5, 19.4, z);
     const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), stoneMat);
     head.position.set(-63.5, 21.2, z);
@@ -218,7 +254,7 @@ export function buildNotreDame(getElevation) {
     addBox(1.2, 6.0, 0.9, -63.2, 40.0, gz, stoneTrimMat);
   }
 
-  // Twin 69 m Western Bell Towers (North & South)
+  // Twin 69 m Western Bell Towers (North & South) with recessed Gothic louvered belfries
   for (const sz of [-1, 1]) {
     const tz = sz * 14.5;
     addBox(15.5, 69, 15.5, -55, 34.5, tz, stoneMat);
@@ -228,11 +264,18 @@ export function buildNotreDame(getElevation) {
         addBox(2.2, 69.5, 2.2, -55 + bx, 34.75, tz + bz, stoneTrimMat);
       }
     }
-    // Tall twin Gothic louvered belfry windows on all 4 tower faces
+    // Tall twin Gothic louvered belfry windows on west, east & outer tower faces
     for (const off of [-3.2, 3.2]) {
       addBox(1.2, 16.5, 3.2, -62.9, 55.5, tz + off, recessMat);
       addBox(1.2, 16.5, 3.2, -47.1, 55.5, tz + off, recessMat);
       addBox(3.2, 16.5, 1.2, -55 + off, 55.5, tz + sz * 7.9, recessMat);
+      // Central stone mullion + acoustic louver blades on west & outer faces
+      addBox(0.45, 15.8, 0.35, -63.35, 55.5, tz + off, stoneTrimMat);
+      addBox(0.35, 15.8, 0.45, -55 + off, 55.5, tz + sz * 8.35, stoneTrimMat);
+      for (let ly = 49.0; ly <= 62.0; ly += 2.6) {
+        addBox(0.4, 0.45, 2.9, -63.25, ly, tz + off, louverMat);
+        addBox(2.9, 0.45, 0.4, -55 + off, ly, tz + sz * 8.25, louverMat);
+      }
     }
     // Flat crowned parapet terrace at 69 m
     addBox(16.6, 2.2, 16.6, -55, 68.8, tz, stoneTrimMat);
@@ -290,20 +333,82 @@ export function buildNotreDame(getElevation) {
     }
   }
 
+  // 5b. Neo-Gothic Sacristy of Notre-Dame (Lassus & Viollet-le-Duc, 1845–1850) on south side of choir
+  const sacX = 24;
+  const sacZ = 38;
+  // Low cloister connecting wings framing the small Sacristy courtyard
+  addBox(3.4, 6.8, 12.5, 13.5, 3.4, 29.5, stoneTrimMat);
+  addBox(3.4, 6.8, 12.5, 34.5, 3.4, 29.5, stoneTrimMat);
+  // Main Sacristy hall + steep pitched slate/lead roof
+  addBox(24.5, 9.4, 11.2, sacX, 4.7, sacZ, stoneMat);
+  const sacRoofShape = new THREE.Shape();
+  sacRoofShape.moveTo(-5.8, 0);
+  sacRoofShape.lineTo(5.8, 0);
+  sacRoofShape.lineTo(0, 5.2);
+  sacRoofShape.closePath();
+  const sacRoofGeo = new THREE.ExtrudeGeometry(sacRoofShape, { depth: 24.5, bevelEnabled: false });
+  sacRoofGeo.rotateY(Math.PI / 2);
+  const sacRoof = new THREE.Mesh(sacRoofGeo, leadRoofMat);
+  sacRoof.position.set(sacX - 12.25, 9.3, sacZ);
+  sacRoof.castShadow = true;
+  root.add(sacRoof);
+  // Neo-Gothic buttresses, pinnacles & pointed lancets along the south Sacristy facade
+  for (let bx = sacX - 10; bx <= sacX + 10; bx += 5) {
+    addBox(1.1, 9.8, 1.6, bx, 4.9, sacZ + 5.9, stoneTrimMat);
+    const spin = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.4, 4), stoneTrimMat);
+    spin.position.set(bx, 11.0, sacZ + 5.9);
+    root.add(spin);
+    if (bx < sacX + 10) {
+      addLancet(2.1, 5.2, bx + 2.5, 2.8, sacZ + 5.65, 0);
+    }
+  }
+
   // 6. Iconic 96 m Crossing Spire (Flèche, Viollet-le-Duc / restored 2024)
   const sx = -2;
-  const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.8, 12, 8), spireMat);
-  spireBase.position.set(sx, 48.0, 0);
-  const spireMid = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 11, 8), spireMat);
-  spireMid.position.set(sx, 58.5, 0);
-  const spireNeedle = new THREE.Mesh(new THREE.ConeGeometry(2.6, 29.5, 8), spireMat);
-  spireNeedle.position.set(sx, 78.5, 0);
-  // Golden cross & rooster finial peaking right at 96.0 m
+  const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.8, 11, 8), spireMat);
+  spireBase.position.set(sx, 47.8, 0);
+  const spireMid = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.5, 11.5, 8), spireMat);
+  spireMid.position.set(sx, 58.6, 0);
+  const spireNeedle = new THREE.Mesh(new THREE.ConeGeometry(2.55, 29.8, 8), spireMat);
+  spireNeedle.position.set(sx, 78.8, 0);
+  root.add(spireBase, spireMid, spireNeedle);
+
+  // Open Gothic lantern colonnettes & gablets around spire drum
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 10.5, 5), spireMat);
+    col.position.set(sx + Math.cos(a) * 4.5, 48.2, Math.sin(a) * 4.5);
+    const p = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.0, 4), spireMat);
+    p.position.set(sx + Math.cos(a) * 4.5, 54.8, Math.sin(a) * 4.5);
+    root.add(col, p);
+  }
+  // Viollet-le-Duc's oxidized copper 12 Apostles (3 per diagonal ridge) & 4 Evangelist symbols
+  for (let c = 0; c < 4; c++) {
+    const a = (c * Math.PI) / 2 + Math.PI / 4;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    for (let step = 0; step < 3; step++) {
+      const r = 4.9 + step * 1.45;
+      const sy = 50.8 - step * 2.55;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 2.7, 5), copperStatueMat);
+      body.position.set(sx + ca * r, sy, sa * r);
+      const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), copperStatueMat);
+      head.position.set(sx + ca * r, sy + 1.55, sa * r);
+      root.add(body, head);
+    }
+    // Winged Evangelist tetramorph sculpture at the foot of each diagonal hip
+    const ev = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 1.8), copperStatueMat);
+    ev.position.set(sx + ca * 9.1, 43.3, sa * 9.1);
+    ev.rotation.y = -a + Math.PI / 2;
+    root.add(ev);
+  }
+
+  // Golden cross & restored 2024 rooster finial peaking right at 96.0 m
   const crossV = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 4.8, 6), goldMat);
   crossV.position.set(sx, 93.6, 0);
   const crossH = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 0.28), goldMat);
   crossH.position.set(sx, 94.2, 0);
-  root.add(spireBase, spireMid, spireNeedle, crossV, crossH);
+  root.add(crossV, crossH);
 
   mergeStatic(root);
 
@@ -313,16 +418,22 @@ export function buildNotreDame(getElevation) {
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
     stoneTrimMat.emissive.setHex(cfg.uplightHex);
+    const mode = id === 'christmas' ? 1 : 0;
+    stoneUplight.uUplightMode.value = mode;
+    trimUplight.uUplightMode.value = mode;
   }
 
-  function update(_elapsed, nightFactor) {
+  function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
-    stoneMat.emissiveIntensity = g * 0.34;
-    stoneTrimMat.emissiveIntensity = g * 0.28;
-    spireMat.emissiveIntensity = g * 0.05;
-    goldMat.emissiveIntensity = g * 0.9;
-    roseGlassMat.emissiveIntensity = g * 1.1;
-    lancetMat.emissiveIntensity = g * 0.55;
+    stoneUplight.uUplightTime.value = elapsed;
+    trimUplight.uUplightTime.value = elapsed;
+    stoneMat.emissiveIntensity = g * 0.36;
+    stoneTrimMat.emissiveIntensity = g * 0.30;
+    spireMat.emissiveIntensity = g * 0.08;
+    copperStatueMat.emissiveIntensity = g * 0.14;
+    goldMat.emissiveIntensity = g * 1.1;
+    roseGlassMat.emissiveIntensity = g * 1.45;
+    lancetMat.emissiveIntensity = g * 0.72;
   }
 
   return { group: root, update, setAppearance };

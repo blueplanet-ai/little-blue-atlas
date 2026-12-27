@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture } from './shared.js';
+import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 /**
  * Landmark 3: Palais du Louvre & Cour Napoléon Pyramid
@@ -41,8 +41,9 @@ export function buildLouvre(getElevation) {
     emissive: new THREE.Color(0xffcf88),
     emissiveIntensity: 0.0,
   });
+  const stoneUplight = applyUplightShader(stoneMat, { height: 34, span: 400, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.88 });
   const plazaMat = new THREE.MeshStandardMaterial({
-    color: 0xd5cdb9,
+    color: 0xcfc7b4,
     roughness: 0.92,
   });
   const slateRoofMat = new THREE.MeshStandardMaterial({
@@ -57,21 +58,28 @@ export function buildLouvre(getElevation) {
     emissive: new THREE.Color(0xffcc55),
     emissiveIntensity: 0.0,
   });
+  const pinkMarbleMat = new THREE.MeshStandardMaterial({
+    color: 0xc89a8c, // Languedoc rose marble columns of Arc du Carrousel
+    roughness: 0.58,
+    metalness: 0.06,
+    emissive: new THREE.Color(0xffc99e),
+    emissiveIntensity: 0.0,
+  });
   const poolWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x3b8ea5,
-    roughness: 0.16,
-    metalness: 0.35,
-    emissive: new THREE.Color(0x1f566e),
+    color: 0x347f96,
+    roughness: 0.14,
+    metalness: 0.38,
+    emissive: new THREE.Color(0xc98a38),
     emissiveIntensity: 0.0,
   });
   const pyramidGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x9cd2e6,
-    emissive: new THREE.Color(0xffbd5e),
+    color: 0xaad8ea,
+    emissive: new THREE.Color(0xffb958),
     emissiveIntensity: 0.0,
-    roughness: 0.12,
-    metalness: 0.22,
+    roughness: 0.10,
+    metalness: 0.24,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.46,
     side: THREE.DoubleSide,
   });
   const pyramidFrameMat = new THREE.MeshStandardMaterial({
@@ -79,12 +87,14 @@ export function buildLouvre(getElevation) {
     roughness: 0.42,
     metalness: 0.72,
   });
-  const recessMat = new THREE.MeshStandardMaterial({ color: 0x2f3a47, roughness: 0.4 });
+  const recessMat = new THREE.MeshStandardMaterial({ color: 0x2a333e, roughness: 0.55 });
   const innerGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xf4dca8,
-    emissive: new THREE.Color(0xffb84d),
+    color: 0x2b3642, // Subtle dark interior depth by day; illuminates richly golden at night
+    emissive: new THREE.Color(0xffb547),
     emissiveIntensity: 0.0,
-    roughness: 0.5,
+    roughness: 0.45,
+    transparent: true,
+    opacity: 0.22,
   });
 
   // A wing runs along its centre line from (ax, az) to (bx, bz). Windows keep one real size, whatever its length.
@@ -133,7 +143,7 @@ export function buildLouvre(getElevation) {
       // Paired columns and a pediment on both long fronts
       for (const e of [-1, 1]) {
         for (let x = -w / 2 + 2; x <= w / 2 - 1.9; x += Math.max(3, (w - 4) / 6)) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, wallH * 0.62, 8), stoneMat);
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.58, wallH * 0.62, 6), stoneMat);
           col.position.set(x, wallH * 0.64, e * (depth / 2 + 0.45));
           g.add(col);
         }
@@ -161,14 +171,14 @@ export function buildLouvre(getElevation) {
     }
   };
 
-  // Paved Cour Napoléon & Cour Carrée plinths (slightly elevated to clear micro terrain undulation)
-  const napoleonPlaza = new THREE.Mesh(new THREE.BoxGeometry(232, 4.0, 130), plazaMat);
-  napoleonPlaza.position.set(12, -1.1, 3);
+  // Paved Cour Napoléon & Cour Carrée plinths tucked cleanly inside the surrounding wings
+  const napoleonPlaza = new THREE.Mesh(new THREE.BoxGeometry(204, 4.0, 124), plazaMat);
+  napoleonPlaza.position.set(22, -1.25, 2);
   napoleonPlaza.receiveShadow = true;
   root.add(napoleonPlaza);
 
-  const carreePlaza = new THREE.Mesh(new THREE.BoxGeometry(176, 4.0, 180), plazaMat);
-  carreePlaza.position.set(210, -1.1, 6);
+  const carreePlaza = new THREE.Mesh(new THREE.BoxGeometry(156, 4.0, 154), plazaMat);
+  carreePlaza.position.set(210, -1.25, 5.5);
   carreePlaza.receiveShadow = true;
   root.add(carreePlaza);
 
@@ -182,8 +192,32 @@ export function buildLouvre(getElevation) {
   wing(282, -10, 282, 22, 27, 25.5, 6, true); // centre of Perrault's Colonnade
   for (const x of [139, 282]) for (const z of [-68, 79]) wing(x - 14, z, x + 14, z, 27, 26, 10, true);
   const carreeBasin = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 9.2, 1.0, 16), poolWaterMat);
-  carreeBasin.position.set(210, 0.55, 6);
+  carreeBasin.position.set(210, 0.45, 6);
   root.add(carreeBasin);
+
+  // Perrault's East Colonnade (1667–1674): iconic paired Corinthian columns along the east front (x = 294)
+  for (const [zStart, zEnd] of [[-54, -12], [24, 65]]) {
+    const spanZ = zEnd - zStart;
+    const zMid = (zStart + zEnd) * 0.5;
+    // Tall rusticated stone podium + deep shadowed peristyle gallery behind the columns
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(3.2, 8.2, spanZ), stoneMat);
+    podium.position.set(294.4, 4.1, zMid);
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(0.6, 13.8, spanZ - 1.5), recessMat);
+    backing.position.set(293.5, 15.1, zMid);
+    const entab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, spanZ), stoneMat);
+    entab.position.set(294.4, 22.8, zMid);
+    root.add(podium, backing, entab);
+    // Paired Corinthian columns (6 bays per side)
+    const pairs = 6;
+    for (let i = 0; i < pairs; i++) {
+      const bz = zStart + 3.2 + (i * (spanZ - 6.4)) / (pairs - 1);
+      for (const off of [-0.72, 0.72]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 13.5, 6), stoneMat);
+        col.position.set(295.4, 15.0, bz + off);
+        root.add(col);
+      }
+    }
+  }
 
   // 2. Denon wing and the long river gallery out to the Pavillon de Flore
   wing(-90, 74, 128, 77, 22, 22.5);
@@ -213,7 +247,7 @@ export function buildLouvre(getElevation) {
   // 4. I. M. PEI'S LOUVRE PYRAMID (1989): 35.4 m square base, 21.6 m high
   const buildGlassPyramid = (px, pz, base, height, subdivisions) => {
     const half = base * 0.5;
-    const y0 = 0.95;
+    const y0 = 0.80;
     // Glazed 4-sided pyramid
     const pyrGeo = new THREE.ConeGeometry(base / Math.SQRT2, height, 4, 1, false);
     pyrGeo.rotateY(Math.PI / 4);
@@ -221,11 +255,11 @@ export function buildLouvre(getElevation) {
     pyr.position.set(px, height * 0.5 + y0, pz);
     root.add(pyr);
 
-    // Warm lit interior hall beneath glass
-    const innerGeo = new THREE.ConeGeometry((base * 0.62) / Math.SQRT2, height * 0.58, 4, 1, false);
+    // Warm lit interior hall beneath glass (subtle by day, glowing amber lantern at night)
+    const innerGeo = new THREE.ConeGeometry((base * 0.56) / Math.SQRT2, height * 0.52, 4, 1, false);
     innerGeo.rotateY(Math.PI / 4);
     const inner = new THREE.Mesh(innerGeo, innerGlowMat);
-    inner.position.set(px, height * 0.29 + y0, pz);
+    inner.position.set(px, height * 0.26 + y0, pz);
     root.add(inner);
 
     // Architectural steel edge mullions & diamond diagrid bars
@@ -271,43 +305,112 @@ export function buildLouvre(getElevation) {
   buildGlassPyramid(-25, 24, 7.6, 5.0, 2);
   buildGlassPyramid(28, 0, 7.6, 5.0, 2);
 
-  // 3 triangular reflecting pools surrounding the Pyramid
+  // 3 triangular reflecting pools with limestone coping rims surrounding the Pyramid
   const addTriPool = (pts) => {
     const sh = new THREE.Shape();
     sh.moveTo(pts[0][0], -pts[0][1]);
     sh.lineTo(pts[1][0], -pts[1][1]);
     sh.lineTo(pts[2][0], -pts[2][1]);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.45, bevelEnabled: false });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.36, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(g, poolWaterMat);
-    m.position.y = 0.85;
+    m.position.y = 0.72;
     root.add(m);
   };
   addTriPool([[-16, -21], [16, -21], [0, -40]]);
   addTriPool([[-16, 21], [16, 21], [0, 40]]);
   addTriPool([[-21, -16], [-21, 16], [-41, 0]]);
 
-  // 5. ARC DE TRIOMPHE DU CARROUSEL (x = -232, z = 0; 19 m tall, 23 m wide, 7.3 m deep)
+  // 5. ARC DE TRIOMPHE DU CARROUSEL (1806–1808; x = -232, z = 0; 19 m tall, 23 m wide, 7.3 m deep)
   const cx = -232;
-  const carBase = new THREE.Mesh(new THREE.BoxGeometry(8.4, 1.2, 24.0), stoneMat);
+  const carBase = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.2, 24.4), stoneMat);
   carBase.position.set(cx, 0.6, 0);
   root.add(carBase);
-  // 4 piers leaving 3 open archways along X
-  for (const pz of [-9.4, -3.4, 3.4, 9.4]) {
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(7.3, 12.5, 3.0), stoneMat);
-    pier.position.set(cx, 6.25, pz);
-    pier.castShadow = true;
-    root.add(pier);
+
+  // Continuous triple-arch limestone silhouette (all 3 semicircular vaults cleanly open!)
+  const carShape = new THREE.Shape();
+  carShape.moveTo(-11.5, 0);
+  // North flanking arch (-6.8, halfW=1.45, springY=5.9)
+  carShape.lineTo(-8.25, 0);
+  carShape.lineTo(-8.25, 5.9);
+  carShape.absarc(-6.8, 5.9, 1.45, Math.PI, 0, true);
+  carShape.lineTo(-5.35, 0);
+  // Central triumphant arch (0, halfW=2.15, springY=7.4)
+  carShape.lineTo(-2.15, 0);
+  carShape.lineTo(-2.15, 7.4);
+  carShape.absarc(0, 7.4, 2.15, Math.PI, 0, true);
+  carShape.lineTo(2.15, 0);
+  // South flanking arch (+6.8, halfW=1.45, springY=5.9)
+  carShape.lineTo(5.35, 0);
+  carShape.lineTo(5.35, 5.9);
+  carShape.absarc(6.8, 5.9, 1.45, Math.PI, 0, true);
+  carShape.lineTo(8.25, 0);
+  carShape.lineTo(11.5, 0);
+  carShape.lineTo(11.5, 13.4);
+  carShape.lineTo(-11.5, 13.4);
+  carShape.closePath();
+
+  const carBodyGeo = new THREE.ExtrudeGeometry(carShape, { depth: 7.3, bevelEnabled: false, curveSegments: 10 });
+  carBodyGeo.translate(0, 0, -3.65);
+  carBodyGeo.rotateY(Math.PI / 2);
+  const carBody = new THREE.Mesh(carBodyGeo, stoneMat);
+  carBody.position.set(cx, 1.0, 0);
+  carBody.castShadow = true;
+  carBody.receiveShadow = true;
+  root.add(carBody);
+
+  // Subtle shadowed stone intrados linings inside the 3 open vaults so the arches read clearly from every angle
+  const vaultShadeMat = new THREE.MeshStandardMaterial({ color: 0x8f8574, roughness: 0.92 });
+  for (const [vz, r, sy] of [[0, 2.12, 7.4], [-6.8, 1.42, 5.9], [6.8, 1.42, 5.9]]) {
+    const vGeo = new THREE.CylinderGeometry(r, r, 7.36, 10, 1, true, 0, Math.PI);
+    vGeo.rotateZ(Math.PI / 2);
+    const vMesh = new THREE.Mesh(vGeo, vaultShadeMat);
+    vMesh.position.set(cx, 1.0 + sy, vz);
+    root.add(vMesh);
   }
-  const carAttic = new THREE.Mesh(new THREE.BoxGeometry(7.8, 5.2, 23.0), stoneMat);
-  carAttic.position.set(cx, 15.0, 0);
-  carAttic.castShadow = true;
-  root.add(carAttic);
-  // Gilded bronze quadriga atop Arc du Carrousel
-  const quad = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.8, 6.4), goldMat);
-  quad.position.set(cx, 18.8, 0);
-  root.add(quad);
+
+  // 8 detached Languedoc rose-marble Corinthian columns (4 per face) on pedestals
+  for (const sx of [-1, 1]) {
+    for (const pz of [-9.9, -3.6, 3.6, 9.9]) {
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 1.6), stoneMat);
+      ped.position.set(cx + sx * 4.15, 2.1, pz);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 8.8, 7), pinkMarbleMat);
+      col.position.set(cx + sx * 4.2, 7.6, pz);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 1.15), goldMat);
+      cap.position.set(cx + sx * 4.2, 12.4, pz);
+      // Marble soldier statue atop each column cornice
+      const stat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 2.5, 5), stoneMat);
+      stat.position.set(cx + sx * 4.2, 15.6, pz);
+      root.add(ped, col, cap, stat);
+    }
+  }
+  // Entablature cornice & carved attic
+  const carCornice = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.3, 24.4), stoneMat);
+  carCornice.position.set(cx, 14.2, 0);
+  const carAttic = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.2, 22.0), stoneMat);
+  carAttic.position.set(cx, 16.4, 0);
+  const carPlinth = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.2, 8.0), stoneMat);
+  carPlinth.position.set(cx, 18.4, 0);
+  root.add(carCornice, carAttic, carPlinth);
+
+  // Sculpted gilded bronze Quadriga (chariot + Peace figure + 4 rearing bronze horses facing west)
+  const chariot = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 2.6), goldMat);
+  chariot.position.set(cx + 1.2, 19.8, 0);
+  const peaceFig = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.40, 2.4, 5), goldMat);
+  peaceFig.position.set(cx + 1.1, 21.5, 0);
+  root.add(chariot, peaceFig);
+  for (const hz of [-2.1, -0.7, 0.7, 2.1]) {
+    const hBody = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.95, 0.62), goldMat);
+    hBody.position.set(cx - 1.1, 20.1, hz);
+    hBody.rotation.z = -0.22;
+    const hNeck = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.25, 0.48), goldMat);
+    hNeck.position.set(cx - 1.95, 20.95, hz);
+    hNeck.rotation.z = 0.35;
+    const hLegs = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.44), goldMat);
+    hLegs.position.set(cx - 1.1, 19.35, hz);
+    root.add(hBody, hNeck, hLegs);
+  }
 
   mergeStatic(root);
 
@@ -316,16 +419,21 @@ export function buildLouvre(getElevation) {
     const cfg = APPEARANCES[id]?.landmarkLights || APPEARANCES.normal.landmarkLights;
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
+    stoneUplight.uUplightMode.value = id === 'christmas' ? 1 : 0;
   }
 
-  function update(_elapsed, nightFactor) {
+  function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
-    wallMat.emissiveIntensity = g * 0.85;
-    stoneMat.emissiveIntensity = g * 0.22;
-    pyramidGlassMat.emissiveIntensity = g * 0.95;
-    innerGlowMat.emissiveIntensity = g * 1.65;
-    poolWaterMat.emissiveIntensity = g * 0.45;
-    goldMat.emissiveIntensity = g * 0.85;
+    stoneUplight.uUplightTime.value = elapsed;
+    wallMat.emissiveIntensity = g * 0.88;
+    stoneMat.emissiveIntensity = g * 0.24;
+    pinkMarbleMat.emissiveIntensity = g * 0.22;
+    pyramidGlassMat.opacity = 0.44 + nightFactor * 0.20;
+    pyramidGlassMat.emissiveIntensity = g * 1.10;
+    innerGlowMat.opacity = 0.18 + nightFactor * 0.72;
+    innerGlowMat.emissiveIntensity = g * 2.15;
+    poolWaterMat.emissiveIntensity = g * 0.55;
+    goldMat.emissiveIntensity = g * 1.05;
   }
 
   return { group: root, update, setAppearance };
