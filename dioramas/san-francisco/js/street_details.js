@@ -70,6 +70,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
   const placedPalms = [];
   const pathOfGoldLamps = [];
   const cafeUmbrellas = [];
+  const obstacles = [];
   const usqLatMin = 37.786, usqLatMax = 37.790;
   const usqLonMin = -122.410, usqLonMax = -122.404;
   const usqMinPt = latLonToXZ(usqLatMax, usqLonMin);
@@ -111,6 +112,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
             !placedPalms.some((p) => Math.hypot(p[0] - mx, p[1] - mz) < 38)
           ) {
             placedPalms.push([mx, py + 0.35, mz]);
+            obstacles.push({ x: mx, z: mz, r: 2.6 });
             break;
           }
         }
@@ -129,6 +131,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
             !pathOfGoldLamps.some((p) => Math.hypot(p.x - mx, p.z - mz) < 38)
           ) {
             pathOfGoldLamps.push({ x: mx, y: py + 0.35, z: mz, yaw: angle });
+            obstacles.push({ x: mx, z: mz, r: 2.4 });
             break;
           }
         }
@@ -197,7 +200,18 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       gBulb.position.set(0.6, 6.75, -2.85);
       // Many of these crossings already have corner signals from roads_transit.js; one set is enough
       const hasSignals = mastSignals.some((s) => Math.hypot(s.x - x1, s.z - z1) < 34);
-      if (!hasSignals) nodeGroup.add(postL, postR, bar, box, rBulb, gBulb);
+      if (!hasSignals) {
+        nodeGroup.add(postL, postR, bar, box, rBulb, gBulb);
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        for (const pxLocal of [-roadW / 2 - 0.6, roadW / 2 + 0.6]) {
+          obstacles.push({
+            x: cwX + cosA * pxLocal + sinA * -3.2,
+            z: cwZ - sinA * pxLocal + cosA * -3.2,
+            r: 2.8,
+          });
+        }
+      }
 
       // Glass Muni Transit Shelter on the sidewalk edge (building-safe & water-safe)
       if ((name === 'the embarcadero' || name === 'market street') && placedIntersections.length % 2 === 0) {
@@ -205,6 +219,8 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
         const fwdOff = 8.5;
         let chosenSide = 0;
         let chosenElev = 0;
+        let chosenX = 0;
+        let chosenZ = 0;
         for (const side of [1, -1]) {
           const sx = cwX + Math.cos(angle) * (side * latOff) + Math.sin(angle) * fwdOff;
           const sz = cwZ - Math.sin(angle) * (side * latOff) + Math.cos(angle) * fwdOff;
@@ -212,10 +228,13 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
           if (sElev >= 0.85 && (!buildingIndex || !buildingIndex.isInsideBuilding(sx, sz, 1.8))) {
             chosenSide = side;
             chosenElev = sElev;
+            chosenX = sx;
+            chosenZ = sz;
             break;
           }
         }
         if (chosenSide !== 0) {
+          obstacles.push({ x: chosenX, z: chosenZ, r: 5.0 });
           const shelter = new THREE.Group();
           shelter.position.set(chosenSide * latOff, chosenElev + 0.34 - cwY, fwdOff);
           const roof = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 7.6), shelterRoofMat);
@@ -380,6 +399,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       }
     }
     const y = Math.max(1.2, getElevation(best.x, best.z)) + 0.55;
+    obstacles.push({ x: best.x, z: best.z, r: 7.0 });
     const canopy = createStationEntrance(bt.label);
     canopy.position.set(best.x, y, best.z);
     canopy.rotation.y = best.angle;
@@ -399,7 +419,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
 
   mergeStatic(group);
 
-  return { group, updateStreetDetails, intersectionCount: placedIntersections.length };
+  return { group, updateStreetDetails, intersectionCount: placedIntersections.length, obstacles };
 }
 
 function createStationEntrance(labelText) {

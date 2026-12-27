@@ -2068,6 +2068,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       t: i % 2 === 0 ? 0.22 : 0.74,
       dir: i % 2 === 0 ? 1 : -1,
       laneOffset: 2.6,
+      isMarket: routeObj === marketPath,
     });
   }
 
@@ -2475,6 +2476,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
             t: (phase + c / carsInLane) % 1.0,
             dir,
             speed: laneSpeedMps / rObj.length,
+            isMarket: rObj.name === 'market street',
           });
         }
       }
@@ -2581,6 +2583,26 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
   let jetT = 0.22;
   let strobeClock = 0;
   let hasInitialized = false;
+  let paradeClosed = false;
+  let closureDirty = false;
+  // Market Street parade axis from Beale (866, 146) to 8th (-699, 1705)
+  const paradeStartX = 866;
+  const paradeStartZ = 146;
+  const paradeLen = Math.hypot(-699 - paradeStartX, 1705 - paradeStartZ);
+  const paradeUx = (-699 - paradeStartX) / paradeLen;
+  const paradeUz = (1705 - paradeStartZ) / paradeLen;
+  const paradeNx = -paradeUz;
+  const paradeNz = paradeUx;
+
+  function setAppearance(themeId) {
+    const next = themeId === 'pride';
+    if (next === paradeClosed) return;
+    paradeClosed = next;
+    closureDirty = true;
+    for (const b of muniBuses) {
+      if (b.isMarket) b.mesh.visible = !paradeClosed;
+    }
+  }
 
   function stepAlong(path, mesh, t, dir, liftY = 0.55, laneRightOffset = 0, edgeLength = 0) {
     path.getSegmentHeadingAt(t, dir, tmpPos, tmpNext);
@@ -2626,8 +2648,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     const strobeOn = Math.sin(strobeClock * 9.0) > 0.72;
     strobeMat.emissiveIntensity = strobeOn ? 2.6 : 0.25;
 
-    if (!playing && hasInitialized) return;
+    if (!playing && hasInitialized && !closureDirty) return;
     hasInitialized = true;
+    closureDirty = false;
 
     if (playing) {
       cableT += dt * 10.0 / cableLeg.length;
@@ -2728,7 +2751,19 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
       const yMid = (yFront + yBack) * 0.5;
 
       const distFromEnd = Math.min(m.t, 1 - m.t) * m.length;
-      const edgeScale = THREE.MathUtils.smoothstep(distFromEnd, 0, 26);
+      let edgeScale = THREE.MathUtils.smoothstep(distFromEnd, 0, 26);
+
+      if (paradeClosed) {
+        const along = (cx - paradeStartX) * paradeUx + (cz - paradeStartZ) * paradeUz;
+        const perp = Math.abs((cx - paradeStartX) * paradeNx + (cz - paradeStartZ) * paradeNz);
+        if (m.isMarket) {
+          edgeScale *= (along >= -55 && along <= 2270)
+            ? 0
+            : THREE.MathUtils.smoothstep(Math.min(Math.abs(along + 55), Math.abs(along - 2270)), 0, 28);
+        } else if (along >= -35 && along <= 2255 && perp < 38) {
+          edgeScale *= THREE.MathUtils.smoothstep(perp, 24, 38);
+        }
+      }
 
       dummy.position.set(cx, yMid, cz);
       dummy.scale.set(m.sx * edgeScale, m.sy * edgeScale, m.sz * edgeScale);
@@ -2767,7 +2802,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
   mergeStatic(group, movers);
   movers.forEach((mover) => mergeStatic(mover));
 
-  return { group, cableCar, ferry, updateTransit, signals: signalPlacements };
+  return { group, cableCar, ferry, updateTransit, setAppearance, signals: signalPlacements, islandAnchors: fMarketIslandAnchors };
 }
 
 /**
