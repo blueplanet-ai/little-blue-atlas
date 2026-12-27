@@ -51,9 +51,9 @@ export function latLonToXZ(lat, lon) {
   };
 }
 
-// Pier 39's timber deck, measured from the pier's own centre and turned to its bearing.
-// Shared by the model (landmarks.js) and the people walking on it (pedestrians.js).
-export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 136, north: -152 };
+// Pier 39's chamfered timber deck, measured from the pier's own centre and turned to its bearing.
+// Shared by the model (landmarks.js / pier39.js) and the people walking on it (pedestrians.js).
+export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 136, north: -168 };
 
 // Bay Bridge west span: where it meets each end, and the centre height of its two road decks
 export const BAY_BRIDGE = { west: [37.7869, -122.3924], east: [37.7901, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
