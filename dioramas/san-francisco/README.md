@@ -54,4 +54,6 @@ Buildings that OpenStreetMap draws as relations (with courtyards, or several blo
 python3 scripts/add_building_relations.py tile1.osm tile2.osm ...
 python3 scripts/build_lots.py tile1.osm tile2.osm ...
 ```
+`js/tower_styles.js` lists about 45 named towers with their wall colour, window pattern and glass, read by eye from photographs on Wikimedia Commons (no photo is used in the model). Names are matched against `n` in `osm_buildings.json`. Towers without an entry get a plausible mix. The shader in `js/buildings.js` draws the patterns, shopfronts and top floors.
+
 `js/ballpark.js` (Oracle Park) and `js/cathedral.js` (Saint Mary's roof) are built by hand on mapped outlines. The cars and buses in the lots are made up.

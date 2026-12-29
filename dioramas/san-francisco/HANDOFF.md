@@ -1,5 +1,16 @@
 # San Francisco Diorama — Handoff
 
+## Building walls, roofs and landmarks (2026-12-29)
+
+- **Walls:** the shader in `buildings.js` (`enhanceFacadeMaterial`) draws seven tower patterns, shopfronts, a top band and lit offices from two attributes, `aFacade` (metres along the wall, above the street, below the roof) and `aKind`. No new pictures. Stripes thinner than a pixel fade to their average, and the seed is rounded (`bSeed`); without either, windows shimmer or speckle.
+- **Towers:** `js/tower_styles.js` holds about 45 named towers, read by eye from photographs. The first match wins, so list the longer name first. All other towers are a made-up mix.
+- **Roofs:** grey, with instanced air conditioners, ducts and vents. They stay clear of courtyards and cast no shadow in lite.
+- **Landmarks:** City Hall (windows, arches, grey roof), Grace Cathedral (stone, spire, arched belfries, portal), Coit Tower (arches at the top), Westin St. Francis (stone colour), Dewey Monument (bronze figure), Ferry Building ends (three arches each).
+- **Weak:** colours are judged by eye. The Ferry Building's end arches repeat its long sides; no photograph of the ends was found.
+- **Checked:** `qa_geometry.py` 0 failures, no console errors, six themes, both rides (start only), walk, jetpack, tour, share link, 1440 × 900, phone with lite, dark mode, Reduce Motion, 1,500 frames with labels (one in 100 drawn). Over 81 views, flickering pixels went from 11,448 to 9,591. A small camera slide changes the picture about 5% less overall, but more in the closest view of Embarcadero Center.
+- **Not checked:** Safari, a real phone, a real graphics card, full ride loops.
+- **Metrics:** opening view 1,062 calls and 2.80 M triangles (`main` before: 1,059 and 2.71 M, already above the limits); lite 2.21 M (before 2.12 M). Download 3.76 MB (before 3.75 MB).
+
 ## Empty places filled (2026-12-29)
 
 - **Cause:** `fetch_sf_data.py` asked OpenStreetMap only for building ways. Buildings drawn as relations were left out, Oracle Park and the Palace Hotel among them. The script now asks for both.
