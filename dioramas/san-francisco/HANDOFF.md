@@ -203,8 +203,8 @@ The ideas came from looking at smallsf.com. No code, picture or model was copied
 ### Metrics
 | Opening view | Before | After |
 | --- | --- | --- |
-| Desktop 1440 x 900 | 1,042 calls, 2,650,429 tris | 1,026 calls, 2,803,721 tris |
-| Lite 390 x 844 | 1,042 calls, 2,067,229 tris | 1,026 calls, 2,210,081 tris |
+| Desktop 1440 x 900 | 1,059 calls, 2.71 M tris | 1,026 calls, 2,803,721 tris |
+| Lite 390 x 844 | 1,059 calls, 2.12 M tris | 1,026 calls, 2,210,081 tris |
 | Download, gzipped | 3.75 MB | 3.85 MB |
 
 The call and triangle limits were already exceeded before this change.
