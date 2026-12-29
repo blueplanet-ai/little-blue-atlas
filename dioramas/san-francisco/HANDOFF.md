@@ -9,7 +9,7 @@
 - **Weak:** colours are judged by eye. The Ferry Building's end arches repeat its long sides; no photograph of the ends was found.
 - **Checked:** `qa_geometry.py` 0 failures, no console errors, six themes, both rides (start only), walk, jetpack, tour, share link, 1440 × 900, phone with lite, dark mode, Reduce Motion, 1,500 frames with labels (one in 100 drawn). Over 81 views, flickering pixels went from 11,448 to 9,591. A small camera slide changes the picture about 5% less overall, but more in the closest view of Embarcadero Center.
 - **Not checked:** Safari, a real phone, a real graphics card, full ride loops.
-- **Metrics:** opening view 1,062 calls and 2.80 M triangles (`main` before: 1,059 and 2.71 M, already above the limits); lite 2.21 M (before 2.12 M). Download 3.76 MB (before 3.75 MB).
+- **Metrics, after the bigger map:** opening view 1,055 calls and 2.98 M triangles (`main` before: 1,052 and 2.89 M, already above the limits); lite 2.38 M. Download 3.86 MB (before 3.85 MB).
 
 ## Bigger map and longer Bay Bridge (2026-12-29)
 
