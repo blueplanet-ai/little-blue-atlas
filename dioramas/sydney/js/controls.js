@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createGrab } from './grab.js';
 import { prefersCalm } from './device.js';
 import { OVERVIEW, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 
@@ -79,6 +80,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
   let onModeChangeCb = null;
   let onAutoOrbitChangeCb = null;
   let on2DChangeCb = null;
+
+  const grab = createGrab(camera, domElement, orbit, raycastTargets, () => mode === 'model');
 
   // Smooth fly-to & mode transition animation state
   let flyState = null;
@@ -237,6 +240,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       followOffset.copy(opts.offset || new THREE.Vector3(0, 22, -48));
     }
 
+    grab.refresh();
     if (onModeChangeCb) onModeChangeCb(mode);
   }
 
@@ -366,6 +370,14 @@ export function createCameraController(camera, domElement, getElevation, raycast
     flyTo(orbit.target.clone(), orbit.target.clone().add(tmpOffset), 0.7);
     if (on2DChangeCb) on2DChangeCb(is2DMode);
     return is2DMode;
+  }
+
+  /** Switches between dragging to turn and dragging to slide. From a walk or ride it returns to the model first. */
+  function toggleGrab() {
+    const on = mode !== 'model' || !grab.isOn();
+    if (mode !== 'model') setMode('model', { fromFP: true });
+    grab.set(on);
+    return on;
   }
 
   function toggleAutoOrbit() {
@@ -620,7 +632,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       }
 
       orbit.update();
-      keepAboveGround();
+      keepAboveGround(dt);
     } else if (mode === 'walk' || mode === 'jetpack') {
       if (keys.ArrowLeft) yaw += 1.6 * dt;
       if (keys.ArrowRight) yaw -= 1.6 * dt;
@@ -712,7 +724,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
 
   /** Model view: the camera circles a point on the map and stays above the hills, so nobody sees the city from below. */
   let groundLift = 0; // how far the hills have raised the point the camera circles
-  function keepAboveGround() {
+  let settle = 0; // seconds left to catch up with the hills after a grab
+  function keepAboveGround(dt) {
     const { target } = orbit;
     const pos = camera.position;
     if (flyState) {
@@ -723,7 +736,15 @@ export function createCameraController(camera, domElement, getElevation, raycast
       // Up close the circled point rides over the hills. From far away that would only nudge the view
       const near = THREE.MathUtils.clamp((2600 - pos.distanceTo(target)) / 2000, 0, 1);
       const restY = target.y - groundLift;
-      const lift = Math.max(0, getSmoothElevation(target.x + dx, target.z + dz) - restY) * near;
+      let lift = Math.max(0, getSmoothElevation(target.x + dx, target.z + dz) - restY) * near;
+      // Rising during a grab would pull the land from under the pointer, so that waits until it is let go
+      if (grab.isDragging()) {
+        lift = groundLift;
+        settle = 0.8;
+      } else if (settle > 0) {
+        settle -= dt;
+        lift = THREE.MathUtils.lerp(groundLift, lift, 1 - Math.exp(-7 * dt));
+      }
       tmpOffset.set(dx, lift - groundLift, dz);
       target.add(tmpOffset);
       pos.add(tmpOffset);
@@ -771,6 +792,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
     levelHorizon,
     toggle2D3D,
     toggleAutoOrbit,
+    toggleGrab,
+    holdGrab: grab.hold,
     setContinuousInput,
     nudgeCamera,
     getCameraSnapshot,
@@ -783,6 +806,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
     getFocusTarget,
     onModeChange: (cb) => (onModeChangeCb = cb),
     onAutoOrbitChange: (cb) => (onAutoOrbitChangeCb = cb),
+    onGrabChange: grab.onChange,
     on2DChange: (cb) => (on2DChangeCb = cb),
   };
 }

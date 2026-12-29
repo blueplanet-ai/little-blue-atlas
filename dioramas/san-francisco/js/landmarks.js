@@ -19,7 +19,7 @@ import { createFerryMesh } from './roads_transit.js';
  * - Salesforce Tower + Salesforce Transit Center & elevated lush Salesforce Park
  * - Transamerica Pyramid: precast floor bands, diagonal cantilevered base trusses, Redwood Park grove
  * - Coit Tower: fluted Art Deco ribs, recessed arched observation loggia, circular terraced plaza
- * - Bay Bridge West Span (strictly inside East slab edge, grounded on concrete seabed caissons)
+ * - Bay Bridge West Span (first suspension bridge and centre anchorage, cut at the east slab edge)
  * - Pier 39 & Fisherman's Wharf: colorful 2-story gabled waterfront shops + floating marina docks & 18 sailboats
  * - Chinatown Dragon Gate + Grant Ave glowing red lantern strings
  * - Lombard Street & Grace Cathedral
@@ -73,8 +73,7 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
   let cityHallFacadeMat = null;
   let cityHallLanternMat = null;
   let cityHallSpireMat = null;
-  let chBayMatA = null;
-  let chBayMatB = null;
+  const chBayMats = new Map();
   let lombardBushInstRef = null;
   const lombardBushDefaultHexes = [];
   let ghirSignMatRef = null;
@@ -471,6 +470,7 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
       }
     }
     fb.add(gfRectInst, gfArchInst, gfMulVInst, gfMulHInst, pilasterInst, pairColInst, sfWinInst);
+    addFerryEndArches(fb, { archGlassMat, trimMat, shadowRecessMat });
 
     // Grand central entrance portico with coffered recess, bronze canopy & "FERRY BUILDING" sign
     const grandArch = new THREE.Mesh(new THREE.BoxGeometry(1.4, 13.8, 13.6), archGlassMat);
@@ -804,18 +804,31 @@ float w2 = 0.5 + 0.5 * cos(col * 0.45 - uTime * 0.9 + row * 0.35);
 float spark = smoothstep(0.68, 0.98, sin(col * 1.9 + uTime * 1.4) * cos(row * 2.3 - uTime * 0.8));
 vec3 glowCol = mix(uThemeColorA, uThemeColorB, w1) * (0.45 + 0.55 * w2) + vec3(0.95, 0.96, 1.0) * spark * 0.65;
 if (uPatternMode > 0.5 && uPatternMode < 1.5) {
-  float hx = fract(vSfCrownUv.x * 4.0) * 2.0 - 1.0;
-  float hy = vSfCrownUv.y * 1.9 - 0.85;
-  float heart = pow(hx * hx + hy * hy - 0.34, 3.0) - hx * hx * hy * hy * hy;
-  float hMask = 1.0 - smoothstep(-0.02, 0.06, heart);
-  glowCol = mix(uThemeColorA * 0.45, uThemeColorB, hMask * (0.7 + 0.3 * sin(uTime * 2.4))) + vec3(1.0, 0.85, 0.92) * spark * 0.4;
+  float y6 = clamp(vSfCrownUv.y, 0.0, 0.999) * 6.0;
+  vec3 c0 = vec3(0.28, 0.02, 0.62); // violet (bottom)
+  vec3 c1 = vec3(0.02, 0.16, 0.88); // blue
+  vec3 c2 = vec3(0.01, 0.48, 0.06); // green
+  vec3 c3 = vec3(0.92, 0.72, 0.02); // yellow
+  vec3 c4 = vec3(0.96, 0.24, 0.01); // orange
+  vec3 c5 = vec3(0.86, 0.02, 0.02); // red (top)
+  vec3 rb = mix(c0, c1, smoothstep(0.92, 1.08, y6));
+  rb = mix(rb, c2, smoothstep(1.92, 2.08, y6));
+  rb = mix(rb, c3, smoothstep(2.92, 3.08, y6));
+  rb = mix(rb, c4, smoothstep(3.92, 4.08, y6));
+  rb = mix(rb, c5, smoothstep(4.92, 5.08, y6));
+  glowCol = rb * (0.58 + 0.14 * w2);
 } else if (uPatternMode > 1.5 && uPatternMode < 2.5) {
   float band = fract(vSfCrownUv.y * 4.0 + uTime * 0.14);
   vec3 cStrip = band < 0.35 ? uThemeColorA : (band < 0.66 ? vec3(0.96, 0.98, 1.0) : uThemeColorB);
   glowCol = cStrip * (0.65 + 0.35 * w2) + vec3(1.0) * smoothstep(0.75, 0.99, sin(col * 3.1 + uTime * 2.6) * cos(row * 3.7 - uTime * 1.8));
 } else if (uPatternMode > 2.5 && uPatternMode < 3.5) {
-  float strata = smoothstep(0.1, 0.9, vSfCrownUv.y + 0.14 * sin(vSfCrownUv.x * 18.84 + uTime * 0.5));
-  glowCol = mix(uThemeColorB, uThemeColorA, strata) * (0.6 + 0.4 * w2) + vec3(1.0, 0.88, 0.55) * spark * 0.45;
+  float yN = clamp(vSfCrownUv.y + 0.04 * sin(vSfCrownUv.x * 12.566 - uTime * 0.6), 0.0, 1.0);
+  vec3 navy = vec3(0.02, 0.09, 0.48);
+  vec3 white = vec3(0.68, 0.72, 0.80);
+  vec3 gold = vec3(0.88, 0.54, 0.03);
+  vec3 fw = mix(navy, white, smoothstep(0.36, 0.42, yN));
+  fw = mix(fw, gold, smoothstep(0.62, 0.68, yN));
+  glowCol = fw * (0.62 + 0.16 * w2) + vec3(0.95, 0.75, 0.25) * spark * 0.28;
 } else if (uPatternMode > 3.5 && uPatternMode < 4.5) {
   float curtain = 0.5 + 0.5 * sin(vSfCrownUv.x * 25.13 - uTime * 0.8 + vSfCrownUv.y * 4.0);
   float goldRibbon = smoothstep(0.72, 0.96, sin(vSfCrownUv.x * 12.56 + vSfCrownUv.y * 9.0 + uTime * 1.1));
@@ -1182,7 +1195,27 @@ diffuseColor.rgb *= mix(1.0, 0.22, uNight);`
             `#include <emissivemap_fragment>
 float st = clamp((vSpireY - 241.0) / 51.0, 0.0, 1.0);
 vec3 ledCol;
-if (abs(uMode - 2.0) < 0.25) {
+if (abs(uMode - 1.0) < 0.25) {
+  float s6 = st * 6.0;
+  vec3 p0 = vec3(0.46, 0.06, 0.68); // violet
+  vec3 p1 = vec3(0.06, 0.30, 0.92); // blue
+  vec3 p2 = vec3(0.04, 0.60, 0.16); // green
+  vec3 p3 = vec3(0.95, 0.80, 0.06); // yellow
+  vec3 p4 = vec3(0.96, 0.40, 0.04); // orange
+  vec3 p5 = vec3(0.90, 0.06, 0.06); // red
+  ledCol = mix(p0, p1, smoothstep(0.90, 1.10, s6));
+  ledCol = mix(ledCol, p2, smoothstep(1.90, 2.10, s6));
+  ledCol = mix(ledCol, p3, smoothstep(2.90, 3.10, s6));
+  ledCol = mix(ledCol, p4, smoothstep(3.90, 4.10, s6));
+  ledCol = mix(ledCol, p5, smoothstep(4.90, 5.10, s6));
+  ledCol *= 0.90 + 0.08 * sin(uTime * 1.4 - st * 4.0);
+} else if (abs(uMode - 3.0) < 0.25) {
+  // Fleet Week: crisp navy blue -> white -> gold bands (distinct from July 4)
+  ledCol = mix(uLow, uMid, smoothstep(0.35, 0.41, st));
+  ledCol = mix(ledCol, uHigh, smoothstep(0.61, 0.67, st));
+  float wave = 0.90 + 0.10 * sin(st * 12.0 - uTime * 2.2);
+  ledCol *= wave;
+} else if (abs(uMode - 2.0) < 0.25) {
   // July 4th: crisp patriotic stacked blue -> white -> red bands + celebratory shimmer
   ledCol = mix(uLow, uMid, smoothstep(0.305, 0.375, st));
   ledCol = mix(ledCol, uHigh, smoothstep(0.635, 0.705, st));
@@ -1602,32 +1635,34 @@ totalEmissiveRadiance = ledCol * louverMod * litAmt * uGain;`
     }
     coit.add(ribInst);
 
-    // Recessed 3-bay arched observation loggia (8 piers framing open glowing arches!)
-    const loggiaBase = new THREE.Mesh(new THREE.CylinderGeometry(7.35, 7.0, 1.2, 24), trimConcreteMat);
-    loggiaBase.position.y = 65.2;
-    const loggiaCore = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 6.2, 20), winGlowMat);
-    loggiaCore.position.y = 68.8;
-    coit.add(loggiaBase, loggiaCore);
-
-    const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 6.4, 1.6), trimConcreteMat, 8);
+    // Observation level: tall arches, a row of small square windows, then arches open to the sky
+    const crownRing = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.7, 28), trimConcreteMat);
+    crownRing.position.y = 65.2;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(6.9, 7.1, 12.2, 28), concreteMat);
+    crown.position.y = 71.4;
+    crown.castShadow = true;
+    const crownLip = new THREE.Mesh(new THREE.CylinderGeometry(7.15, 7.0, 0.6, 28), trimConcreteMat);
+    crownLip.position.y = 77.7;
+    coit.add(crownRing, crown, crownLip);
+    const tallArch = createArchGeometry(2.3, 5.6, 0.5);
+    const skyArch = createArchGeometry(2.3, 2.9, 0.5);
+    const smallWin = new THREE.BoxGeometry(0.62, 0.85, 0.5);
     for (let p = 0; p < 8; p++) {
       const a = (p / 8) * Math.PI * 2;
-      dummy.position.set(Math.cos(a) * 6.3, 68.8, Math.sin(a) * 6.3);
-      dummy.rotation.set(0, -a, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      pierInst.setMatrixAt(p, dummy.matrix);
+      const face = new THREE.Group();
+      face.rotation.y = a;
+      const lower = new THREE.Mesh(tallArch, winGlowMat);
+      lower.position.set(0, 65.7, 6.72);
+      const upper = new THREE.Mesh(skyArch, shadowMat);
+      upper.position.set(0, 74.0, 6.62);
+      face.add(lower, upper);
+      for (const o of [-0.95, 0, 0.95]) {
+        const w = new THREE.Mesh(smallWin, shadowMat);
+        w.position.set(o, 72.7, 6.85);
+        face.add(w);
+      }
+      coit.add(face);
     }
-    coit.add(pierInst);
-
-    // Stepped 3-tier Art Deco crown parapet
-    const crown1 = new THREE.Mesh(new THREE.CylinderGeometry(7.3, 7.3, 2.2, 24), trimConcreteMat);
-    crown1.position.y = 72.8;
-    const crown2 = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.6, 2.2, 24), concreteMat);
-    crown2.position.y = 75.0;
-    const crown3 = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.2, 1.6, 24), trimConcreteMat);
-    crown3.position.y = 76.9;
-    coit.add(crown1, crown2, crown3);
 
     // Warm-white twinkling fairy-light accents across Pioneer Park's 10 cypress trees (Christmas)
     const coitXmas = new THREE.Group();
@@ -1854,18 +1889,23 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Detailed Stepped Art Deco Rincon Hill Concrete Cable Anchorage (z = 14)
     const ancGroup = new THREE.Group();
-    const ancBase = new THREE.Mesh(new THREE.BoxGeometry(34, 52, 36), concreteMat);
-    ancBase.position.set(0, 24, 14);
+    // Both decks run on through it to the raised freeway, so it is a solid block up to the lower deck and two walls beside the road
+    const ancTop = BAY_BRIDGE.lowerDeckY - 1.4;
+    const ancBase = new THREE.Mesh(new THREE.BoxGeometry(34, ancTop + 2, 36), concreteMat);
+    ancBase.position.set(0, ancTop / 2 - 1, 14);
     ancBase.castShadow = true;
     ancBase.receiveShadow = true;
-    const ancUpper = new THREE.Mesh(new THREE.BoxGeometry(31, 14, 28), concreteMat);
-    ancUpper.position.set(0, 56, 12);
-    ancUpper.castShadow = true;
-    ancGroup.add(ancBase, ancUpper);
+    ancGroup.add(ancBase);
+    for (const sx of [-14.9, 14.9]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(4.2, 62 - ancTop, 30), concreteMat);
+      wall.position.set(sx, (62 + ancTop) / 2, 13);
+      wall.castShadow = true;
+      ancGroup.add(wall);
+    }
     // Fluted Art Deco vertical concrete pilasters + twin cable-splay saddle housings
     for (const px of [-15.8, -8, 0, 8, 15.8]) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.8, 56, 37.2), steelAccentMat);
-      pil.position.set(px, 26, 14);
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.8, ancTop, 37.2), steelAccentMat);
+      pil.position.set(px, ancTop / 2 - 1, 14);
       ancGroup.add(pil);
     }
     for (const sx of [-14.2, 14.2]) {
@@ -1875,140 +1915,167 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     }
     bridgeGroup.add(ancGroup);
 
-    // Iconic Art Deco Suspension Tower at towerZ (height 162 m)
-    const towerZ = spanLen * 0.66;
-    const caissonBase = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 22), concreteMat);
-    caissonBase.position.set(0, 2, towerZ);
-    caissonBase.receiveShadow = true;
-    const caissonCap = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 17), concreteMat);
-    caissonCap.position.set(0, 10, towerZ);
-    // Dark-timber marine fender bumper collar around waterline
-    const fender = new THREE.Mesh(new THREE.BoxGeometry(44.2, 2.4, 24.2), fenderMat);
-    fender.position.set(0, 1.8, towerZ);
-    bridgeGroup.add(caissonBase, caissonCap, fender);
-
-    // Stepped cruciform tapered steel tower legs (3 tiers)
+    // Both towers and the centre anchorage stand where OpenStreetMap has them, in metres along the deck from its west end.
+    // Past the anchorage the second suspension bridge begins, and the slab edge cuts it
+    const TOWERS = [621, 1326];
+    const SHORE_PIER = 263; // Pier W1, where the cables come down to the deck
+    const CENTRE_ANCHORAGE = 1706;
+    const NEXT_TOWER = 2086; // outside the map; the last cables climb towards it
+    const xBracePairs = [];
+    const portalYs = [26, 46, 68, 96, 124, 152];
     const tiers = [
       { y0: 10, y1: 62, w: 5.2, d: 7.4 },
       { y0: 62, y1: 116, w: 4.4, d: 6.2 },
       { y0: 116, y1: 160, w: 3.6, d: 5.0 },
     ];
-    for (const sx of [-14.2, 14.2]) {
-      for (const tr of tiers) {
-        const th = tr.y1 - tr.y0;
-        const ty = (tr.y0 + tr.y1) / 2;
-        const core = new THREE.Mesh(new THREE.BoxGeometry(tr.w, th, tr.d), towerSteelMat);
-        core.position.set(sx, ty, towerZ);
-        core.castShadow = true;
-        // Projecting front/back/outer Art Deco steel pilasters (cruciform silhouette)
-        const ribZ = new THREE.Mesh(new THREE.BoxGeometry(tr.w * 0.48, th, tr.d + 2.0), steelAccentMat);
-        ribZ.position.set(sx, ty, towerZ);
-        const ribX = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 1.8, th, tr.d * 0.46), steelAccentMat);
-        ribX.position.set(sx, ty, towerZ);
-        bridgeGroup.add(core, ribZ, ribX);
-      }
-      // Beveled Art Deco cap + cable saddle housing + red aviation beacon
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 7.2), towerSteelMat);
-      cap.position.set(sx, 161.2, towerZ);
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), beaconRedMat);
-      beacon.position.set(sx, 163.8, towerZ);
-      bridgeGroup.add(cap, beacon);
-    }
-    // Upper tower maintenance catwalk truss spanning between tower legs
-    const catwalk = new THREE.Mesh(new THREE.BoxGeometry(26.5, 0.85, 2.2), steelAccentMat);
-    catwalk.position.set(0, 154.6, towerZ);
-    bridgeGroup.add(catwalk);
+    for (const towerZ of TOWERS) {
+      const caissonBase = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 22), concreteMat);
+      caissonBase.position.set(0, 2, towerZ);
+      caissonBase.receiveShadow = true;
+      const caissonCap = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 17), concreteMat);
+      caissonCap.position.set(0, 10, towerZ);
+      // Dark-timber marine fender bumper collar around waterline
+      const fender = new THREE.Mesh(new THREE.BoxGeometry(44.2, 2.4, 24.2), fenderMat);
+      fender.position.set(0, 1.8, towerZ);
+      bridgeGroup.add(caissonBase, caissonCap, fender);
 
-    // Horizontal cross-girders + signature Art Deco diagonal X-brace portal lattices
-    const portalYs = [26, 46, 68, 96, 124, 152];
-    const xBracePairs = [];
-    for (let i = 0; i < portalYs.length; i++) {
-      const cy = portalYs[i];
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(28.8, i === 5 ? 5.2 : 3.2, 4.2), towerSteelMat);
-      strut.position.set(0, cy, towerZ);
-      strut.castShadow = true;
-      bridgeGroup.add(strut);
-
-      if (i < portalYs.length - 1) {
-        const y0 = cy;
-        const y1 = portalYs[i + 1];
-        // Leave clear roadway portal opening between y=46 and y=68!
-        if (y0 === 46 && y1 === 68) continue;
-        xBracePairs.push([
-          new THREE.Vector3(-12.6, y0 + 1.0, towerZ),
-          new THREE.Vector3(12.6, y1 - 1.0, towerZ),
-        ]);
-        xBracePairs.push([
-          new THREE.Vector3(12.6, y0 + 1.0, towerZ),
-          new THREE.Vector3(-12.6, y1 - 1.0, towerZ),
-        ]);
+      // Stepped cruciform tapered steel tower legs (3 tiers)
+      for (const sx of [-14.2, 14.2]) {
+        for (const tr of tiers) {
+          const th = tr.y1 - tr.y0;
+          const ty = (tr.y0 + tr.y1) / 2;
+          const core = new THREE.Mesh(new THREE.BoxGeometry(tr.w, th, tr.d), towerSteelMat);
+          core.position.set(sx, ty, towerZ);
+          core.castShadow = true;
+          // Projecting front/back/outer Art Deco steel pilasters (cruciform silhouette)
+          const ribZ = new THREE.Mesh(new THREE.BoxGeometry(tr.w * 0.48, th, tr.d + 2.0), steelAccentMat);
+          ribZ.position.set(sx, ty, towerZ);
+          const ribX = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 1.8, th, tr.d * 0.46), steelAccentMat);
+          ribX.position.set(sx, ty, towerZ);
+          bridgeGroup.add(core, ribZ, ribX);
+        }
+        // Beveled Art Deco cap + cable saddle housing + red aviation beacon
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 7.2), towerSteelMat);
+        cap.position.set(sx, 161.2, towerZ);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), beaconRedMat);
+        beacon.position.set(sx, 163.8, towerZ);
+        bridgeGroup.add(cap, beacon);
       }
+      // Upper tower maintenance catwalk truss spanning between tower legs
+      const catwalk = new THREE.Mesh(new THREE.BoxGeometry(26.5, 0.85, 2.2), steelAccentMat);
+      catwalk.position.set(0, 154.6, towerZ);
+      bridgeGroup.add(catwalk);
+
+      // Horizontal cross-girders + signature Art Deco diagonal X-brace portal lattices
+      for (let i = 0; i < portalYs.length; i++) {
+        const cy = portalYs[i];
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(28.8, i === 5 ? 5.2 : 3.2, 4.2), towerSteelMat);
+        strut.position.set(0, cy, towerZ);
+        strut.castShadow = true;
+        bridgeGroup.add(strut);
+
+        if (i < portalYs.length - 1) {
+          const y0 = cy;
+          const y1 = portalYs[i + 1];
+          // Leave clear roadway portal opening between y=46 and y=68!
+          if (y0 === 46 && y1 === 68) continue;
+          xBracePairs.push([
+            new THREE.Vector3(-12.6, y0 + 1.0, towerZ),
+            new THREE.Vector3(12.6, y1 - 1.0, towerZ),
+          ]);
+          xBracePairs.push([
+            new THREE.Vector3(12.6, y0 + 1.0, towerZ),
+            new THREE.Vector3(-12.6, y1 - 1.0, towerZ),
+          ]);
+        }
+      }
+      // Lower X-brace bay between caisson (y=10) and y=26
+      xBracePairs.push([
+        new THREE.Vector3(-12.6, 11.5, towerZ),
+        new THREE.Vector3(12.6, 25.0, towerZ),
+      ]);
+      xBracePairs.push([
+        new THREE.Vector3(12.6, 11.5, towerZ),
+        new THREE.Vector3(-12.6, 25.0, towerZ),
+      ]);
     }
-    // Lower X-brace bay between caisson (y=10) and y=26
-    xBracePairs.push([
-      new THREE.Vector3(-12.6, 11.5, towerZ),
-      new THREE.Vector3(12.6, 25.0, towerZ),
-    ]);
-    xBracePairs.push([
-      new THREE.Vector3(12.6, 11.5, towerZ),
-      new THREE.Vector3(-12.6, 25.0, towerZ),
-    ]);
     addBeamList(xBracePairs, 1.55, towerSteelMat);
 
-    // Arched concrete East approach viaduct pier
-    const endPierZ = spanLen - 5;
-    for (const px of [-9.5, 9.5]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(5.5, deckY + 2, 7.5), concreteMat);
-      leg.position.set(px, (deckY - 4) / 2, endPierZ);
+    // Pier W1: two concrete legs and a crossbeam under the lower deck
+    const pierTop = lowerDeckY - 1;
+    for (const sx of [-10.5, 10.5]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(6, pierTop - 4 + 2.2, 9), concreteMat);
+      leg.position.set(sx, (pierTop - 4 - 2.2) / 2, SHORE_PIER);
+      leg.castShadow = true;
       bridgeGroup.add(leg);
     }
-    const endBeam = new THREE.Mesh(new THREE.BoxGeometry(26, 6.5, 8.2), concreteMat);
-    endBeam.position.set(0, lowerDeckY - 3.2, endPierZ);
-    bridgeGroup.add(endBeam);
+    const pierBeam = new THREE.Mesh(new THREE.BoxGeometry(29, 4, 10), concreteMat);
+    pierBeam.position.set(0, pierTop - 2, SHORE_PIER);
+    const pierFoot = new THREE.Mesh(new THREE.BoxGeometry(33, 5.4, 16), concreteMat);
+    pierFoot.position.set(0, 0.5, SHORE_PIER);
+    bridgeGroup.add(pierBeam, pierFoot);
 
-    // Twin main suspension cables + instanced collar bands + vertical suspender cables ("Bay Lights")
+    // Centre anchorage: a stepped concrete block as tall as the lower deck, with walls beside the road that hold the cables
+    const centre = new THREE.Group();
+    centre.position.z = CENTRE_ANCHORAGE;
+    const block = (w, h, d, x, y, z, mat = concreteMat) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      centre.add(mesh);
+    };
+    block(46, 8, 74, 0, 1.8, 0);
+    block(36, pierTop + 2, 60, 0, (pierTop - 2) / 2, 0);
+    for (const sx of [-15.6, 15.6]) {
+      block(4.8, 66 - pierTop, 56, sx, (66 + pierTop) / 2, 0);
+      for (const cz of [-24, -8, 8, 24]) block(1.6, 60, 5, sx * 1.17, 32, cz);
+    }
+    for (const cx of [-10, 0, 10]) for (const side of [-1, 1]) block(3, pierTop - 6, 1.6, cx, pierTop / 2, side * 30.4);
+    block(48.4, 2.4, 76.4, 0, 1.8, 0, fenderMat);
+    bridgeGroup.add(centre);
+
+    // Main cables: height above the water at any point along the bridge. Suspenders hang from them ("Bay Lights")
+    const towerTop = 158;
+    const cableSpans = [
+      { from: 16, to: SHORE_PIER, y0: 62, y1: 64, sag: 0 },
+      { from: SHORE_PIER, to: TOWERS[0], y0: 64, y1: towerTop, sag: 14 },
+      { from: TOWERS[0], to: TOWERS[1], y0: towerTop, y1: towerTop, sag: 92 },
+      { from: TOWERS[1], to: CENTRE_ANCHORAGE - 26, y0: towerTop, y1: 66, sag: 14 },
+      { from: CENTRE_ANCHORAGE + 26, to: NEXT_TOWER, y0: 66, y1: towerTop, sag: 14 },
+    ];
     const suspEntries = [];
     const collarPositions = [];
-    for (const side of [-14.2, 14.2]) {
-      const cablePts = [];
-      const steps = 44;
-      for (let i = 0; i <= steps; i++) {
-        const s = i / steps;
-        const cz = s * spanLen;
-        let cy;
-        if (s < 0.66) {
-          const u = s / 0.66;
-          cy = 62 + Math.pow(u, 1.85) * (158 - 62);
-        } else {
-          const u = (s - 0.66) / 0.34;
-          cy = 158 - Math.sin(u * Math.PI * 0.55) * 68;
+    const xmasCableMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
+    const bbXmas = new THREE.Group();
+    bbXmas.position.copy(bridgeGroup.position);
+    bbXmas.rotation.copy(bridgeGroup.rotation);
+    christmasProps.add(bbXmas);
+    for (const { from, to, y0, y1, sag } of cableSpans) {
+      const cableY = (cz) => {
+        const u = (cz - from) / (to - from);
+        return y0 + (y1 - y0) * u - 4 * sag * u * (1 - u);
+      };
+      const end = Math.min(to, spanLen);
+      const steps = Math.max(4, Math.round((end - from) / 24));
+      for (const side of [-14.2, 14.2]) {
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const cz = from + ((end - from) * i) / steps;
+          const cy = cableY(cz);
+          pts.push(new THREE.Vector3(side, cy, cz));
+          if (i > 0 && i < steps && cy > deckY + 5) {
+            suspEntries.push({ side, h: cy - deckY, cz });
+            collarPositions.push([side, cy, cz]);
+          }
         }
-        cablePts.push(new THREE.Vector3(side, cy, cz));
-
-        if (i % 2 === 1 && cy > deckY + 5 && Math.abs(cz - towerZ) > 9) {
-          suspEntries.push({ side, h: cy - deckY, cz });
-          collarPositions.push([side, cy, cz]);
-        }
+        const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps, 1.35, 7, false), steelMat);
+        cable.castShadow = true;
+        bridgeGroup.add(cable);
+        // Glowing warm-gold holiday lights along the cables (Christmas)
+        const lit = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z)));
+        bbXmas.add(new THREE.Mesh(new THREE.TubeGeometry(lit, steps, 0.55, 6, false), xmasCableMat));
       }
-      const curve = new THREE.CatmullRomCurve3(cablePts);
-      const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 44, 1.35, 7, false), steelMat);
-      cableMesh.castShadow = true;
-      bridgeGroup.add(cableMesh);
-
-      // Glowing warm-gold holiday LED contour string along main catenary suspension cable (Christmas)
-      const xmasCablePts = cablePts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z));
-      const xmasCableMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(xmasCablePts), 44, 0.55, 6, false),
-        new THREE.MeshBasicMaterial({ color: 0xffe08a })
-      );
-      if (!bridgeGroup.userData.bbXmas) {
-        const bbXmas = new THREE.Group();
-        bbXmas.position.copy(bridgeGroup.position);
-        bbXmas.rotation.copy(bridgeGroup.rotation);
-        christmasProps.add(bbXmas);
-        bridgeGroup.userData.bbXmas = bbXmas;
-      }
-      bridgeGroup.userData.bbXmas.add(xmasCableMesh);
     }
 
     if (collarPositions.length > 0) {
@@ -3576,6 +3643,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     const { diffuseTex: gcDiffuse, emissiveTex: gcEmissive, bumpTex: gcBump } = createGothicStoneTexture();
     const cathedralStoneMat = new THREE.MeshStandardMaterial({
+      color: 0xc2b498,
       map: gcDiffuse,
       bumpMap: gcBump,
       bumpScale: 0.28,
@@ -3588,8 +3656,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: cathedralStoneMat, max: 0.65 });
     uplightMaterials.push({ mat: cathedralStoneMat, baseMax: 0.65 });
 
-    const trimStoneMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.74 });
-    const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0x5c8b7f, roughness: 0.52, metalness: 0.25 });
+    const trimStoneMat = new THREE.MeshStandardMaterial({ color: 0xafa288, roughness: 0.8 });
+    const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0x73736f, roughness: 0.74, metalness: 0.08 });
+    const spireMat = new THREE.MeshStandardMaterial({ color: 0x3f4743, roughness: 0.66, metalness: 0.2 });
     const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xc89b4b, roughness: 0.32, metalness: 0.72 });
     const louverMat = new THREE.MeshStandardMaterial({ color: 0x2f3b44, roughness: 0.65 });
 
@@ -3628,9 +3697,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     gc.add(naveRoof, transRoof);
 
     // Slender crossing fleche / spire + gilded finial
-    const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 7.5, 8), copperRoofMat);
+    const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 7.5, 8), spireMat);
     spireBase.position.set(-2, 35.8, 0);
-    const spireCone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 16.5, 8), copperRoofMat);
+    const spireCone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 16.5, 8), spireMat);
     spireCone.position.set(-2, 47.8, 0);
     spireCone.castShadow = true;
     const finial = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), bronzeMat);
@@ -3657,7 +3726,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const towerGeo = new THREE.BoxGeometry(10, 48, 10);
     const capGeo = new THREE.BoxGeometry(11.0, 1.8, 11.0);
     const bandGeo = new THREE.BoxGeometry(10.6, 1.1, 10.6);
-    const pinInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.85, 5.5, 6), trimStoneMat, 8);
+    const pinInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.8, 2.6, 6), trimStoneMat, 8);
     let pi = 0;
 
     for (const tz of [-8.5, 8.5]) {
@@ -3668,22 +3737,25 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       cap.position.set(28, 48.2, tz);
       gc.add(tower, cap);
 
-      for (const by of [18, 30, 40]) {
+      for (const by of [18, 34, 46.4]) {
         const band = new THREE.Mesh(bandGeo, trimStoneMat);
         band.position.set(28, by, tz);
         gc.add(band);
       }
 
       // Louvered arched belfry openings on 3 exposed faces
-      const belfryX = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.2, 4.4), louverMat);
-      belfryX.position.set(33.0, 42.2, tz);
-      const belfrySide = new THREE.Mesh(new THREE.BoxGeometry(4.4, 7.2, 0.5), louverMat);
-      belfrySide.position.set(28, 42.2, tz + (tz > 0 ? 5.0 : -5.0));
-      gc.add(belfryX, belfrySide);
+      for (const o of [-1.9, 1.9]) {
+        const front = new THREE.Mesh(createArchGeometry(2.4, 9.4, 0.5, true), louverMat);
+        front.rotation.y = Math.PI / 2;
+        front.position.set(32.85, 36.2, tz + o);
+        const flank = new THREE.Mesh(createArchGeometry(2.4, 9.4, 0.5, true), louverMat);
+        flank.position.set(28 + o, 36.2, tz > 0 ? tz + 4.85 : tz - 5.35);
+        gc.add(front, flank);
+      }
 
       for (const cx of [-4.2, 4.2]) {
         for (const cz of [-4.2, 4.2]) {
-          dummy.position.set(28 + cx, 51.6, tz + cz);
+          dummy.position.set(28 + cx, 50.3, tz + cz);
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
@@ -3702,6 +3774,14 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     sideGateL.position.set(31.7, 2.8, -3.9);
     const sideGateR = sideGateL.clone();
     sideGateR.position.z = 3.9;
+    // Pointed arches stepping in around the gates
+    for (const [w, h, x, mat] of [[9.6, 11.6, 31.5, trimStoneMat], [7.4, 10.0, 31.72, louverMat]]) {
+      const arch = new THREE.Mesh(createArchGeometry(w, h, 0.6, true), mat);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(x, 0.2, 0);
+      gc.add(arch);
+    }
+    mainGate.position.x = 32.2;
     gc.add(portalRecess, mainGate, sideGateL, sideGateR);
 
     const roseTex = createRoseWindowTexture();
@@ -4117,8 +4197,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Terrain-draped 118 x 80 m outer dark curb & 114 x 76 m warm granite plaza (zero clipping across slope!)
     const [plazaWX, plazaWZ] = uLocalToWorldXZ(usqCenter.x, usqCenter.z, 2.0, 0.5);
-    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 118, 80, 0.28, 14, 10, darkGraniteMat));
-    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 114, 76, 0.38, 14, 10, graniteMat));
+    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 118, 80, 0.22, 14, 10, darkGraniteMat));
+    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 114, 76, 0.46, 14, 10, graniteMat));
 
     // Level concentric Dewey Monument terrace seated at footprint maxElev (zero diagonal clipping!)
     const deweyBounds = uGetFootprintBounds(usqCenter.x, usqCenter.z, 34, 34);
@@ -4134,7 +4214,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       new THREE.CylinderGeometry(11.6, 11.6, 3.06, 32),
       new THREE.MeshStandardMaterial({ color: 0xe0d9cb, roughness: 0.84 })
     );
-    innerRing.position.y = deweyTop - 1.48;
+    innerRing.position.y = deweyTop - 1.33;
     innerRing.receiveShadow = true;
     const dPlinth = new THREE.Mesh(new THREE.BoxGeometry(5.8, 3.4, 5.8), darkGraniteMat);
     dPlinth.position.y = deweyTop + 1.7;
@@ -4145,9 +4225,24 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     dCol.castShadow = true;
     const dCap = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.25, 1.8, 12), graniteMat);
     dCap.position.y = deweyTop + 26.7;
-    const dNike = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.6, 8), goldMat);
-    dNike.position.y = deweyTop + 29.3;
-    dBaseGroup.add(centerRing, innerRing, dPlinth, dSub, dCol, dCap, dNike);
+    // Bronze Victory on one foot, a trident in one raised hand and a wreath in the other
+    const victoryMat = new THREE.MeshStandardMaterial({ color: 0x4d6157, roughness: 0.6, metalness: 0.35 });
+    const victory = new THREE.Group();
+    victory.position.y = deweyTop + 27.6;
+    const addVictory = (geo, vx, vy, tilt = 0) => {
+      const m = new THREE.Mesh(geo, victoryMat);
+      m.position.set(vx, vy, 0);
+      m.rotation.z = tilt;
+      victory.add(m);
+    };
+    addVictory(new THREE.ConeGeometry(0.62, 2.0, 8), 0, 1.0);
+    addVictory(new THREE.CylinderGeometry(0.34, 0.24, 1.0, 8), 0, 2.1);
+    addVictory(new THREE.SphereGeometry(0.24, 8, 6), 0, 2.85);
+    addVictory(new THREE.CylinderGeometry(0.08, 0.1, 1.3, 5), 0.55, 2.9, -0.8);
+    addVictory(new THREE.CylinderGeometry(0.08, 0.1, 1.2, 5), -0.55, 2.75, 1.0);
+    addVictory(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), 1.0, 3.4);
+    addVictory(new THREE.TorusGeometry(0.28, 0.07, 5, 12), -1.15, 3.2);
+    dBaseGroup.add(centerRing, innerRing, dPlinth, dSub, dCol, dCap, victory);
     usq.add(dBaseGroup);
 
     // 4 Corner terraced palm & boxwood lawn beds seated cleanly at each corner's exact elevation
@@ -4165,7 +4260,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const curb = new THREE.Mesh(new THREE.BoxGeometry(21.4, 3.2, 17.4), darkGraniteMat);
       curb.position.y = bedTop - 1.65;
       const bed = new THREE.Mesh(new THREE.BoxGeometry(20.0, 3.2, 16.0), lawnMat);
-      bed.position.y = bedTop - 1.56;
+      bed.position.y = bedTop - 1.46;
       bed.receiveShadow = true;
       bg.add(curb, bed);
       for (const [px, pz] of [[-4.5, -2.5], [4.5, 2.5]]) {
@@ -4346,8 +4441,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const graniteWarmGrayMat = new THREE.MeshStandardMaterial({ color: 0x8f8a82, roughness: 0.68 });
     const roseCheckerPair = makeWindowGridTex('#c49880', '#334657', '#ffdc9e', 4, 4, 0.44, 0.50, true);
     const macysGridPair = makeWindowGridTex('#d2c5ae', '#2e4154', '#ffe09c', 5, 4, 0.52, 0.54, false);
-    const stFrancisGridPair = makeWindowGridTex('#d1bfa0', '#2b3c4f', '#ffd88e', 5, 4, 0.42, 0.58, false);
-    const stFrancisTowerPair = makeWindowGridTex('#7f7262', '#263a4f', '#ffe1a4', 6, 4, 0.64, 0.62, false);
+    const stFrancisGridPair = makeWindowGridTex('#8a8272', '#23292e', '#ffd88e', 5, 4, 0.36, 0.52, false);
+    const stFrancisTowerPair = makeWindowGridTex('#a39a8b', '#24282c', '#ffe1a4', 6, 4, 0.5, 0.7, false);
     const saksGridPair = makeWindowGridTex('#cec0a8', '#333f4a', '#ffdca0', 4, 4, 0.28, 0.46, false);
     const tiffanyGridPair = makeWindowGridTex('#8c8780', '#26384a', '#ffe2ad', 5, 4, 0.62, 0.54, false);
     const beaconBrickPair = makeWindowGridTex('#bc946d', '#2b3a4a', '#ffda92', 5, 4, 0.46, 0.56, false);
@@ -4448,21 +4543,24 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
       const histMat = makeBoxFacadeMat(stFrancisGridPair, 3.0, 2.5, 0.74, 0.08, 0.85);
       const towerMat = makeBoxFacadeMat(stFrancisTowerPair, 3.5, 6.0, 0.36, 0.42, 0.95);
-      const sfBaseMat = new THREE.MeshStandardMaterial({ color: 0xbcae96, roughness: 0.76 });
+      const sfBaseMat = new THREE.MeshStandardMaterial({ color: 0x7c7464, roughness: 0.82 });
+      const sfCorniceMat = new THREE.MeshStandardMaterial({ color: 0x968d7b, roughness: 0.8 });
 
       // 1904/1913 Beaux-Arts Landmark Building (east half facing Powell St cable cars — distinct E-shaped wings & dark slate roofs!)
       const histSpine = makeGroundedBox(18, 48, 76, 0, maxE, 9, histMat, roofSlateMat);
       histSpine.position.x = 17;
       wsf.add(histSpine);
-      const spCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 77.6), limestoneCreamMat);
+      const spCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 77.6), sfCorniceMat);
       spCornice.position.set(17, maxE + 46.8, 0);
       wsf.add(spCornice);
       for (const wz of [-28, 0, 28]) {
         const wing = makeGroundedBox(18, 48, 20, 0, maxE, 9, histMat, roofSlateMat);
         wing.position.set(34, wing.position.y, wz);
-        const wCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 21.6), limestoneCreamMat);
+        const wCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 21.6), sfCorniceMat);
         wCornice.position.set(34, maxE + 46.8, wz);
-        wsf.add(wing, wCornice);
+        const wBand = new THREE.Mesh(new THREE.BoxGeometry(18.9, 0.9, 20.9), sfCorniceMat);
+        wBand.position.set(34, maxE + 39.4, wz);
+        wsf.add(wing, wCornice, wBand);
       }
       // Rusticated 2-story limestone base with proud +0.9 m ledge (zero z-fighting!)
       const sfPodium = makeGroundedBox(37.4, 8.2, 79.4, 0, maxE, 9, sfBaseMat);
@@ -4615,7 +4713,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         const trim = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.16, 0.25), goldMat);
         trim.position.set(ax, maxE + 4.2, 21.15);
         const win = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.6, 0.4), warmWindowMat);
-        win.position.set(ax, maxE + 2.4, 19.4);
+        win.position.set(ax, maxE + 2.4, 19.52);
         sk.add(awn, trim, win);
       }
       const skSign = new THREE.Mesh(
@@ -4691,7 +4789,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       ws.name = 'WilliamsSonomaPost';
       ws.position.set(wsPt.x, 0, wsPt.z);
       ws.rotation.y = USQ_ROT_Y;
-      const wsMat = makeBoxFacadeMat(stFrancisGridPair, 1.0, 1.2, 0.72, 0.08, 0.75);
+      const wsMat = makeBoxFacadeMat(makeWindowGridTex('#d1bfa0', '#2b3c4f', '#ffd88e', 5, 4, 0.42, 0.58, false), 1.0, 1.2, 0.72, 0.08, 0.75);
       ws.add(makeGroundedBox(11.5, 17.0, 38, 0, maxE, 8, wsMat, roofConcreteMat));
       const wsAwn = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.55, 2.0), new THREE.MeshStandardMaterial({ color: 0x1e4a38, roughness: 0.65 }));
       wsAwn.position.set(0, maxE + 4.3, 19.9);
@@ -5067,21 +5165,18 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: chSpireMat, max: 1.25 });
 
     // Alternating illuminated recessed colonnade bay materials (deep architectural glass by day, rich saturated holiday bays at night)
-    chBayMatA = new THREE.MeshStandardMaterial({
-      color: 0x26384a,
-      roughness: 0.24,
-      metalness: 0.45,
-      emissive: 0xffdc96,
-      emissiveIntensity: 0.0,
-    });
-    chBayMatB = new THREE.MeshStandardMaterial({
-      color: 0x26384a,
-      roughness: 0.24,
-      metalness: 0.45,
-      emissive: 0xffdc96,
-      emissiveIntensity: 0.0,
-    });
-    nightMaterials.push({ mat: chBayMatA, max: 1.35 }, { mat: chBayMatB, max: 1.35 });
+    // Keyed `${oldIdx}_${rainbowIdx}` so non-Pride themes keep the exact 2-color alternation while Pride shows 6 distinct bands
+    for (const key of ['0_0', '1_1', '0_2', '1_3', '0_4', '1_5', '0_5']) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x2b3238,
+        roughness: 0.34,
+        metalness: 0.12,
+        emissive: 0xffdc96,
+        emissiveIntensity: 0.0,
+      });
+      chBayMats.set(key, mat);
+      nightMaterials.push({ mat, max: 1.35 });
+    }
 
     const chArcadeMat = new THREE.MeshStandardMaterial({
       color: 0x2a2620,
@@ -5100,7 +5195,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: chCourtGlowMat, max: 0.78 });
 
     const goldRibMat = new THREE.MeshStandardMaterial({ color: 0xe6be4d, roughness: 0.24, metalness: 0.88 });
-    const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x35424e, roughness: 0.56, metalness: 0.18 });
+    const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x62665f, roughness: 0.78, metalness: 0.05 });
     const bronzeRoofMat = new THREE.MeshStandardMaterial({ color: 0x43484c, roughness: 0.50, metalness: 0.32 });
     const granitePlinthMat = new THREE.MeshStandardMaterial({ color: 0x9b958b, roughness: 0.84 });
     const lawnMat = new THREE.MeshStandardMaterial({ color: 0x5c914b, roughness: 0.90 });
@@ -5297,21 +5392,31 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       }
     }
 
+    // Upper and lower windows with a stone panel between them, and a bar down the middle
+    const addWindowBars = (parent, px, py, pz, w, h, alongZ) => {
+      for (const [bw, bh, dy] of [[w, 1.5, h * 0.14], [0.32, h, 0], [w, 0.3, -h * 0.2]]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(alongZ ? 0.24 : bw, bh, alongZ ? bw : 0.24), chStoneBase);
+        bar.position.set(px, py + dy, pz);
+        parent.add(bar);
+      }
+    };
+
     // East (Polk St) & West (Van Ness Ave): 8 deep recessed wing bays + 3 central portico bays behind freestanding fluted Corinthian columns
     const wingBaySpec = [
-      [-48.0, 0], [-40.8, 1], [-33.6, 1], [-26.4, 0],
-      [26.4, 0], [33.6, 1], [40.8, 1], [48.0, 0],
+      [-48.0, '0_0'], [-40.8, '1_1'], [-33.6, '1_1'], [-26.4, '0_2'],
+      [26.4, '0_4'], [33.6, '1_5'], [40.8, '1_5'], [48.0, '0_5'],
     ];
-    const centerBaySpec = [[-8.6, 1], [0, 0], [8.6, 1]];
+    const centerBaySpec = [[-8.6, '1_3'], [0, '0_4'], [8.6, '1_5']];
     for (const side of [-1, 1]) {
-      for (const [wz, matIdx] of wingBaySpec) {
-        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 13.8, 4.8), matIdx === 0 ? chBayMatA : chBayMatB);
+      for (const [wz, matKey] of wingBaySpec) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 13.8, 4.8), chBayMats.get(matKey));
         bay.position.set(side * 43.2, 18.0, wz);
         const groundArch = new THREE.Mesh(new THREE.BoxGeometry(0.9, 4.6, 3.6), chArcadeMat);
         groundArch.position.set(side * 43.7, 5.4, wz);
         const dormer = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, 2.6), chArcadeMat);
         dormer.position.set(side * 43.3, 26.4, wz);
         ch.add(bay, groundArch, dormer);
+        addWindowBars(ch, side * 43.72, 18.0, wz, 4.8, 13.8, true);
         // Freestanding paired Corinthian columns flanking each recessed bay
         for (const off of [-3.0, 3.0]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.64, 15.8, 8), chStoneBase);
@@ -5320,24 +5425,27 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
           ch.add(col);
         }
       }
-      for (const [wz, matIdx] of centerBaySpec) {
-        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14.8, 5.8), matIdx === 0 ? chBayMatA : chBayMatB);
+      for (const [wz, matKey] of centerBaySpec) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14.8, 5.8), chBayMats.get(matKey));
         bay.position.set(side * 43.4, 18.4, wz);
-        const portal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 6.4, 5.2), chArcadeMat);
-        portal.position.set(side * 43.8, 5.5, wz);
+        const portal = new THREE.Mesh(createArchGeometry(5.0, 6.8, 1.0), chArcadeMat);
+        portal.rotation.y = Math.PI / 2;
+        portal.position.set(side * 43.8 - 0.5, 2.3, wz);
         ch.add(bay, portal);
+        addWindowBars(ch, side * 43.92, 18.4, wz, 5.8, 14.8, true);
       }
     }
 
     // North (McAllister) & South (Grove) end facades: 5 recessed bays framed by paired freestanding columns
-    const nsBays = [[-25, 0], [-12.5, 1], [0, 0], [12.5, 1], [25, 0]];
+    const nsBays = [[-25, '0_0'], [-12.5, '1_1'], [0, '0_2'], [12.5, '1_3'], [25, '0_4']];
     for (const sideZ of [-1, 1]) {
-      for (const [wx, matIdx] of nsBays) {
-        const bay = new THREE.Mesh(new THREE.BoxGeometry(7.2, 13.8, 0.9), matIdx === 0 ? chBayMatA : chBayMatB);
+      for (const [wx, matKey] of nsBays) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(7.2, 13.8, 0.9), chBayMats.get(matKey));
         bay.position.set(wx, 18.0, sideZ * 59.2);
         const gWin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 4.4, 0.9), chArcadeMat);
         gWin.position.set(wx, 5.4, sideZ * 59.7);
         ch.add(bay, gWin);
+        addWindowBars(ch, wx, 18.0, sideZ * 59.72, 7.2, 13.8, false);
         for (const off of [-4.6, 4.6]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.64, 15.8, 8), chStoneBase);
           col.position.set(wx + off, 18.2, sideZ * 60.3);
@@ -5359,7 +5467,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const pediment = new THREE.Mesh(pedGeo, chStoneBase);
       pediment.position.set(side * 46.2, 31.75, 0);
       // Bronze/gold allegorical relief crest centered on each tympanum
-      const relief = new THREE.Mesh(new THREE.CircleGeometry(2.6, 12), goldRibMat);
+      const relief = new THREE.Mesh(new THREE.CircleGeometry(2.6, 12), granitePlinthMat);
       relief.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
       relief.position.set(side * 50.9, 31.2, 0);
       ch.add(porticoBase, entablature, pediment, relief);
@@ -5441,7 +5549,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         drumColInst.setMatrixAt(colIdx++, dummy.matrix);
       }
       const midAng = ((i + 0.5) / 16) * Math.PI * 2;
-      const bay = new THREE.Mesh(new THREE.BoxGeometry(1.1, 13.4, 4.3), i % 2 === 0 ? chBayMatA : chBayMatB);
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(1.1, 13.4, 4.3), chBayMats.get(`${i % 2}_${i % 6}`));
       bay.position.set(Math.cos(midAng) * 16.45, 55.6, Math.sin(midAng) * 16.45);
       bay.rotation.y = -midAng;
       // Circular gilded attic oculus + scroll bracket
@@ -5892,7 +6000,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       libRoof.position.y = 27.9;
       // Dramatic glass notched corner atrium (Larkin & Fulton corner) + cylindrical rooftop skylight drum
       const libAtrium = new THREE.Mesh(new THREE.BoxGeometry(24, 24.5, 18), skylightGlassMat);
-      libAtrium.position.set(-37, 13.6, -17.5);
+      libAtrium.position.set(-37.35, 13.6, -17.5);
       const libDrum = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.5, 5.2, 20), skylightGlassMat);
       libDrum.position.set(-6, 30.8, 0);
       const libDrumCap = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.2, 0.9, 20), bronzeRoofMat);
@@ -6875,7 +6983,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       coitShaftMatRef.emissive.setHex(themeId === 'christmas' ? 0xfff2d4 : ll.uplightHex);
     }
     if (coitLoggiaMatRef) {
-      const goldenLoggia = themeId === 'normal' || themeId === 'christmas' || themeId === 'thanksgiving';
+      const goldenLoggia = themeId === 'normal' || themeId === 'christmas' || themeId === 'fleetweek';
       coitLoggiaMatRef.emissive.setHex(goldenLoggia ? 0xffcf70 : ll.crownA);
     }
 
@@ -6891,30 +6999,62 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       }
       if (cityHallDomeMat) {
         cityHallDomeMat.color.setHex(themeId === 'christmas' ? 0x16a84c : 0x5c807c);
-        cityHallDomeMat.emissive.setHex(themeId === 'christmas' ? 0x14e05c : app.cityHallColors.dome);
+        cityHallDomeMat.emissive.setHex(
+          themeId === 'christmas' ? 0x14e05c
+            : themeId === 'pride' ? 0x7b2cbf
+            : themeId === 'fleetweek' ? 0x1a3fa8
+            : app.cityHallColors.dome
+        );
       }
       if (cityHallLanternMat) {
         cityHallLanternMat.color.setHex(themeId === 'christmas' ? 0xe64828 : 0xeee8d8);
-        cityHallLanternMat.emissive.setHex(themeId === 'christmas' ? 0xff6b2c : app.cityHallColors.drum);
+        cityHallLanternMat.emissive.setHex(
+          themeId === 'christmas' ? 0xff6b2c
+            : themeId === 'pride' ? 0xffd43b
+            : themeId === 'fleetweek' ? 0xf4f8ff
+            : app.cityHallColors.drum
+        );
       }
       if (cityHallSpireMat) {
         cityHallSpireMat.color.setHex(themeId === 'christmas' ? 0x1ae060 : 0xe6be4d);
-        cityHallSpireMat.emissive.setHex(themeId === 'christmas' ? 0x1aff6e : app.cityHallColors.dome);
+        cityHallSpireMat.emissive.setHex(
+          themeId === 'christmas' ? 0x1aff6e
+            : themeId === 'pride' ? 0xff5a20
+            : themeId === 'fleetweek' ? 0xffcc40
+            : app.cityHallColors.dome
+        );
       }
-      if (chBayMatA && chBayMatB) {
-        const bayPalettes = {
-          normal: [0x26384a, 0xffdc96, 0x26384a, 0xffdc96],
-          christmas: [0x0f8a42, 0x10c858, 0xa81c22, 0xd82830],
-          july4: [0x1d4fd8, 0x2f6ff0, 0xb8222a, 0xe0323a],
-          valentine: [0xd93870, 0xf24a84, 0xe684a8, 0xff9ec0],
-          thanksgiving: [0xd98a24, 0xf0a038, 0xb8481c, 0xd8602c],
-          lunar: [0xc81e1e, 0xe82e28, 0xd9a828, 0xf5be38],
-        };
-        const bp = bayPalettes[themeId] || bayPalettes.normal;
-        chBayMatA.color.setHex(bp[0]);
-        chBayMatA.emissive.setHex(bp[1]);
-        chBayMatB.color.setHex(bp[2]);
-        chBayMatB.emissive.setHex(bp[3]);
+      if (chBayMats.size > 0) {
+        if (themeId === 'pride') {
+          const prideBays = [
+            [0x9e1218, 0xe41e24], // red
+            [0xb84c08, 0xf57c10], // orange
+            [0xb89608, 0xf2cb18], // yellow
+            [0x0d6b24, 0x14a838], // green
+            [0x123cb8, 0x1c64ff], // blue
+            [0x5a1482, 0x9824d8], // violet
+          ];
+          for (const [key, mat] of chBayMats.entries()) {
+            const rainbowIdx = Number(key.split('_')[1]);
+            const [baseHex, emHex] = prideBays[rainbowIdx];
+            mat.color.setHex(baseHex);
+            mat.emissive.setHex(emHex);
+          }
+        } else {
+          const bayPalettes = {
+            normal: [0x26384a, 0xffdc96, 0x26384a, 0xffdc96],
+            christmas: [0x0f8a42, 0x10c858, 0xa81c22, 0xd82830],
+            july4: [0x1d4fd8, 0x2f6ff0, 0xb8222a, 0xe0323a],
+            fleetweek: [0x122a66, 0x1d4ab8, 0xb88618, 0xffc838],
+            lunar: [0xc81e1e, 0xe82e28, 0xd9a828, 0xf5be38],
+          };
+          const bp = bayPalettes[themeId] || bayPalettes.normal;
+          for (const [key, mat] of chBayMats.entries()) {
+            const oldIdx = key.startsWith('0_') ? 0 : 1;
+            mat.color.setHex(oldIdx === 0 ? bp[0] : bp[2]);
+            mat.emissive.setHex(oldIdx === 0 ? bp[1] : bp[3]);
+          }
+        }
       }
     }
 
@@ -7451,6 +7591,51 @@ function createSandstoneTexture() {
   bumpMap.anisotropy = 4;
 
   return { map, bumpMap };
+}
+
+/** A round or pointed arch standing on y = 0, `d` deep towards +z. */
+function createArchGeometry(w, h, d, pointed = false) {
+  const r = w / 2;
+  const spring = h - (pointed ? r * 1.5 : r);
+  const shape = new THREE.Shape();
+  shape.moveTo(-r, 0);
+  shape.lineTo(r, 0);
+  shape.lineTo(r, spring);
+  if (pointed) {
+    shape.quadraticCurveTo(r * 0.92, spring + r * 0.95, 0, h);
+    shape.quadraticCurveTo(-r * 0.92, spring + r * 0.95, -r, spring);
+  } else {
+    shape.absarc(0, spring, r, 0, Math.PI, false);
+  }
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 6 });
+}
+
+/** The two short ends of the Ferry Building: three arches and pilasters each, like the long sides. */
+function addFerryEndArches(fb, { archGlassMat, trimMat, shadowRecessMat }) {
+  const add = (geo, mat, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    fb.add(m);
+  };
+  const arch = new THREE.CylinderGeometry(2.7, 2.7, 0.7, 16, 1, false, 0, Math.PI);
+  arch.rotateZ(Math.PI / 2);
+  arch.rotateY(Math.PI / 2);
+  const ring = new THREE.TorusGeometry(2.95, 0.3, 6, 16, Math.PI);
+  for (const s of [-1, 1]) {
+    const z = s * 80.1;
+    for (const x of [-8, 0, 8]) {
+      add(new THREE.BoxGeometry(5.4, 6.6, 0.7), archGlassMat, x, 4.5, z);
+      add(arch, archGlassMat, x, 7.8, z);
+      add(ring, trimMat, x, 7.8, z + s * 0.3);
+      add(new THREE.BoxGeometry(0.3, 8.8, 0.9), trimMat, x, 5.7, z);
+      add(new THREE.BoxGeometry(5.4, 0.3, 0.9), trimMat, x, 7.8, z);
+      for (const o of [-1.8, 1.8]) add(new THREE.BoxGeometry(2.2, 4.2, 0.6), archGlassMat, x + o, 14.2, z);
+    }
+    for (const x of [-12, -4, 4, 12]) add(new THREE.BoxGeometry(1.5, 17, 1.2), trimMat, x, 8.7, z);
+    add(new THREE.BoxGeometry(25, 0.8, 1.3), trimMat, 0, 11.4, z);
+    add(new THREE.BoxGeometry(25, 0.5, 0.75), shadowRecessMat, 0, 10.8, z);
+  }
 }
 
 function createClockFaceTexture() {

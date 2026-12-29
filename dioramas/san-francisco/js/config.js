@@ -1,26 +1,28 @@
 // Shared geographic projection & Northeast San Francisco landmarks
-export const BBOX = {
-  south: 37.7754,
-  north: 37.8128,
-  west: -122.4270,
-  east: -122.3865,
-};
-
-export const CENTER = {
-  lat: (BBOX.south + BBOX.north) / 2,
-  lon: (BBOX.west + BBOX.east) / 2,
-};
+// The point where x = 0 and z = 0. Every position in the model is measured from it, so it must never move.
+export const CENTER = { lat: 37.7941, lon: -122.40675 };
 
 const M_PER_DEG_LAT = 111320.0;
 const M_PER_DEG_LON = 111320.0 * Math.cos((CENTER.lat * Math.PI) / 180);
 
-export const WORLD_WIDTH = (BBOX.east - BBOX.west) * M_PER_DEG_LON; // ~3563 m
-export const WORLD_DEPTH = (BBOX.north - BBOX.south) * M_PER_DEG_LAT; // ~4163 m
+// Edges of the slab in metres, the same as in data/terrain.json. The slab reaches further north and east
+// than south and west, so its middle is not at x = 0, z = 0.
+export const MAP = { minX: -1781.35, maxX: 2672.03, minZ: -2990.95, maxZ: 2081.7 };
+MAP.width = MAP.maxX - MAP.minX;
+MAP.depth = MAP.maxZ - MAP.minZ;
+MAP.midX = (MAP.minX + MAP.maxX) / 2;
+MAP.midZ = (MAP.minZ + MAP.maxZ) / 2;
+
+/** Is this point on the slab, at least `margin` metres from its edge? */
+export const inMap = (x, z, margin = 0) =>
+  x >= MAP.minX + margin && x <= MAP.maxX - margin && z >= MAP.minZ + margin && z <= MAP.maxZ - margin;
+export const clampX = (x, margin = 0) => Math.min(MAP.maxX - margin, Math.max(MAP.minX + margin, x));
+export const clampZ = (z, margin = 0) => Math.min(MAP.maxZ - margin, Math.max(MAP.minZ + margin, z));
 
 // Overview: the whole slab seen from over the Bay, the same angle as the pictures on the home page.
 // controls.js sets the distance so the slab fits the window.
 export const OVERVIEW = {
-  target: [330, -20, -330],
+  target: [775, -20, -785],
   direction: [0.62, 0.52, -0.62],
 };
 
@@ -55,8 +57,9 @@ export function latLonToXZ(lat, lon) {
 // Shared by the model (landmarks.js / pier39.js) and the people walking on it (pedestrians.js).
 export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 136, north: -168 };
 
-// Bay Bridge west span: where it meets each end, and the centre height of its two road decks
-export const BAY_BRIDGE = { west: [37.7869, -122.3924], east: [37.7901, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
+// Bay Bridge west span: where it leaves the city and where the slab edge cuts it, and the centre height of its two road decks.
+// The line runs through the real towers and the centre anchorage
+export const BAY_BRIDGE = { west: [37.78648, -122.39037], east: [37.79942, -122.37656], upperDeckY: 58, lowerDeckY: 48.5 };
 
 export const LANDMARKS = [
   {
@@ -95,10 +98,11 @@ export const LANDMARKS = [
     id: 'bay-bridge',
     name: 'Bay Bridge (West Span)',
     subtitle: 'Embarcadero & Rincon Hill',
-    lat: 37.7888,
-    lon: -122.3882,
-    labelHeight: 140,
-    camOffset: [-260, 175, 280],
+    lat: 37.79317,
+    lon: -122.38323,
+    labelHeight: 155,
+    aimHeight: 70,
+    camOffset: [-190, 270, -960],
     desc: 'Twin suspension spans linking Rincon Hill to Yerba Buena Island, carrying double-deck traffic above the Bay with shimmering evening cable lights.',
   },
   {
@@ -171,9 +175,20 @@ export const LANDMARKS = [
     camOffset: [165, 110, -175],
     desc: 'Historic 19th-century red-brick chocolate factory crowned by its 1916 French Chateau clock tower and 152-foot illuminated GHIRARDELLI marquee overlooking Aquatic Park and Hyde Street Pier.',
   },
+  {
+    id: 'oracle-park',
+    name: 'Oracle Park',
+    subtitle: 'Home of the Giants · McCovey Cove',
+    lat: 37.77838,
+    lon: -122.38938,
+    labelHeight: 54,
+    aimHeight: 10,
+    camOffset: [215, 190, 215],
+    desc: 'The Giants’ ballpark opened in 2000 as Pacific Bell Park. Home runs over its brick right-field wall can splash into McCovey Cove, and a giant glove and an 80-foot soda bottle stand behind left field.',
+  },
 ];
 
-// Zoom-aware secondary 3D building labels (clickable, kept out of the 11 bottom-bar pills)
+// Zoom-aware secondary 3D building labels (clickable, kept out of the 12 bottom-bar pills)
 export const DISTRICT_LABELS = [
   {
     id: 'macys-union-square',
@@ -375,7 +390,6 @@ export const SEASONS = {
     parkColor: 0x6ba654,
     treePalette: [0x589b44, 0x6db04d, 0x3d7d43, 0x7cb856, 0xeca0ba],
     sunIntensityMul: 1.05,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
   },
   fog: {
@@ -385,7 +399,6 @@ export const SEASONS = {
     parkColor: 0x5c8b58,
     treePalette: [0x4c7c48, 0x5c8b52, 0x356442, 0x6b945c, 0xd8a8b8],
     sunIntensityMul: 0.72,
-    karlOpacity: 0.55,
     rainIntensity: 0.0,
   },
   golden: {
@@ -395,7 +408,6 @@ export const SEASONS = {
     parkColor: 0x869a4a,
     treePalette: [0x6e9140, 0xd8963a, 0xc76632, 0xe2b646, 0xb84a2d],
     sunIntensityMul: 1.15,
-    karlOpacity: 0.08,
     rainIntensity: 0.0,
   },
   winter: {
@@ -405,23 +417,21 @@ export const SEASONS = {
     parkColor: 0x4b7752,
     treePalette: [0x3d6d46, 0x4b7b52, 0x2d543c, 0x5d825e, 0x8ea396],
     sunIntensityMul: 0.65,
-    karlOpacity: 0.2,
     rainIntensity: 1.0,
   },
 };
 
+// `view` is where the camera goes when the season is picked (`width`: meters that must fit across a phone). Everyday has none and goes back to the overview
 export const APPEARANCES = {
   normal: {
     name: 'SF Day',
-    defaultHour: null,
+    defaultHour: 14.5,
     fogDensity: 0.00012,
     parkColor: 0x6ba654,
     treePalette: [0x589b44, 0x6db04d, 0x3d7d43, 0x7cb856, 0xeca0ba],
     sunIntensityMul: 1.05,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
-    leavesIntensity: 0.0,
     fireworks: false,
     sky: {
       zenith: 0x3d82c8,
@@ -466,72 +476,125 @@ export const APPEARANCES = {
       mode: 0,
     },
   },
-  valentine: {
-    name: 'Valentine',
-    defaultHour: 17.5,
-    fogDensity: 0.00014,
-    parkColor: 0x74a362,
-    treePalette: [0xdc7696, 0xeb92b0, 0x5e9454, 0xf2b5c8, 0xc84870],
-    sunIntensityMul: 1.08,
-    karlOpacity: 0.05,
+  lunar: {
+    name: 'Lunar NY',
+    defaultHour: 18.75,
+    view: { target: [84, 40, 223], position: [96, 72, 328] }, // Lanterns over Grant Avenue
+    fogDensity: 0.00015,
+    parkColor: 0x5c8b4e,
+    treePalette: [0x4c8542, 0x5c9649, 0x346438, 0xd8463e, 0xf2b844],
+    sunIntensityMul: 1.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
-    leavesIntensity: 0.0,
     fireworks: false,
     sky: {
-      zenith: 0x6b4b8a,
-      horizon: 0xf7b2c4,
-      nadir: 0xe6a5b8,
-      cloudLight: 0xffe4ec,
-      cloudShadow: 0xc884a0,
-      cumulus: 0xffd8e4,
-      cumulusOpacity: 0.74,
-      cloudDensity: 0.44,
-      hemiSky: 0xffe0ea,
+      zenith: 0x261d3f,
+      horizon: 0xc8644e,
+      nadir: 0x623438,
+      cloudLight: 0xffb88c,
+      cloudShadow: 0x683238,
+      cumulus: 0xff9e78,
+      cumulusOpacity: 0.62,
+      cloudDensity: 0.40,
+      hemiSky: 0xffd0b0,
       sunWarmBias: 0.35,
-      twilightFloor: 0.42,
+      twilightFloor: 0.45,
     },
     landmarkLights: {
-      crownA: 0xff4d88,
-      crownB: 0xffb3c6,
-      bridgeA: 0xffb8cc,
-      bridgeB: 0xffe6ec,
-      uplightHex: 0xff8cb4,
-      uplightGain: 1.55,
-      starColor: 0xffd0e4,
+      crownA: 0xe62b26,
+      crownB: 0xffc83b,
+      bridgeA: 0xff3b30,
+      bridgeB: 0xffd252,
+      uplightHex: 0xff884d,
+      uplightGain: 1.75,
+      starColor: 0xffe296,
+      patternMode: 5,
+    },
+    cityHallColors: {
+      dome: 0xffc436,
+      drum: 0xffe28a,
+      facade: 0xe02826,
+    },
+    ferryTower: {
+      belfry: 0xe02b26,
+      dome: 0xf2b830,
+      signBg: 'christmas',
+    },
+    pyramidSpire: {
+      low: 0xbe0c12,
+      mid: 0xe01f1b,
+      high: 0xf8c208,
+      beaconColor: 0xfff5cc,
+      beaconScale: 52,
+      beamOpacity: 0.30,
+      mode: 5,
+    },
+  },
+  pride: {
+    name: 'Pride',
+    note: "San Francisco's Pride parade fills Market Street on the last Sunday of June. The rainbow flag was first flown at the city's 1978 parade; Gilbert Baker designed it.",
+    defaultHour: 11.0,
+    view: { target: [-20, 26, 1028], position: [105, 84, 903] }, // The parade on Market Street
+    fogDensity: 0.00011,
+    parkColor: 0x62a34c,
+    treePalette: [0x4f943e, 0x64aa48, 0x38783c, 0x74b550, 0x569c46],
+    sunIntensityMul: 1.08,
+    rainIntensity: 0.0,
+    snowIntensity: 0.0,
+    fireworks: false,
+    sky: {
+      zenith: 0x337bc4,
+      horizon: 0xc2ddf0,
+      nadir: 0xb6d0e2,
+      cloudLight: 0xffffff,
+      cloudShadow: 0xd0dfec,
+      cumulus: 0xfffefb,
+      cumulusOpacity: 0.52,
+      cloudDensity: 0.28,
+      hemiSky: 0xf4f9ff,
+      sunWarmBias: 0.0,
+      twilightFloor: 0.0,
+    },
+    landmarkLights: {
+      crownA: 0xe40303,
+      crownB: 0x750787,
+      bridgeA: 0xff3b30,
+      bridgeB: 0x3b82f6,
+      uplightHex: 0xffdfb0,
+      uplightGain: 1.35,
+      starColor: 0xfff8f0,
       patternMode: 1,
     },
     cityHallColors: {
-      dome: 0xff5a96,
-      drum: 0xff9ec2,
-      facade: 0xffb8d2,
+      dome: 0x7b2cbf,
+      drum: 0xffe042,
+      facade: 0xe40303,
     },
     ferryTower: {
-      belfry: 0xff85ad,
-      dome: 0xd96895,
+      belfry: 0xff9828,
+      dome: 0x4b9987,
       signBg: 'default',
     },
     pyramidSpire: {
-      low: 0xc2185b,
-      mid: 0xf05590,
-      high: 0xffb6d0,
-      beaconColor: 0xfff4f8,
-      beaconScale: 34,
-      beamOpacity: 0.14,
+      low: 0x750787,
+      mid: 0x008026,
+      high: 0xe40303,
+      beaconColor: 0xffffff,
+      beaconScale: 44,
+      beamOpacity: 0.22,
       mode: 1,
     },
   },
   july4: {
     name: 'July 4',
     defaultHour: 21.25,
+    view: { target: [-560, 150, -1880], position: [-140, 161, -980], width: 1050 }, // Fireworks over the bay
     fogDensity: 0.00012,
     parkColor: 0x548b48,
     treePalette: [0x4c8a42, 0x5ea04c, 0x386d3e, 0x6ba852, 0xe8a0b2],
     sunIntensityMul: 1.0,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
-    leavesIntensity: 0.0,
     fireworks: true,
     sky: {
       zenith: 0x101c38,
@@ -576,72 +639,72 @@ export const APPEARANCES = {
       mode: 2,
     },
   },
-  thanksgiving: {
-    name: 'Autumn',
-    defaultHour: 15.75,
-    fogDensity: 0.00017,
-    parkColor: 0x9c8b44,
-    treePalette: [0xc85a2e, 0xe08d34, 0x9e3422, 0xe6b544, 0x7b6e35],
-    sunIntensityMul: 1.15,
-    karlOpacity: 0.06,
+  fleetweek: {
+    name: 'Fleet Week',
+    note: "Every October, Navy ships sail into the bay and jets perform above it. Mayor Dianne Feinstein started San Francisco's Fleet Week in 1981.",
+    defaultHour: 14.0,
+    view: { target: [330, 215, -2100], position: [430, 245, -1040] }, // Piers 27 to 35, the ship parade and the air show
+    fogDensity: 0.00010,
+    parkColor: 0x869a4a,
+    treePalette: [0x5d8c42, 0x769a44, 0x45753e, 0x8ea246, 0xc29e44],
+    sunIntensityMul: 1.14,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
-    leavesIntensity: 1.0,
     fireworks: false,
     sky: {
-      zenith: 0x3c6ca8,
-      horizon: 0xf2be88,
-      nadir: 0xe2ba92,
-      cloudLight: 0xfff0d4,
-      cloudShadow: 0xd89d72,
-      cumulus: 0xffe6c8,
-      cumulusOpacity: 0.74,
-      cloudDensity: 0.46,
-      hemiSky: 0xffeeda,
-      sunWarmBias: 0.32,
-      twilightFloor: 0.38,
+      zenith: 0x1c5db6,
+      horizon: 0xa9cfeb,
+      nadir: 0xb6d0e2,
+      cloudLight: 0xfffaf0,
+      cloudShadow: 0xc8d8e8,
+      cumulus: 0xfff9ee,
+      cumulusOpacity: 0.12,
+      cloudDensity: 0.0,
+      hemiSky: 0xf6f6ec,
+      sunWarmBias: 0.16,
+      twilightFloor: 0.0,
     },
     landmarkLights: {
-      crownA: 0xff8c2b,
-      crownB: 0xc93b24,
-      bridgeA: 0xffbe66,
-      bridgeB: 0xff8442,
-      uplightHex: 0xffb35c,
-      uplightGain: 1.35,
-      starColor: 0xffdca0,
+      crownA: 0x153480,
+      crownB: 0xf2c037,
+      bridgeA: 0x2458c8,
+      bridgeB: 0xffd250,
+      uplightHex: 0xffe4a8,
+      uplightGain: 1.45,
+      starColor: 0xfff5d6,
       patternMode: 3,
     },
     cityHallColors: {
-      dome: 0xff9436,
-      drum: 0xffc86b,
-      facade: 0xe0682c,
+      dome: 0x1a3fa8,
+      drum: 0xf4f8ff,
+      facade: 0xf2bf38,
     },
     ferryTower: {
-      belfry: 0xffa64d,
-      dome: 0xc46b32,
+      belfry: 0xffd258,
+      dome: 0x1d489e,
       signBg: 'default',
     },
     pyramidSpire: {
-      low: 0xb53c06,
-      mid: 0xf07808,
-      high: 0xffc820,
-      beaconColor: 0xfff2d4,
-      beaconScale: 32,
-      beamOpacity: 0.12,
+      low: 0x102e78,
+      mid: 0xf5f8ff,
+      high: 0xf5be26,
+      beaconColor: 0xfff6d8,
+      beaconScale: 46,
+      beamOpacity: 0.24,
       mode: 3,
     },
   },
   christmas: {
     name: 'Christmas',
+    note: 'The tree at Pier 39 is lit. Move the time to midnight for the New Year fireworks off the Ferry Building.',
     defaultHour: 20.5,
+    view: { target: [-307, 21, -1747], position: [-212, 78, -1532] }, // The tree at Pier 39
     fogDensity: 0.00018,
     parkColor: 0x416e48,
     treePalette: [0x2d5e3b, 0x3b6f47, 0x244c32, 0x4b7b52, 0x35643c],
     sunIntensityMul: 0.88,
-    karlOpacity: 0.08,
     rainIntensity: 0.45,
     snowIntensity: 0.0,
-    leavesIntensity: 0.0,
     fireworks: false,
     sky: {
       zenith: 0x0b152a,
@@ -684,61 +747,6 @@ export const APPEARANCES = {
       beaconScale: 58,
       beamOpacity: 0.38,
       mode: 4,
-    },
-  },
-  lunar: {
-    name: 'Lunar NY',
-    defaultHour: 18.75,
-    fogDensity: 0.00015,
-    parkColor: 0x5c8b4e,
-    treePalette: [0x4c8542, 0x5c9649, 0x346438, 0xd8463e, 0xf2b844],
-    sunIntensityMul: 1.0,
-    karlOpacity: 0.04,
-    rainIntensity: 0.0,
-    snowIntensity: 0.0,
-    leavesIntensity: 0.0,
-    fireworks: false,
-    sky: {
-      zenith: 0x261d3f,
-      horizon: 0xc8644e,
-      nadir: 0x623438,
-      cloudLight: 0xffb88c,
-      cloudShadow: 0x683238,
-      cumulus: 0xff9e78,
-      cumulusOpacity: 0.62,
-      cloudDensity: 0.40,
-      hemiSky: 0xffd0b0,
-      sunWarmBias: 0.35,
-      twilightFloor: 0.45,
-    },
-    landmarkLights: {
-      crownA: 0xe62b26,
-      crownB: 0xffc83b,
-      bridgeA: 0xff3b30,
-      bridgeB: 0xffd252,
-      uplightHex: 0xff884d,
-      uplightGain: 1.75,
-      starColor: 0xffe296,
-      patternMode: 5,
-    },
-    cityHallColors: {
-      dome: 0xffc436,
-      drum: 0xffe28a,
-      facade: 0xe02826,
-    },
-    ferryTower: {
-      belfry: 0xe02b26,
-      dome: 0xf2b830,
-      signBg: 'christmas',
-    },
-    pyramidSpire: {
-      low: 0xbe0c12,
-      mid: 0xe01f1b,
-      high: 0xf8c208,
-      beaconColor: 0xfff5cc,
-      beaconScale: 52,
-      beamOpacity: 0.30,
-      mode: 5,
     },
   },
 };

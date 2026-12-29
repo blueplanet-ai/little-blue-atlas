@@ -105,7 +105,7 @@ async function boot() {
 
     setProgress(92, 'Strolling along the foreshore…');
     await yieldFrame();
-    const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex);
+    const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex, terrainData.basins);
     scene.add(pedestrians.group);
 
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
@@ -190,7 +190,7 @@ async function boot() {
       landmarks.updateLandmarks(elapsed, nightFactor);
       streetDetails.updateStreetDetails(elapsed, nightFactor);
       transit.updateTransit(dt, state.trafficPlaying, nightFactor);
-      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor);
+      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();
 
@@ -230,6 +230,7 @@ async function boot() {
 
     setProgress(100, 'Ready!');
     setTimeout(() => loadingOverlay.classList.add('fade-out'), 260);
+    if (!skipYield) setTimeout(ui.showViewHint, 1200);
 
     let slowTime = 0;
     let slowFrames = 0;

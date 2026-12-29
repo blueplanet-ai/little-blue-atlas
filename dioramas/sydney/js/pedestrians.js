@@ -1,11 +1,18 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth } from './config.js';
-import { isLite } from './device.js';
+import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { createRoadIndex } from './spatial.js';
+import { createPeople } from './people.js';
 
-/**
- * Animated Sydney pedestrians strolling along pavements, parks and waterfront quays.
- * Obstacles (kiosks, flower beds, statues, landmarks) can be added via addObstacle().
- */
+// Bright coastal Sydney summer wardrobe (no winter coats — December is summer)
+const WARDROBE = {
+  hat: 'sun',
+  mix: ['summer', 'casual', 'dress', 'hat', 'summer', 'backpacker', 'casual', 'summer', 'dogWalker', 'dress', 'casual', 'pram', 'summer', 'hat', 'backpacker', 'casual'],
+  tops: [0xf4f1ea, 0x2578a8, 0xe85a4a, 0x2ea08c, 0xf2b949, 0xd86b92, 0x3b6380, 0x5ca46a, 0xc97044, 0x76b0c8, 0x364452, 0x6f5ea0],
+  bottoms: [0x3d5c7c, 0xb8a382, 0x2f3b4a, 0x68839c, 0xe2d8c5, 0x56616c, 0x4b5d56],
+  accents: [0xe86c2f, 0x1e6b4a, 0xf0d696, 0x254e7c, 0xd13d3f, 0xf2ede4],
+};
+
+// Landmark / kiosk / flower-bed obstacles kept clear of walkers
 const OBSTACLES = [];
 export function addPedestrianObstacle(x, z, r) {
   OBSTACLES.push({ x, z, r });
@@ -19,93 +26,198 @@ function isBlocked(x, z) {
   return false;
 }
 
-export function buildPedestrians(roadsData, getElevation, _parksData, _roadIndex, _pierIndex = null) {
+/**
+ * Animated Sydney pedestrians built with the shared people.js renderer:
+ * - Detailed multi-part figures close up, light silhouettes from afar
+ * - Confined to promenades, foreshores, Royal Botanic Garden, pedestrian ways (t===4),
+ *   and street pavements (t<=2), strictly avoiding road asphalt, ponds (basins), and obstacles.
+ */
+export function buildPedestrians(roadsData, getElevation, _parksData = null, sharedRoadIndex = null, _pierIndex = null, basins = []) {
   const group = new THREE.Group();
   group.name = 'SydneyPedestrians';
 
-  const hw = WORLD_WIDTH * 0.5 - 10;
-  const hd = WORLD_DEPTH * 0.5 - 10;
-  const walks = [];
+  const maxX = WORLD_WIDTH / 2 - 12;
+  const maxZ = WORLD_DEPTH / 2 - 12;
+  const inBounds = (x, z) => Math.abs(x) <= maxX && Math.abs(z) <= maxZ;
 
-  for (const r of roadsData?.roads || []) {
-    if (r.b || !r.p || r.p.length < 2) continue;
-    if (r.t !== 2 && r.t !== 4) continue;
-    const halfW = getRoadWidth(r) * 0.5 + (r.t === 4 ? 0 : 1.0);
-    for (let i = 0; i < r.p.length - 1; i++) {
-      const [x1, z1] = r.p[i];
-      const [x2, z2] = r.p[i + 1];
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const len = Math.hypot(dx, dz);
-      if (len < 16 || len > 180) continue;
-      if (Math.abs(x1) > hw || Math.abs(z1) > hd) continue;
-      const nx = -dz / len;
-      const nz = dx / len;
-      const side = (i % 2 === 0 ? 1 : -1) * (r.t === 4 ? 0.3 : 1);
-      const ax = x1 + nx * halfW * side;
-      const az = z1 + nz * halfW * side;
-      const bx = x2 + nx * halfW * side;
-      const bz = z2 + nz * halfW * side;
-      if (getElevation(ax, az) < 1.8 || getElevation(bx, bz) < 1.8) continue;
-      if (isBlocked(ax, az) || isBlocked(bx, bz)) continue;
-      walks.push({ ax, az, bx, bz, len });
+  const roads = roadsData?.roads || [];
+  const roadIndex = sharedRoadIndex || createRoadIndex(roadsData, inBounds);
+  const isOnRoadAsphalt = (x, z) => roadIndex.isOnRoadAsphalt(x, z, 0.55);
+
+  function isInBasin(x, z) {
+    return basins.some(({ o }) => {
+      if (!o || o.length < 3) return false;
+      let inside = false;
+      for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+        const [ax, az] = o[i];
+        const [bx, bz] = o[j];
+        if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az || 1e-9) + ax) inside = !inside;
+      }
+      return inside;
+    });
+  }
+
+  function crossesBasinOrObstacle(x1, z1, x2, z2) {
+    const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 2.5));
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const px = x1 + (x2 - x1) * f;
+      const pz = z1 + (z2 - z1) * f;
+      if (isInBasin(px, pz) || isBlocked(px, pz)) return true;
+    }
+    return false;
+  }
+
+  function isWalkableSegment(x1, z1, x2, z2) {
+    if (!inBounds(x1, z1) || !inBounds(x2, z2)) return false;
+    const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
+    if (getElevation(x1, z1) < 1.8 || getElevation(x2, z2) < 1.8 || getElevation(mx, mz) < 1.8) return false;
+    if (isOnRoadAsphalt(x1, z1) || isOnRoadAsphalt(x2, z2) || isOnRoadAsphalt(mx, mz)) return false;
+    const q1x = x1 + (x2 - x1) * 0.25, q1z = z1 + (z2 - z1) * 0.25;
+    const q3x = x1 + (x2 - x1) * 0.75, q3z = z1 + (z2 - z1) * 0.75;
+    if (isOnRoadAsphalt(q1x, q1z) || isOnRoadAsphalt(q3x, q3z)) return false;
+    if (crossesBasinOrObstacle(x1, z1, x2, z2)) return false;
+    return true;
+  }
+
+  const walkers = [];
+
+  // 1. Key Sydney pedestrian foreshores, parks & plazas
+  const squares = [
+    { lat: -33.8612, lon: 151.2108, radius: 48, count: 48 }, // Circular Quay forecourt
+    { lat: -33.8582, lon: 151.2148, radius: 34, count: 38 }, // Opera House forecourt approach
+    { lat: -33.8586, lon: 151.2088, radius: 34, count: 40 }, // The Rocks / Campbell's Cove
+    { lat: -33.8648, lon: 151.2166, radius: 68, count: 55 }, // Royal Botanic Garden lawns
+    { lat: -33.8602, lon: 151.2010, radius: 42, count: 36 }, // Barangaroo foreshore
+    { lat: -33.8708, lon: 151.2008, radius: 44, count: 36 }, // Darling Harbour promenade
+    { lat: -33.8482, lon: 151.2100, radius: 30, count: 28 }, // Milsons Point / Luna Park boardwalk
+  ];
+
+  for (const sq of squares) {
+    const c = latLonToXZ(sq.lat, sq.lon);
+    let placed = 0;
+    for (let i = 0; i < sq.count * 4 && placed < sq.count; i++) {
+      const a1 = (i * 2.39996) % (Math.PI * 2);
+      const r1 = 6 + (((i * 37) % 100) / 100) * sq.radius;
+      const a2 = a1 + 0.52 + ((i * 13) % 10) * 0.08;
+      const r2 = 6 + (((i * 53) % 100) / 100) * sq.radius;
+      const x1 = c.x + Math.cos(a1) * r1, z1 = c.z + Math.sin(a1) * r1;
+      const x2 = c.x + Math.cos(a2) * r2, z2 = c.z + Math.sin(a2) * r2;
+      const d = Math.hypot(x2 - x1, z2 - z1);
+      if (d < 8 || !isWalkableSegment(x1, z1, x2, z2)) continue;
+      walkers.push({
+        x1, z1, x2, z2,
+        t: (i * 0.173) % 1,
+        dir: i % 2 === 0 ? 1 : -1,
+        speed: 1.45 / d,
+        phase: i * 1.3,
+        scale: 0.88 + (i % 5) * 0.05,
+      });
+      placed++;
     }
   }
 
-  const maxPeds = isLite ? 160 : 280;
-  const count = Math.min(maxPeds, walks.length);
-  const bodyGeo = new THREE.CylinderGeometry(0.28, 0.34, 1.55, 5);
-  bodyGeo.translate(0, 0.78, 0);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
-  const inst = new THREE.InstancedMesh(bodyGeo, bodyMat, Math.max(1, count));
-  inst.name = 'SydneyWalkers';
-
-  const palette = [0x355c7d, 0xc06c84, 0xf67280, 0xe8d5b7, 0x3b6e5c, 0x2c363f, 0xd8a35d, 0xf2f2f2];
-  const state = [];
-  const tmpCol = new THREE.Color();
-  const dummy = new THREE.Object3D();
-
-  for (let i = 0; i < count; i++) {
-    const w = walks[(i * 7) % walks.length];
-    const t = ((i * 0.37) % 1);
-    const dir = i % 2 === 0 ? 1 : -1;
-    const speed = 1.1 + (i % 4) * 0.22;
-    state.push({ w, t, dir, speed });
-    tmpCol.setHex(palette[i % palette.length]);
-    inst.setColorAt(i, tmpCol);
-  }
-  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-
-  function place(idx) {
-    const s = state[idx];
-    const x = s.w.ax + (s.w.bx - s.w.ax) * s.t;
-    const z = s.w.az + (s.w.bz - s.w.az) * s.t;
-    const y = Math.max(2.4, getElevation(x, z)) + 0.22;
-    dummy.position.set(x, y, z);
-    dummy.scale.set(1, 0.92 + (idx % 3) * 0.08, 1);
-    dummy.updateMatrix();
-    inst.setMatrixAt(idx, dummy.matrix);
+  // 2. Pedestrian streets & foreshore walks (t === 4, non-bridge)
+  for (let rIdx = 0; rIdx < roads.length && walkers.length < 440; rIdx++) {
+    const r = roads[rIdx];
+    if (r.t !== 4 || r.b) continue;
+    const pts = r.p;
+    if (!pts || pts.length < 2) continue;
+    for (let i = 0; i < pts.length - 1 && walkers.length < 440; i++) {
+      const [x1, z1] = pts[i];
+      const [x2, z2] = pts[i + 1];
+      const d = Math.hypot(x2 - x1, z2 - z1);
+      if (d < 14 || d > 160) continue;
+      if (!inBounds(x1, z1) || !inBounds(x2, z2)) continue;
+      if (getElevation(x1, z1) < 1.8 || getElevation(x2, z2) < 1.8) continue;
+      if (crossesBasinOrObstacle(x1, z1, x2, z2)) continue;
+      walkers.push({
+        x1, z1, x2, z2,
+        t: ((rIdx + i) * 0.21) % 1,
+        dir: (rIdx + i) % 2 === 0 ? 1 : -1,
+        speed: 1.4 / d,
+        phase: (rIdx + i) * 0.9,
+        scale: 0.9 + (rIdx % 4) * 0.04,
+      });
+    }
   }
 
-  // Place all walkers immediately so Reduce Motion shows populated foreshore & streets
-  for (let i = 0; i < count; i++) place(i);
-  inst.instanceMatrix.needsUpdate = true;
-  if (count > 0) group.add(inst);
+  // 3. CBD and suburban footpaths (t <= 2, non-bridge)
+  for (let rIdx = 0; rIdx < roads.length && walkers.length < 640; rIdx += 2) {
+    const r = roads[rIdx];
+    if (r.b || r.t > 2) continue;
+    const pts = r.p;
+    if (!pts || pts.length < 2) continue;
+    const swOffset = getRoadWidth(r) * 0.5 + 1.05;
+    for (let i = 0; i < pts.length - 1 && walkers.length < 640; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[i + 1];
+      const dist = Math.hypot(bx - ax, bz - az);
+      if (dist < 22 || dist > 200) continue;
+      const ux = (bx - ax) / dist, uz = (bz - az) / dist;
+      const nx = -uz, nz = ux;
+      const trim = 6.0;
+      const side = (rIdx + i) % 2 === 0 ? 1 : -1;
+      const x1 = ax + ux * trim + nx * swOffset * side;
+      const z1 = az + uz * trim + nz * swOffset * side;
+      const x2 = bx - ux * trim + nx * swOffset * side;
+      const z2 = bz - uz * trim + nz * swOffset * side;
+      const walkLen = dist - trim * 2;
+      if (walkLen < 9 || !isWalkableSegment(x1, z1, x2, z2)) continue;
+      walkers.push({
+        x1, z1, x2, z2,
+        t: ((rIdx + i) * 0.23) % 1,
+        dir: side,
+        speed: 1.5 / walkLen,
+        phase: (rIdx + i) * 0.9,
+        scale: 0.88 + (rIdx % 4) * 0.05,
+      });
+    }
+  }
+
+  const count = walkers.length;
+  if (count === 0) return { group, pedestrianCount: 0, updatePedestrians: () => {} };
+
+  for (const w of walkers) {
+    const d = Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
+    w.level = Math.abs(getElevation(w.x2, w.z2) - getElevation(w.x1, w.z1)) < d * 0.05;
+  }
+  const people = createPeople(walkers, WARDROBE);
+  group.add(people.group);
 
   const isCalm = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lastEye = new THREE.Vector3(Infinity, 0, 0);
+  let elapsed = 0;
+  let hasInitialized = false;
+  let lastActiveLimit = -1;
 
-  function updatePedestrians(dt, playing = true, dayFactor = 1.0) {
-    inst.visible = dayFactor > 0.08 || count > 0;
-    if (!playing || isCalm() || count === 0) return;
-    for (let i = 0; i < count; i++) {
-      const s = state[i];
-      s.t += (s.speed * dt * s.dir) / s.w.len;
-      if (s.t > 1) { s.t = 1; s.dir = -1; }
-      else if (s.t < 0) { s.t = 0; s.dir = 1; }
-      place(i);
+  function updatePedestrians(dt, playing = true, dayFactor = 1.0, eye = lastEye) {
+    const moving = playing && !isCalm();
+    const activeRatio = 0.28 + 0.72 * dayFactor;
+    const activeLimit = Math.floor(count * activeRatio);
+    const camEye = eye || lastEye;
+    if (!moving && hasInitialized && activeLimit === lastActiveLimit && camEye.distanceToSquared(lastEye) < 25) return;
+    hasInitialized = true;
+    lastActiveLimit = activeLimit;
+    if (eye) lastEye.copy(eye);
+    if (moving) elapsed += dt;
+    people.begin(camEye, elapsed);
+
+    for (let i = 0; i < activeLimit; i++) {
+      const w = walkers[i];
+      if (moving) {
+        w.t += dt * w.speed * w.dir;
+        if (w.t >= 1) { w.t = 1; w.dir = -1; }
+        else if (w.t <= 0) { w.t = 0; w.dir = 1; }
+      }
+      const x = w.x1 + (w.x2 - w.x1) * w.t;
+      const z = w.z1 + (w.z2 - w.z1) * w.t;
+      const y = Math.max(2.4, getElevation(x, z)) + 0.22;
+      const heading = Math.atan2((w.x2 - w.x1) * w.dir, (w.z2 - w.z1) * w.dir);
+      people.place(i, x, y, z, heading, w.scale * 1.12);
     }
-    inst.instanceMatrix.needsUpdate = true;
+    people.finish();
   }
 
-  return { group, updatePedestrians };
+  return { group, pedestrianCount: count, updatePedestrians };
 }

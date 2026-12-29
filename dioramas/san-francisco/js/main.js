@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { inMap } from './config.js';
+import { buildSouthBeachHarbor } from './south_beach.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
+import { BALLPARK_OUTLINE, createBallpark } from './ballpark.js';
+import { createSaintMarys } from './cathedral.js';
+import { buildLots } from './lots.js';
 import { buildStreetDetails } from './street_details.js';
 import { buildRoadsAndTransit } from './roads_transit.js';
 import { buildPedestrians } from './pedestrians.js';
@@ -12,7 +16,7 @@ import { createCameraController } from './controls.js';
 import { initUI } from './ui.js';
 import { initQAHarness } from './qa.js';
 import { QUALITY, prefersCalm } from './device.js';
-import { createGulls } from './living.js';
+import { createGulls, createParrots, createWhale } from './living.js';
 import { readSharedView } from './share.js';
 import { createSound } from './sound.js';
 
@@ -45,11 +49,13 @@ async function fetchJSON(path) {
 async function boot() {
   try {
     setProgress(25, 'Unpacking the map…');
-    const [terrainData, buildingsData, roadsData, parksData, illustratedAssets] = await Promise.all([
+    const [terrainData, buildingsData, roadsData, parksData, freewayData, lotsData, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/osm_buildings.json'),
       fetchJSON('./data/osm_roads.json'),
       fetchJSON('./data/osm_parks.json'),
+      fetchJSON('./data/freeway.json'),
+      fetchJSON('./data/lots.json'),
       preloadIllustratedTextures(),
     ]);
 
@@ -74,9 +80,11 @@ async function boot() {
     container.appendChild(renderer.domElement);
 
     // Build shared spatial indices once for pedestrians, street details & trees
-    const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
+    const inBounds = (x, z) => inMap(x, z, 4);
     const roadIndex = createRoadIndex(roadsData, inBounds);
-    const buildingIndex = createBuildingIndex(buildingsData, inBounds);
+    // The freeway is raised (freeway.js), so it is no longer a street. The index above still keeps trees and people off its line
+    for (const road of roadsData.roads) if (road.f) road.p = [];
+    const buildingIndex = createBuildingIndex({ buildings: [...buildingsData.buildings, { p: BALLPARK_OUTLINE }] }, inBounds);
     const pierIndex = createPierIndex(roadsData, inBounds);
 
     // 1. Watertight Terrain, Earth-Strata Skirt Plinth & San Francisco Bay (GPU waves)
@@ -93,21 +101,28 @@ async function boot() {
     setProgress(78, 'Placing the landmarks…');
     await yieldFrame();
     const landmarks = buildLandmarks(terrain.getElevation, roadsData, buildingIndex);
+    const ballpark = createBallpark(terrain.getElevation);
+    landmarks.group.add(ballpark.group, createSaintMarys(terrain.getElevation));
     scene.add(landmarks.group);
 
     // 4. Multi-Mode SF Transit (Cable Cars, F-Market Streetcar, Muni Buses, Ferry, Sailboats & Traffic)
     setProgress(86, 'Painting the crosswalks…');
     await yieldFrame();
-    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex);
+    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, { freewayData, buildingIndex });
     scene.add(transit.group);
+    scene.add(buildLots(lotsData, terrain.getElevation, { roadIndex, buildingIndex, pierIndex }).group);
+
+    scene.add(buildSouthBeachHarbor());
 
     // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any
-    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals);
+    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals, transit.traffic);
     scene.add(streetDetails.group);
 
     // Seagulls over the waterfront
     const gulls = createGulls();
-    scene.add(gulls.group);
+    const parrots = createParrots();
+    const whale = createWhale();
+    scene.add(gulls.group, parrots.group, whale.group);
 
     // 6. Animated Pedestrians (strictly on sidewalks, pedestrian plazas & OSM parks)
     setProgress(93, 'Letting people out for a walk…');
@@ -119,6 +134,11 @@ async function boot() {
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
       buildingIndex,
+      pierIndex,
+      roadsData,
+      streetObstacles: streetDetails.obstacles,
+      signals: transit.signals,
+      islandAnchors: transit.islandAnchors,
     });
 
     // 8. Camera Controller & Museum HUD
@@ -146,7 +166,7 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, transit, getElevation: terrain.getElevation });
+    const sound = createSound({ camera, controller, environment, transit, state, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
@@ -161,6 +181,8 @@ async function boot() {
       state,
       stats,
       sound,
+      terrain: terrain.terrainMesh,
+      maps: { buildingsData, roadsData, parksData },
     });
 
     initQAHarness({
@@ -171,6 +193,7 @@ async function boot() {
       environment,
       landmarks,
       buildings,
+      transit,
       getElevation: terrain.getElevation,
       state,
     });
@@ -192,6 +215,7 @@ async function boot() {
 
     setProgress(100, 'Ready!');
     setTimeout(() => loadingOverlay.classList.add('fade-out'), 260);
+    if (!skipYield) setTimeout(ui.showViewHint, 1200);
 
     const clock = new THREE.Clock();
     const focusTarget = new THREE.Vector3();
@@ -246,12 +270,14 @@ async function boot() {
       terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);
-      streetDetails.updateStreetDetails(elapsed);
+      ballpark.update(nightFactor);
       gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor);
-      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor);
+      parrots.update(prefersCalm ? 0 : elapsed, nightFactor);
+      whale.update(prefersCalm ? 0 : elapsed, dayFactor);
+      transit.updateTransit(dt, state.trafficPlaying, nightFactor, state.timeHours);
+      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
-      sound.update();
+      sound.update(dt);
 
       if (frame++ % QUALITY.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);

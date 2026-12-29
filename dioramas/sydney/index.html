@@ -6,9 +6,9 @@
   <title>Sydney in 3D · Little Blue Atlas</title>
   <meta name="description" content="Sydney Harbour as a 3D model you can turn, light and walk through, from the Opera House and Harbour Bridge to Circular Quay and Fort Denison." />
   <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
-  <link rel="icon" href="../../favicon.ico" sizes="32x32" />
-  <link rel="icon" href="../../favicon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="../../apple-touch-icon.png" />
+  <link rel="icon" href="../../atlas-icon.ico" sizes="32x32" />
+  <link rel="icon" href="../../atlas-icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="../../atlas-touch-icon.png" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#e8edf0" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#111b22" media="(prefers-color-scheme: dark)" />
@@ -51,6 +51,8 @@
   <link rel="modulepreload" href="js/pedestrians.js" />
   <link rel="modulepreload" href="js/environment.js" />
   <link rel="modulepreload" href="js/controls.js" />
+  <link rel="modulepreload" href="js/grab.js" />
+  <link rel="modulepreload" href="js/tips.js" />
   <link rel="modulepreload" href="js/ui.js" />
   <link rel="modulepreload" href="js/qa.js" />
   <link rel="modulepreload" href="js/main.js" />
@@ -72,6 +74,7 @@
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5zM9 4.5v13M15 6.5v13"/></symbol>
     <symbol id="i-scene" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7.5 13.5V7a1.5 1.5 0 013 0v4.5M10.5 11V4.8a1.5 1.5 0 013 0V11M13.5 11V6a1.5 1.5 0 013 0v5.5M16.5 11.5V8.4a1.5 1.5 0 013 0v5.8c0 4-2.6 6.6-6.2 6.6-3 0-4.6-1.3-6-3.6l-2.8-4.6a1.5 1.5 0 012.5-1.6l1.5 2.3"/></symbol>
     <symbol id="i-orbit" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.6-5.9M20 3v4.5h-4.5"/></symbol>
     <symbol id="i-level" viewBox="0 0 24 24"><path d="M4 18h16M4 18L18 9"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
@@ -125,6 +128,11 @@
         <button class="seg-btn" id="btn-mode-jetpack" title="Fly over the city (J)">Jetpack</button>
       </div>
     </div>
+    <!-- ui.js moves the rides into the Menu panel on phones -->
+    <div class="pill-group ride-group" id="ride-group" role="group" aria-label="Rides">
+      <button class="rail-btn" id="btn-follow-boat" data-group="more" title="Ride the Sydney Harbour ferry"><svg class="ico" aria-hidden="true"><use href="#i-boat"/></svg><span class="btn-label">Harbour ferry</span></button>
+      <button class="rail-btn" id="btn-follow-metro" data-group="more" title="Ride the train across the Harbour Bridge"><svg class="ico" aria-hidden="true"><use href="#i-metro"/></svg><span class="btn-label">Bridge train</span></button>
+    </div>
   </header>
 
   <button class="pill-btn scene-toggle" id="btn-scene" aria-expanded="false" aria-controls="scene-panel"><svg class="ico" aria-hidden="true"><use href="#i-scene"/></svg>Menu</button>
@@ -171,17 +179,14 @@
       <div class="rail-stack">
         <button class="rail-btn" id="btn-zoom-in" data-group="camera" title="Zoom in (+)"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="btn-label">Zoom in</span></button>
         <button class="rail-btn" id="btn-zoom-out" data-group="camera" title="Zoom out (−)"><svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg><span class="btn-label">Zoom out</span></button>
+        <button class="rail-btn" id="btn-grab" data-group="camera" aria-pressed="false" title="Drag to slide the map (or hold Space)"><svg class="ico" aria-hidden="true"><use href="#i-hand"/></svg><span class="btn-label">Slide map</span></button>
       </div>
       <div class="rail-stack">
         <button class="rail-btn" id="btn-view-2d3d" data-group="camera" title="Look straight down"><span class="rail-text" id="view-2d3d-text">2D</span><span class="btn-label">From above</span></button>
-        <button class="rail-btn" id="btn-auto-orbit" data-group="camera" title="Turn slowly by itself"><svg class="ico" aria-hidden="true"><use href="#i-orbit"/></svg><span class="btn-label">Turntable</span></button>
-        <button class="rail-btn" id="btn-level-horizon" data-group="camera" title="Lower the camera to a level view"><svg class="ico" aria-hidden="true"><use href="#i-level"/></svg><span class="btn-label">Level view</span></button>
         <button class="rail-btn" id="btn-reset-view" data-group="camera" title="Show the whole model"><svg class="ico" aria-hidden="true"><use href="#i-fit"/></svg><span class="btn-label">Whole model</span></button>
       </div>
       <div class="rail-stack">
         <button class="rail-btn active" id="btn-labels-toggle" data-group="camera" title="Landmark labels"><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg><span class="btn-label">Labels</span></button>
-        <button class="rail-btn" id="btn-follow-boat" data-group="more" title="Ride the Sydney Harbour ferry"><svg class="ico" aria-hidden="true"><use href="#i-boat"/></svg><span class="btn-label">Harbour ferry</span></button>
-        <button class="rail-btn" id="btn-follow-metro" data-group="more" title="Ride the train across the Harbour Bridge"><svg class="ico" aria-hidden="true"><use href="#i-metro"/></svg><span class="btn-label">Bridge train</span></button>
         <button class="rail-btn" id="btn-snapshot" data-group="more" title="Save a picture (PNG)"><svg class="ico" aria-hidden="true"><use href="#i-camera"/></svg><span class="btn-label">Save picture</span></button>
       </div>
     </div>
@@ -198,6 +203,7 @@
       <button class="drawer-btn" id="btn-tour-next">Next</button>
       <button class="drawer-btn primary" id="btn-tour-auto">Play tour</button>
     </div>
+    <button class="tour-list-toggle" id="btn-tour-list" aria-expanded="false" aria-controls="tour-list">All landmarks<svg class="ico" aria-hidden="true"><use href="#i-up"/></svg></button>
     <div class="tour-list" id="tour-list"></div>
   </aside>
 
@@ -213,6 +219,13 @@
     <span class="keys-only jetpack-only"><strong>Space</strong> up, <strong>Q</strong> down</span>
     <span class="keys-only"><strong>Esc</strong> back to the model</span>
     <span class="touch-only">Round pad to move, drag to look</span>
+  </div>
+
+  <div id="view-hint" class="view-hint">
+    <span class="keys-only"><strong>Drag</strong> turn</span>
+    <span class="keys-only"><strong>Scroll</strong> zoom</span>
+    <span class="keys-only"><strong>Space + drag</strong> slide</span>
+    <span class="touch-only">Drag to turn, pinch to zoom, two fingers to slide</span>
   </div>
 
   <div id="theme-note" class="theme-note hidden" role="status">
@@ -236,16 +249,15 @@
       <div class="scale-bar" id="scale-bar"></div>
     </div>
     <div class="traffic-pill">
-      <button class="mini-icon-btn" id="btn-traffic-play" aria-label="Pause traffic and people" title="Pause or resume traffic and people (Space)"><svg class="ico" aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <button class="mini-icon-btn" id="btn-traffic-play" aria-label="Pause traffic and people" title="Pause or resume traffic and people (tap Space)"><svg class="ico" aria-hidden="true"><use href="#i-pause"/></svg></button>
     </div>
   </div>
 
   <nav class="hud-bottom-bar" id="landmark-bar" aria-label="Landmarks"></nav>
 
-  <div class="hud-camera-pad" id="camera-pad" aria-label="Camera Controls">
+  <div class="hud-camera-pad collapsed" id="camera-pad" aria-label="Camera Controls">
     <div class="cam-pad-header">
-      <span class="cam-pad-title">Camera</span>
-      <button class="cam-pad-toggle" id="btn-cam-pad-toggle" title="Collapse / Expand Camera Pad"><svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+      <button class="cam-pad-toggle" id="btn-cam-pad-toggle" aria-expanded="false" aria-controls="cam-pad-body" title="Move, turn and tilt buttons, and saved views">Camera<svg class="ico" aria-hidden="true"><use href="#i-up"/></svg></button>
     </div>
     <div class="cam-pad-body" id="cam-pad-body">
       <div class="cam-pad-controls">
@@ -269,6 +281,11 @@
           </div>
         </div>
       </div>
+      <!-- ui.js moves these two into the Menu panel on phones -->
+      <div class="cam-pad-extra" id="cam-pad-extra">
+        <button class="rail-btn" id="btn-auto-orbit" data-group="camera" title="Turn slowly by itself"><svg class="ico" aria-hidden="true"><use href="#i-orbit"/></svg><span class="btn-label">Turntable</span></button>
+        <button class="rail-btn" id="btn-level-horizon" data-group="camera" title="Lower the camera to a level view"><svg class="ico" aria-hidden="true"><use href="#i-level"/></svg><span class="btn-label">Level view</span></button>
+      </div>
       <div class="cam-bookmarks" role="group" aria-label="Camera View Bookmarks">
         <span class="bm-label" title="Click an empty number to keep the current view, a dark one to return to it. Shift-click replaces it, right-click clears it">Saved</span>
         <button class="bm-btn" id="btn-bm-1" data-slot="0" title="Click to save or jump · Shift+Click to overwrite">1</button>
@@ -285,8 +302,8 @@
         <button class="close-btn" id="btn-help-close" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
       <div class="modal-body">
-        <p class="keys-only">Drag to turn it, scroll to zoom, right-drag to slide. Double-click a spot to fly there.</p>
-        <p class="touch-only">Drag with one finger to turn it, pinch to zoom, and drag with two fingers to slide.</p>
+        <p class="keys-only">Drag to turn it, scroll to zoom, right-drag to slide. Double-click a spot to fly there. The hand button lets you grab the land and slide it, and right-drag then turns it.</p>
+        <p class="touch-only">Drag with one finger to turn it, pinch to zoom, and drag with two fingers to slide. Slide map, in the Menu under Camera, swaps the two: one finger slides, two turn.</p>
         <p>The bar along the bottom jumps to 11 Sydney Harbour landmarks. Tour tells their stories.</p>
         <h3>Get in closer</h3>
         <p>Walk puts you on the street. Jetpack glides over the harbour and city towers. You can also cruise Sydney Harbour on a green-and-cream ferry or ride the train across the Harbour Bridge.</p>
@@ -294,7 +311,7 @@
         <p>Share view makes a link to exactly what you see, with the same time of day and theme.</p>
         <div class="keys-only">
           <h3>Keys</h3>
-          <p><strong>G</strong> walk, <strong>J</strong> jetpack, <strong>Esc</strong> back to the model. <strong>WASD</strong> moves, <strong>Shift</strong> goes faster, <strong>Space</strong> and <strong>Q</strong> go up and down with the jetpack. In the model, <strong>T</strong> plays a day, <strong>Space</strong> pauses traffic, <strong>+</strong> and <strong>−</strong> zoom.</p>
+          <p><strong>G</strong> walk, <strong>J</strong> jetpack, <strong>Esc</strong> back to the model. <strong>WASD</strong> moves, <strong>Shift</strong> goes faster, <strong>Space</strong> and <strong>Q</strong> go up and down with the jetpack. In the model, <strong>T</strong> plays a day, tapping <strong>Space</strong> pauses traffic, holding it lets you grab the land, <strong>+</strong> and <strong>−</strong> zoom.</p>
         </div>
         <h3>Where it comes from</h3>
         <p id="help-stats">3.1 × 3.4 km of Sydney Harbour, built from OpenStreetMap buildings, streets, bridges, rail, parks and harbour water laid over bare-earth LiDAR elevation.</p>

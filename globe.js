@@ -15,12 +15,11 @@ const LIGHT = {
 };
 
 // Page text
-document.title = SITE.name;
+document.title = `${SITE.name}: ${SITE.tagline}`;
 document.querySelectorAll("[data-site-name]").forEach((n) => (n.textContent = SITE.name));
 document.querySelector("[data-site-intro]").textContent = SITE.intro;
-Object.assign(document.querySelector("[data-sister]"), { textContent: SITE.sister.name, href: SITE.sister.url });
 
-$("entries").append(...DIORAMAS.map((d) => el("article", { className: "entry" },
+$("entries").replaceChildren(...DIORAMAS.map((d) => el("article", { className: "entry" },
   el("a", { className: "slab", href: d.url, ariaLabel: `Explore ${d.name}` }, el("img", { src: d.cover, alt: "", loading: "lazy" })),
   el("div", {},
     el("h3", {}, el("a", { href: d.url, textContent: d.name })),
@@ -145,11 +144,21 @@ const blend = (a, b, t) => ({ sea: mix(a.sea, b.sea, t), land: mix(a.land, b.lan
 // The diorama opens at the hour chosen here: "6 pm" becomes #t=18.
 const linkTo = (d, name) => `${d.url}#t=${(parseInt(name) % 12) + (name.endsWith("pm") ? 12 : 0)}`;
 
+// Only the chosen hour's picture loads with the page. The others wait until someone reaches for the hours.
+const fetchSlab = (img) => { if (!img.src) img.src = img.dataset.src; };
+["pointerenter", "pointerdown", "focusin"].forEach((type) =>
+  $("hours").addEventListener(type, () => [...$("lift").children].forEach(fetchSlab)));
+
 function showHour(name) {
   label = name;
   $("hero-link").href = linkTo(place, name);
   Object.keys(LIGHT).forEach((k, i) => $("skies").children[i].classList.toggle("on", k === name));
-  [...$("lift").children].forEach((img) => img.classList.toggle("on", img.dataset.hour === name));
+  const slabs = [...$("lift").children], next = slabs.find((img) => img.dataset.hour === name);
+  const reveal = () => { if (label === name && next.isConnected) slabs.forEach((img) => img.classList.toggle("on", img === next)); };
+  fetchSlab(next);
+  // Keep the last picture up until the next one has arrived
+  if (next.complete || !slabs.some((img) => img.classList.contains("on"))) reveal();
+  else next.decode().then(reveal, reveal);
   $("hero").dataset.sky = place.hours.find((h) => h.label === name).sky;
 }
 
@@ -160,8 +169,9 @@ function choose(d) {
   Object.assign($("hero-link"), { textContent: `Explore ${d.name}` });
   $("return").textContent = `Back to ${d.name}`;
   $("lift").replaceChildren(...d.hours.map((h) => {
-    const img = el("img", { src: h.cutout, alt: h.label === d.startHour ? d.alt : "" });
+    const img = el("img", { alt: h.label === d.startHour ? d.alt : "" });
     img.dataset.hour = h.label;
+    img.dataset.src = h.cutout;
     return img;
   }));
   document.querySelectorAll("#hours label").forEach((n) => n.remove());

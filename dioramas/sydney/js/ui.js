@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js';
 import { isTouch, prefersCalm } from './device.js';
+import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
@@ -112,11 +113,18 @@ export function initUI(ctx) {
     if (topRightObs) new ResizeObserver(() => refreshHudRects()).observe(topRightObs);
   }
 
-  if (window.innerHeight < 700) {
-    cameraPad.classList.add('collapsed');
-    setIcon(btnCamPadToggle, 'up');
+  // Phones keep every tool in the Menu panel. Larger screens have the rides beside the ways to explore,
+  // and the less used camera tools in the Camera panel.
+  function placeTools() {
+    const rail = document.querySelector('.hud-right-rail');
+    const put = (home, ...ids) => (compact.matches ? rail : document.getElementById(home)).append(...ids.map((id) => document.getElementById(id)));
+    put('ride-group', 'btn-follow-boat', 'btn-follow-metro');
+    put('cam-pad-extra', 'btn-auto-orbit', 'btn-level-horizon');
+    refreshHudRects();
   }
-  btnCamPadToggle.setAttribute('aria-expanded', String(!cameraPad.classList.contains('collapsed')));
+  placeTools();
+  compact.addEventListener('change', placeTools);
+  initTips();
   btnLabelsToggle.setAttribute('aria-pressed', String(state.showLabels));
   btnView2D3D.setAttribute('aria-pressed', 'false');
   btnAutoOrbit.setAttribute('aria-pressed', 'false');
@@ -202,6 +210,7 @@ export function initUI(ctx) {
     item.addEventListener('click', () => {
       stopAutoTour();
       goToLandmark(idx);
+      showTourList(false);
     });
     tourList.appendChild(item);
   });
@@ -296,7 +305,18 @@ export function initUI(ctx) {
     stopAutoTour();
     goToLandmark(activeLandmarkIdx + 1);
   });
+  // On phones the drawer opens as a short card, so the model stays in view. The full list is one tap away.
+  const btnTourList = document.getElementById('btn-tour-list');
+  function showTourList(open) {
+    tourDrawer.classList.toggle('show-list', open);
+    btnTourList.setAttribute('aria-expanded', String(open));
+    setIcon(btnTourList, open ? 'down' : 'up');
+    refreshHudRects();
+  }
+  btnTourList.addEventListener('click', () => showTourList(!tourDrawer.classList.contains('show-list')));
+
   btnTourToggle.addEventListener('click', () => {
+    showTourList(false);
     const isHidden = tourDrawer.classList.toggle('hidden');
     btnTourToggle.setAttribute('aria-expanded', String(!isHidden));
     if (!isHidden && activeLandmarkIdx < 0) {
@@ -407,6 +427,20 @@ export function initUI(ctx) {
 
   btnZoomIn.addEventListener('click', () => controller.zoomStep(0.8));
   btnZoomOut.addEventListener('click', () => controller.zoomStep(1.24));
+
+  // Hand button: dragging slides the land instead of turning it
+  const btnGrab = document.getElementById('btn-grab');
+  btnGrab.addEventListener('click', () => {
+    stopAutoTour();
+    const on = controller.toggleGrab();
+    if (isTouch) say(on ? 'One finger slides the map, two turn it' : 'One finger turns the model, two slide it');
+    else say(on ? 'Drag to slide the map, right-drag to turn it' : 'Drag to turn the model, right-drag to slide it');
+    setScenePanel(false);
+  });
+  controller.onGrabChange((on) => {
+    btnGrab.classList.toggle('active', on);
+    btnGrab.setAttribute('aria-pressed', String(on));
+  });
   btnView2D3D.addEventListener('click', () => { stopAutoTour(); controller.toggle2D3D(); });
   controller.on2DChange((is2D) => {
     document.getElementById('view-2d3d-text').textContent = is2D ? '3D' : '2D';
@@ -720,6 +754,27 @@ export function initUI(ctx) {
     toastTimer = setTimeout(() => toast.classList.remove('on'), 2600);
   }
 
+  // First visit to any city: how to move the camera. It goes at the first touch, scroll or key, or after a while.
+  const VIEW_HINT_KEY = 'little-blue-atlas-view-hint';
+  function showViewHint() {
+    try { if (localStorage.getItem(VIEW_HINT_KEY)) return; } catch { /* storage blocked: show it anyway */ }
+    if (controller.getMode() !== 'model' || !themeNote.classList.contains('hidden')) return; // that note sits in the same spot
+    const viewHint = document.getElementById('view-hint');
+    const events = ['pointerdown', 'wheel', 'keydown'];
+    const hide = () => {
+      viewHint.classList.remove('on');
+      clearTimeout(timer);
+      events.forEach((type) => window.removeEventListener(type, dismiss, true));
+    };
+    const dismiss = () => {
+      hide();
+      try { localStorage.setItem(VIEW_HINT_KEY, 'seen'); } catch { /* ignore */ }
+    };
+    const timer = setTimeout(hide, 15000);
+    events.forEach((type) => window.addEventListener(type, dismiss, { capture: true, passive: true }));
+    viewHint.classList.add('on');
+  }
+
   document.getElementById('btn-share').addEventListener('click', async () => {
     const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance });
     window.history.replaceState(null, '', url);
@@ -757,6 +812,25 @@ export function initUI(ctx) {
   btnHelpClose.addEventListener('click', () => helpModal.classList.add('hidden'));
   helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
 
+  // Space in the model view: hold it to grab the land, tap it to pause traffic.
+  // A button reached with the keyboard keeps the key. One that was only clicked gives it back.
+  let spaceDownAt = null;
+  let clicked = null;
+  function usesSpace(el) {
+    if (!el?.closest?.('button, a')) return false;
+    if (el !== clicked) return true;
+    el.blur();
+    return false;
+  }
+  window.addEventListener('pointerdown', (e) => (clicked = e.target.closest?.('button, a')), true);
+  window.addEventListener('focusout', () => (clicked = null));
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || spaceDownAt === null) return;
+    const dragged = controller.holdGrab(false);
+    if (!dragged && e.timeStamp - spaceDownAt < 400) toggleTraffic();
+    spaceDownAt = null;
+  });
+
   window.addEventListener('keydown', (e) => {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -768,9 +842,13 @@ export function initUI(ctx) {
       controller.setMode('jetpack', { dropToTarget: controller.getMode() === 'model' });
     } else if (e.code === 'KeyT') {
       toggleTimePlay();
-    } else if (e.code === 'Space' && controller.getMode() !== 'jetpack' && tag !== 'BUTTON' && tag !== 'A') {
+    } else if (e.code === 'Space' && controller.getMode() !== 'jetpack' && !usesSpace(e.target)) {
       e.preventDefault();
-      toggleTraffic();
+      if (controller.getMode() !== 'model') toggleTraffic();
+      else if (!e.repeat) {
+        spaceDownAt = e.timeStamp;
+        controller.holdGrab(true);
+      }
     } else if (e.code === 'Escape') {
       stopAutoTour();
       helpModal.classList.add('hidden');
@@ -863,5 +941,5 @@ export function initUI(ctx) {
     }
   }
 
-  return { updateHUD, applySharedView };
+  return { updateHUD, applySharedView, showViewHint };
 }

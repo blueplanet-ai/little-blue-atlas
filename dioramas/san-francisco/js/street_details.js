@@ -1,6 +1,6 @@
 import { mergeStatic } from './batch.js';
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { inMap, getRoadWidth, latLonToXZ } from './config.js';
 
 /**
  * 100% OpenStreetMap-snapped street-level urban details:
@@ -11,13 +11,11 @@ import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js'
  * - Instanced California fan palms along The Embarcadero sidewalk edge (building-safe)
  * - BART Embarcadero & Montgomery curved-glass station canopies snapped to real Market St sidewalk
  */
-export function buildStreetDetails(roadsData, getElevation, buildingIndex = null, mastSignals = []) {
+export function buildStreetDetails(roadsData, getElevation, buildingIndex = null, mastSignals = [], traffic = null) {
   const group = new THREE.Group();
   group.name = 'StreetDetailsGroup';
 
-  const maxX = WORLD_WIDTH / 2 - 14.0;
-  const maxZ = WORLD_DEPTH / 2 - 14.0;
-  const inBounds = (x, z) => Math.abs(x) <= maxX && Math.abs(z) <= maxZ;
+  const inBounds = (x, z) => inMap(x, z, 14);
 
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2f3a44, roughness: 0.45, metalness: 0.55 });
   const glassMat = new THREE.MeshStandardMaterial({
@@ -28,12 +26,6 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     opacity: 0.55,
   });
   const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0x364a59, roughness: 0.5 });
-
-  // 2 alternating phase groups => 4 shared signal materials instead of cloning per intersection
-  const redMatA = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2d20, emissiveIntensity: 1.8 });
-  const greenMatA = new THREE.MeshStandardMaterial({ color: 0x34c759, emissive: 0x28cd41, emissiveIntensity: 0.08 });
-  const redMatB = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2d20, emissiveIntensity: 0.08 });
-  const greenMatB = new THREE.MeshStandardMaterial({ color: 0x34c759, emissive: 0x28cd41, emissiveIntensity: 1.8 });
 
   const roads = roadsData?.roads || [];
 
@@ -70,6 +62,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
   const placedPalms = [];
   const pathOfGoldLamps = [];
   const cafeUmbrellas = [];
+  const obstacles = [];
   const usqLatMin = 37.786, usqLatMax = 37.790;
   const usqLonMin = -122.410, usqLonMax = -122.404;
   const usqMinPt = latLonToXZ(usqLatMax, usqLonMin);
@@ -111,6 +104,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
             !placedPalms.some((p) => Math.hypot(p[0] - mx, p[1] - mz) < 38)
           ) {
             placedPalms.push([mx, py + 0.35, mz]);
+            obstacles.push({ x: mx, z: mz, r: 2.6 });
             break;
           }
         }
@@ -129,6 +123,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
             !pathOfGoldLamps.some((p) => Math.hypot(p.x - mx, p.z - mz) < 38)
           ) {
             pathOfGoldLamps.push({ x: mx, y: py + 0.35, z: mz, yaw: angle });
+            obstacles.push({ x: mx, z: mz, r: 2.4 });
             break;
           }
         }
@@ -187,17 +182,26 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       bar.rotation.z = Math.PI / 2;
       bar.position.set(0, 6.9, -3.2);
 
-      // Signal head + live alternating red/green lights (shared 2-phase materials)
-      const usePhaseA = placedIntersections.length % 2 === 0;
       const box = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.82, 0.65), poleMat);
       box.position.set(0, 6.75, -3.2);
-      const rBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), usePhaseA ? redMatA : redMatB);
-      rBulb.position.set(-0.6, 6.75, -2.85);
-      const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), usePhaseA ? greenMatA : greenMatB);
-      gBulb.position.set(0.6, 6.75, -2.85);
       // Many of these crossings already have corner signals from roads_transit.js; one set is enough
       const hasSignals = mastSignals.some((s) => Math.hypot(s.x - x1, s.z - z1) < 34);
-      if (!hasSignals) nodeGroup.add(postL, postR, bar, box, rBulb, gBulb);
+      if (!hasSignals) {
+        nodeGroup.add(postL, postR, bar, box);
+        // traffic.js lights these, on both faces of the box
+        nodeGroup.updateMatrix();
+        const lens = (x) => [-3.53, -2.87].map((z) => new THREE.Vector3(x, 6.75, z).applyMatrix4(nodeGroup.matrix));
+        traffic?.addHead({ x: x1, z: z1, ux, uz, lamps: { red: lens(-0.7), yellow: lens(0), green: lens(0.7) } });
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        for (const pxLocal of [-roadW / 2 - 0.6, roadW / 2 + 0.6]) {
+          obstacles.push({
+            x: cwX + cosA * pxLocal + sinA * -3.2,
+            z: cwZ - sinA * pxLocal + cosA * -3.2,
+            r: 2.8,
+          });
+        }
+      }
 
       // Glass Muni Transit Shelter on the sidewalk edge (building-safe & water-safe)
       if ((name === 'the embarcadero' || name === 'market street') && placedIntersections.length % 2 === 0) {
@@ -205,6 +209,8 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
         const fwdOff = 8.5;
         let chosenSide = 0;
         let chosenElev = 0;
+        let chosenX = 0;
+        let chosenZ = 0;
         for (const side of [1, -1]) {
           const sx = cwX + Math.cos(angle) * (side * latOff) + Math.sin(angle) * fwdOff;
           const sz = cwZ - Math.sin(angle) * (side * latOff) + Math.cos(angle) * fwdOff;
@@ -212,10 +218,13 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
           if (sElev >= 0.85 && (!buildingIndex || !buildingIndex.isInsideBuilding(sx, sz, 1.8))) {
             chosenSide = side;
             chosenElev = sElev;
+            chosenX = sx;
+            chosenZ = sz;
             break;
           }
         }
         if (chosenSide !== 0) {
+          obstacles.push({ x: chosenX, z: chosenZ, r: 5.0 });
           const shelter = new THREE.Group();
           shelter.position.set(chosenSide * latOff, chosenElev + 0.34 - cwY, fwdOff);
           const roof = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 7.6), shelterRoofMat);
@@ -380,26 +389,16 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       }
     }
     const y = Math.max(1.2, getElevation(best.x, best.z)) + 0.55;
+    obstacles.push({ x: best.x, z: best.z, r: 7.0 });
     const canopy = createStationEntrance(bt.label);
     canopy.position.set(best.x, y, best.z);
     canopy.rotation.y = best.angle;
     group.add(canopy);
   }
 
-  let lastPhaseA = null;
-  function updateStreetDetails(elapsed) {
-    const phaseA = Math.sin(elapsed * 0.7) > 0;
-    if (phaseA === lastPhaseA) return;
-    lastPhaseA = phaseA;
-    greenMatA.emissiveIntensity = phaseA ? 1.8 : 0.08;
-    redMatA.emissiveIntensity = phaseA ? 0.08 : 1.8;
-    greenMatB.emissiveIntensity = phaseA ? 0.08 : 1.8;
-    redMatB.emissiveIntensity = phaseA ? 1.8 : 0.08;
-  }
-
   mergeStatic(group);
 
-  return { group, updateStreetDetails, intersectionCount: placedIntersections.length };
+  return { group, intersectionCount: placedIntersections.length, obstacles };
 }
 
 function createStationEntrance(labelText) {

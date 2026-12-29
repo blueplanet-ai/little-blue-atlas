@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAP } from './config.js';
 
 /**
  * Watertight architectural museum-diorama terrain:
@@ -9,13 +10,12 @@ import * as THREE from 'three';
  * - Soft studio cyclorama floor flush beneath the slab base
  */
 export function buildTerrain(terrainData, context = {}) {
-  const { width_m, depth_m, grid_x, grid_z, heights } = terrainData;
+  const { grid_x, grid_z, heights } = terrainData;
+  const { width: width_m, depth: depth_m, minX, minZ, midX, midZ } = MAP;
   const { buildingsData = null, roadsData = null } = context;
-  const hw = width_m / 2;
-  const hd = depth_m / 2;
   const plinthBottomY = -98.0;
   const waterY = 0.65;
-  const seabedY = -2.2;
+  const seabedY = -2.2; // the north-west corner is open water, see the seabed blocks below
 
   // Smooth raw SRTM radar noise on land while keeping shoreline razor-sharp
   const smoothHeights = new Float32Array(heights);
@@ -68,8 +68,8 @@ export function buildTerrain(terrainData, context = {}) {
   }
 
   function sampleSmoothGrid(x, z) {
-    const u = (x + hw) / width_m;
-    const v = (z + hd) / depth_m;
+    const u = (x - minX) / width_m;
+    const v = (z - minZ) / depth_m;
     const fx = Math.min(grid_x - 1, Math.max(0, u * (grid_x - 1)));
     const fz = Math.min(grid_z - 1, Math.max(0, v * (grid_z - 1)));
     const ix = Math.min(grid_x - 2, Math.max(0, Math.floor(fx)));
@@ -96,10 +96,10 @@ export function buildTerrain(terrainData, context = {}) {
     const eA = sampleSmoothGrid(ax, az);
     const eB = sampleSmoothGrid(bx, bz);
     for (let iz = 0; iz < grid_z; iz++) {
-      const z = (iz / (grid_z - 1)) * depth_m - hd;
+      const z = (iz / (grid_z - 1)) * depth_m + minZ;
       const row = iz * grid_x;
       for (let ix = 0; ix < grid_x; ix++) {
-        const x = (ix / (grid_x - 1)) * width_m - hw;
+        const x = (ix / (grid_x - 1)) * width_m + minX;
         const c = smoothHeights[row + ix];
         if (c <= 0.35) continue;
         const rx = x - ax, rz = z - az;
@@ -127,8 +127,8 @@ export function buildTerrain(terrainData, context = {}) {
   group.name = 'TerrainGroup';
 
   function getElevation(x, z) {
-    const u = (x + hw) / width_m;
-    const v = (z + hd) / depth_m;
+    const u = (x - minX) / width_m;
+    const v = (z - minZ) / depth_m;
     if (u < 0 || u > 1 || v < 0 || v > 1) return 0;
     const fx = u * (grid_x - 1);
     const fz = v * (grid_z - 1);
@@ -148,6 +148,7 @@ export function buildTerrain(terrainData, context = {}) {
   // 1. Main Terrain Mesh
   const geo = new THREE.PlaneGeometry(width_m, depth_m, grid_x - 1, grid_z - 1);
   geo.rotateX(-Math.PI / 2);
+  geo.translate(midX, 0, midZ);
 
   const pos = geo.attributes.position;
   const surfaceY = new Float32Array(pos.count);
@@ -209,8 +210,29 @@ export function buildTerrain(terrainData, context = {}) {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
+  // The seabed is flat, so blocks of it need only two triangles each
+  const BLOCK = 8;
+  const faces = [];
+  const quad = (x0, z0, x1, z1) => {
+    const [a, b, c, d] = [z0 * grid_x + x0, z1 * grid_x + x0, z1 * grid_x + x1, z0 * grid_x + x1];
+    faces.push(a, b, d, b, c, d);
+  };
+  for (let bz = 0; bz < grid_z - 1; bz += BLOCK) {
+    for (let bx = 0; bx < grid_x - 1; bx += BLOCK) {
+      const ex = Math.min(grid_x - 1, bx + BLOCK);
+      const ez = Math.min(grid_z - 1, bz + BLOCK);
+      let sea = true;
+      for (let iz = bz; iz <= ez && sea; iz++) {
+        for (let ix = bx; ix <= ex && sea; ix++) sea = surfaceY[iz * grid_x + ix] === surfaceY[0];
+      }
+      if (sea) quad(bx, bz, ex, ez);
+      else for (let iz = bz; iz < ez; iz++) for (let ix = bx; ix < ex; ix++) quad(ix, iz, ix + 1, iz + 1);
+    }
+  }
+  geo.setIndex(faces);
+
   const groundPBR = createGroundPBRTextures();
-  const groundAOTex = createGroundAOTexture(width_m, depth_m, buildingsData);
+  const groundAOTex = createGroundAOTexture(buildingsData);
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: groundPBR.diffuseMap,
@@ -221,18 +243,20 @@ export function buildTerrain(terrainData, context = {}) {
   });
   terrainMat.onBeforeCompile = (shader) => {
     shader.uniforms.uGroundAO = { value: groundAOTex };
-    shader.uniforms.uTerrainHalf = { value: new THREE.Vector2(hw, hd) };
+    shader.uniforms.uTerrainMid = { value: new THREE.Vector2(midX, midZ) };
+    shader.uniforms.uTerrainHalf = { value: new THREE.Vector2(width_m / 2, depth_m / 2) };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 uniform vec2 uTerrainHalf;
+uniform vec2 uTerrainMid;
 varying vec2 vTerrainUV;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-vTerrainUV = (position.xz + uTerrainHalf) / (uTerrainHalf * 2.0);`
+vTerrainUV = (position.xz - uTerrainMid + uTerrainHalf) / (uTerrainHalf * 2.0);`
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -362,7 +386,7 @@ diffuseColor.rgb *= mix(0.76, 1.0, gAO);`
     capGeo,
     new THREE.MeshStandardMaterial({ color: 0x221d1b, roughness: 0.95 })
   );
-  capMesh.position.y = plinthBottomY;
+  capMesh.position.set(midX, plinthBottomY, midZ);
   group.add(capMesh);
 
   // Translucent Bay water vertical cross-section wall along water edges
@@ -414,20 +438,20 @@ varying vec2 vFloorXZ;`
         '#include <color_fragment>',
         `#include <color_fragment>
 float fDist = length(vFloorXZ);
-diffuseColor.a *= 1.0 - smoothstep(2600.0, 7200.0, fDist);`
+diffuseColor.a *= 1.0 - smoothstep(3300.0, 8200.0, fDist);`
       );
   };
   const studioFloor = new THREE.Mesh(floorGeo, floorMat);
-  studioFloor.position.y = plinthBottomY - 0.4;
+  studioFloor.position.set(midX, plinthBottomY - 0.4, midZ);
   studioFloor.receiveShadow = true;
   studioFloor.renderOrder = -1;
   group.add(studioFloor);
 
   // 4. Natural San Francisco Bay Water surface
   //    (Bathymetry depth gradient, shoreline & pier foam, wind ripples, Fresnel sky reflection & sun glint)
-  const waterGeo = new THREE.PlaneGeometry(width_m, depth_m, 96, 96);
+  const waterGeo = new THREE.PlaneGeometry(width_m, depth_m, 120, 118);
   waterGeo.rotateX(-Math.PI / 2);
-  const shoreDistTex = createShoreDistanceTexture(width_m, depth_m, getElevation, roadsData);
+  const shoreDistTex = createShoreDistanceTexture(getElevation, roadsData);
   const rippleNormalTex = createWaterRippleNormalMap();
   const cShallowDay = new THREE.Color(0x4ca1ad);
   const cShallowNight = new THREE.Color(0x1b4558);
@@ -438,7 +462,7 @@ diffuseColor.a *= 1.0 - smoothstep(2600.0, 7200.0, fDist);`
 
   const waterUniforms = {
     uTime: { value: 0 },
-    uHalfSize: { value: new THREE.Vector2(hw, hd) },
+    uHalfSize: { value: new THREE.Vector2(width_m / 2, depth_m / 2) },
     uShoreMap: { value: shoreDistTex },
     uRippleMap: { value: rippleNormalTex },
     uDeepColor: { value: cDeepDay.clone() },
@@ -549,7 +573,7 @@ diffuseColor.a = mix(0.76, 0.94, smoothstep(0.0, 0.35, wBathT));`
       );
   };
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.position.y = waterY;
+  waterMesh.position.set(midX, waterY, midZ);
   waterMesh.receiveShadow = true;
   waterMesh.name = 'BayWater';
   group.add(waterMesh);
@@ -661,21 +685,22 @@ function createGroundPBRTextures() {
   const diffuseMap = new THREE.CanvasTexture(dCanvas);
   diffuseMap.wrapS = THREE.RepeatWrapping;
   diffuseMap.wrapT = THREE.RepeatWrapping;
-  diffuseMap.repeat.set(22, 24);
+  diffuseMap.repeat.set(27.5, 29.2);
   diffuseMap.anisotropy = 4;
   diffuseMap.colorSpace = THREE.SRGBColorSpace;
 
   const normalMap = new THREE.CanvasTexture(nCanvas);
   normalMap.wrapS = THREE.RepeatWrapping;
   normalMap.wrapT = THREE.RepeatWrapping;
-  normalMap.repeat.set(22, 24);
+  normalMap.repeat.set(27.5, 29.2);
   normalMap.anisotropy = 4;
 
   return { diffuseMap, normalMap };
 }
 
-function createGroundAOTexture(width_m, depth_m, buildingsData) {
-  const size = 1024;
+function createGroundAOTexture(buildingsData) {
+  const { width: width_m, depth: depth_m, minX, minZ } = MAP;
+  const size = 1280;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -685,8 +710,6 @@ function createGroundAOTexture(width_m, depth_m, buildingsData) {
 
   const list = buildingsData?.buildings;
   if (list && list.length > 0) {
-    const hw = width_m * 0.5;
-    const hd = depth_m * 0.5;
     const sx = size / width_m;
     const sz = size / depth_m;
     ctx.fillStyle = 'rgba(26, 29, 36, 0.24)';
@@ -696,12 +719,14 @@ function createGroundAOTexture(width_m, depth_m, buildingsData) {
       const pts = list[i].p;
       if (!pts || pts.length < 3) continue;
       ctx.beginPath();
-      ctx.moveTo((pts[0][0] + hw) * sx, (pts[0][1] + hd) * sz);
-      for (let j = 1; j < pts.length; j++) {
-        ctx.lineTo((pts[j][0] + hw) * sx, (pts[j][1] + hd) * sz);
+      for (const ring of [pts, ...(list[i].i || [])]) {
+        ctx.moveTo((ring[0][0] - minX) * sx, (ring[0][1] - minZ) * sz);
+        for (let j = 1; j < ring.length; j++) {
+          ctx.lineTo((ring[j][0] - minX) * sx, (ring[j][1] - minZ) * sz);
+        }
+        ctx.closePath();
       }
-      ctx.closePath();
-      ctx.fill();
+      ctx.fill('evenodd');
     }
     ctx.shadowBlur = 0;
   }
@@ -715,11 +740,10 @@ function createGroundAOTexture(width_m, depth_m, buildingsData) {
   return tex;
 }
 
-function createShoreDistanceTexture(width_m, depth_m, getElevation, roadsData) {
-  const cols = 384;
-  const rows = 448;
-  const hw = width_m * 0.5;
-  const hd = depth_m * 0.5;
+function createShoreDistanceTexture(getElevation, roadsData) {
+  const { width: width_m, depth: depth_m, minX, minZ } = MAP;
+  const cols = 480;
+  const rows = 546;
   const stepX = width_m / cols;
   const stepZ = depth_m / rows;
   const meterPerPx = 0.5 * (stepX + stepZ);
@@ -736,9 +760,9 @@ function createShoreDistanceTexture(width_m, depth_m, getElevation, roadsData) {
   const img = mctx.getImageData(0, 0, cols, rows);
   const mpx = img.data;
   for (let r = 0; r < rows; r++) {
-    const z = ((r + 0.5) / rows) * depth_m - hd;
+    const z = ((r + 0.5) / rows) * depth_m + minZ;
     for (let c = 0; c < cols; c++) {
-      const x = ((c + 0.5) / cols) * width_m - hw;
+      const x = ((c + 0.5) / cols) * width_m + minX;
       if (getElevation(x, z) > 0.35) {
         const o = (r * cols + c) * 4;
         mpx[o] = 255;
@@ -757,9 +781,9 @@ function createShoreDistanceTexture(width_m, depth_m, getElevation, roadsData) {
     const pts = pier.p;
     if (!pts || pts.length < 3) continue;
     mctx.beginPath();
-    mctx.moveTo((pts[0][0] + hw) * sx, (pts[0][1] + hd) * sz);
+    mctx.moveTo((pts[0][0] - minX) * sx, (pts[0][1] - minZ) * sz);
     for (let i = 1; i < pts.length; i++) {
-      mctx.lineTo((pts[i][0] + hw) * sx, (pts[i][1] + hd) * sz);
+      mctx.lineTo((pts[i][0] - minX) * sx, (pts[i][1] - minZ) * sz);
     }
     mctx.closePath();
     mctx.fill();
