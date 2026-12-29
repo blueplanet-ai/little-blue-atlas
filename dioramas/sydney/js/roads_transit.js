@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, WATER_LEVEL, getRoadWidth } from './config.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { WORLD_WIDTH, WORLD_DEPTH, WATER_LEVEL } from './config.js';
 import { buildStreets, ROAD_LEVEL } from './streets.js';
-import { buildBridgesAndPiers } from './bridges.js';
-import { buildRailTracks, bridgeRailElevationAt } from './rail.js';
+import { buildBridgesAndPiers, getHarbourBridgeTrafficPaths } from './bridges.js';
+import { buildRailTracks, bridgeRailElevationAt, worldToBridgeLocalXZ } from './rail.js';
 import {
   BRIDGE_RAIL_X,
-  BRIDGE_DECK_Y,
   bridgeLocalToWorld,
 } from './landmarks/harbour_bridge.js';
-import { createGulls, createBridgeTraffic } from './living.js';
+import { createGulls } from './living.js';
+import { buildTraffic } from './traffic.js';
+import { TUNNEL_MOUTHS } from './junctions.js';
 import { mergeStatic } from './batch.js';
 import { isLite } from './device.js';
 
@@ -493,74 +495,79 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
   const rail = buildRailTracks(roadsData, getLandElevation, isWater);
   group.add(rail.group);
 
-  // 2. LEFT-HAND street traffic (InstancedMesh cars)
-  const trafficLanes = [];
-  for (const r of roadsData.roads || []) {
-    if (r.b || r.t > 2 || !r.p || r.p.length < 2) continue;
-    let totalLen = 0;
-    const pts = [];
-    for (let i = 0; i < r.p.length; i++) {
-      const [x, z] = r.p[i];
-      if (!inBounds(x, z) || isWater(x, z)) continue;
-      if (pts.length) totalLen += Math.hypot(x - pts[pts.length - 1][0], z - pts[pts.length - 1][1]);
-      pts.push([x, z]);
-    }
-    if (pts.length >= 2 && totalLen > 45) {
-      trafficLanes.push({ pts, len: totalLen, halfW: getRoadWidth(r) * 0.5, ow: Boolean(r.ow) });
-    }
-  }
-  const maxCars = isLite ? 110 : 210;
-  const carCount = Math.min(maxCars, trafficLanes.length * 2);
-  const carGeo = new THREE.BoxGeometry(1.75, 1.35, 3.8);
-  const carMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.25 });
-  const carInst = new THREE.InstancedMesh(carGeo, carMat, Math.max(1, carCount));
-  carInst.name = 'SydneyStreetTraffic';
-  const carColors = [0xf2f4f7, 0xd8dce0, 0x2c3642, 0xb83834, 0x2e5b88, 0x8a929a, 0x456b52, 0xcab892];
-  const carStates = [];
-  const tmpColor = new THREE.Color();
-  const dummy = new THREE.Object3D();
+  // 2. Tunnel mouths along interior highway portals (low retaining walls + dark road fade)
+  const roads = roadsData.roads || [];
+  group.add(buildTunnelMouths(roads, streetHeight));
 
-  for (let i = 0; i < carCount; i++) {
-    const lane = trafficLanes[i % Math.max(1, trafficLanes.length)];
-    const dir = lane.ow ? 1 : (i % 2 === 0 ? 1 : -1);
-    carStates.push({ lane, dist: ((i * 37.3) % lane.len), dir, speed: 7.5 + (i % 5) * 1.6 });
-    tmpColor.setHex(carColors[i % carColors.length]);
-    carInst.setColorAt(i, tmpColor);
-  }
-  if (carInst.instanceColor) carInst.instanceColor.needsUpdate = true;
-
-  function placeCar(idx) {
-    const st = carStates[idx];
-    const pts = st.lane.pts;
-    let rem = Math.max(0, Math.min(st.lane.len - 0.01, st.dist));
-    let x = pts[0][0], z = pts[0][1], hx = 1, hz = 0;
-    for (let j = 0; j < pts.length - 1; j++) {
-      const dx = pts[j + 1][0] - pts[j][0];
-      const dz = pts[j + 1][1] - pts[j][1];
-      const sl = Math.hypot(dx, dz) || 1;
-      if (rem <= sl || j === pts.length - 2) {
-        const f = Math.min(1, rem / sl);
-        x = pts[j][0] + dx * f; z = pts[j][1] + dz * f;
-        hx = (dx / sl) * st.dir; hz = (dz / sl) * st.dir;
-        break;
+  // 3. Continuous LEFT-HAND street & bridge traffic network (respects ow one-way streets)
+  const crossesWater = ({ p }) => {
+    for (let i = 0; i < p.length - 1; i++) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) / 8));
+      for (let k = 1; k < steps; k++) {
+        const f = k / steps;
+        if (isWater(p[i][0] + (p[i + 1][0] - p[i][0]) * f, p[i][1] + (p[i + 1][1] - p[i][1]) * f)) return true;
       }
-      rem -= sl;
     }
-    const laneOff = st.lane.ow ? 0 : Math.min(2.6, st.lane.halfW * 0.45);
-    const cx = x + hz * laneOff;
-    const cz = z - hx * laneOff;
-    dummy.position.set(cx, streetHeight(cx, cz, ROAD_LEVEL) + 0.68, cz);
-    dummy.rotation.set(0, Math.atan2(hx, hz), 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    carInst.setMatrixAt(idx, dummy.matrix);
-  }
-  for (let i = 0; i < carCount; i++) placeCar(i);
-  carInst.instanceMatrix.needsUpdate = true;
-  if (carCount > 0) group.add(carInst);
+    return false;
+  };
+  const isHarbourApproachMotorway = (r) => {
+    if (!r.b || r.t !== 1) return false;
+    const nm = (r.n || '').toLowerCase();
+    if (!nm.includes('bradfield') && !nm.includes('cahill')) return false;
+    return r.p.some(([x, z]) => {
+      const l = worldToBridgeLocalXZ(x, z);
+      return Math.abs(l.lx) < 300 && l.lz > -820 && l.lz < 860;
+    });
+  };
+  const isCQViaduct = (r) => Boolean(r.b) && r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285);
 
-  // 3. Night-lit transit materials collector
+  const cqExpyY = Math.max(2.6, getLandElevation(-200.25, 229.25)) + 15.6;
+  const makeLinePts = (pts, y) => pts.map(([x, z]) => ({ x, y, z }));
+  const trafficBridgePaths = [
+    ...getHarbourBridgeTrafficPaths(getLandElevation).map((p) => ({
+      points: p.pts.map(([x, y, z]) => ({ x, y, z })),
+      halfW: 2.0,
+      tier: 1,
+      ow: true,
+      laneOverride: 0,
+    })),
+    // Circular Quay Cahill Expressway eastbound (left-hand north lane) & westbound (south lane)
+    {
+      points: makeLinePts([[-571.0, 151.3], [-407.0, 205.5], [5.9, 249.6], [70.0, 261.6]], cqExpyY),
+      halfW: 2.0,
+      tier: 1,
+      ow: true,
+      laneOverride: 0,
+    },
+    {
+      points: makeLinePts([[68.9, 270.0], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqExpyY),
+      halfW: 2.0,
+      tier: 1,
+      ow: true,
+      laneOverride: 0,
+    },
+  ];
+
+  const traffic = buildTraffic({
+    roads,
+    bridgePaths: trafficBridgePaths,
+    heightAt: streetHeight,
+    inBounds: (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 && Math.abs(z) <= WORLD_DEPTH / 2,
+    isWater,
+    skip: (r) => isHarbourApproachMotorway(r) || isCQViaduct(r) || crossesWater(r),
+    hw: WORLD_WIDTH / 2,
+    hd: WORLD_DEPTH / 2,
+  });
+  if (traffic) {
+    traffic.meshes[0].name = 'SydneyStreetTraffic';
+    group.add(...traffic.meshes);
+  }
+
+  // 4. Night-lit transit materials collector
   const nightMats = [];
+  if (traffic) {
+    nightMats.push({ mat: traffic.lightMat, base: 0.12, max: 1.45 });
+  }
   const wakeTex = createWakeTexture();
   const ferryWakeMat = new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, opacity: 0.72, depthWrite: false });
   const sailWakeMat = new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, opacity: 0.56, depthWrite: false });
@@ -690,10 +697,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     tr.mesh.lookAt(_tramP.clone().add(_tramT));
   }
 
-  // 10. Silver gulls + 8-lane left-hand Harbour Bridge traffic
+  // 10. Silver gulls
   const gulls = createGulls();
-  const bridgeTraffic = createBridgeTraffic(getLandElevation);
-  group.add(gulls.group, bridgeTraffic.group);
+  group.add(gulls.group);
 
   // Spatial helper for tree placement to avoid Harbour Bridge rail tracks
   const isNearMetro = (x, z, pad = 6) => {
@@ -714,21 +720,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       nm.mat.emissiveIntensity = nm.base + (nm.max - nm.base) * nightFactor;
     }
     gulls.update(dt, nightFactor, playing);
-    bridgeTraffic.update(dt, nightFactor, playing);
+    if (traffic) traffic.update(dt, playing && !isCalm());
 
     if (!playing || isCalm()) return;
-
-    // Street traffic
-    if (carCount > 0) {
-      for (let i = 0; i < carCount; i++) {
-        const st = carStates[i];
-        st.dist += st.speed * st.dir * dt;
-        if (st.dist > st.lane.len) st.dist -= st.lane.len;
-        if (st.dist < 0) st.dist += st.lane.len;
-        placeCar(i);
-      }
-      carInst.instanceMatrix.needsUpdate = true;
-    }
 
     // Hero Harbour Ferry (brief dock dwell at CQ Wharf 4 u≈0.0 and Milsons Point Wharf u≈0.55)
     ferryHorn = Math.max(0, ferryHorn - dt * 0.6);
@@ -799,6 +793,51 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       const onBridge = metro.position.z > -1060 && metro.position.z < -470;
       return { active: trainDwell <= 0, onBridge, speed: trainDwell > 0 ? 0 : 26, pos: metro.position };
     },
-    getBridgeTrafficInfo: () => ({ count: bridgeTraffic.count }),
+    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0 }),
+    getTrafficSnapshot: () => (traffic ? traffic.getSnapshot() : []),
   };
+}
+
+/** Low sandstone/concrete retaining walls around interior tunnel portals with the road fading into dark. */
+function buildTunnelMouths(roads, heightAt) {
+  const DEPTH = 16;
+  const group = new THREE.Group();
+  group.name = 'TunnelMouths';
+  const shade = { pos: [], alpha: [] };
+  const walls = [];
+  for (const { at, dir, w } of TUNNEL_MOUTHS) {
+    let [dx, dz] = dir || [0, 0];
+    if (!dir) {
+      const ends = roads.flatMap((r) => [[r.p[0], r.p[1]], [r.p[r.p.length - 1], r.p[r.p.length - 2]]]);
+      const [end, before] = ends.reduce((m, e) => (Math.hypot(e[0][0] - at[0], e[0][1] - at[1]) < Math.hypot(m[0][0] - at[0], m[0][1] - at[1]) ? e : m));
+      const len = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1;
+      [dx, dz] = [(end[0] - before[0]) / len, (end[1] - before[1]) / len];
+    }
+    const spot = (along, side) => [at[0] + dx * along - dz * side, at[1] + dz * along + dx * side];
+    const lay = ([x, z], alpha) => { shade.pos.push(x, heightAt(x, z, 0.46), z); shade.alpha.push(0.05, 0.06, 0.08, alpha); };
+    const half = w / 2;
+    for (let k = 0; k < 4; k++) {
+      const [d0, d1] = [-DEPTH + (DEPTH * k) / 4, -DEPTH + (DEPTH * (k + 1)) / 4];
+      const [a0, a1] = [k / 4, (k + 1) / 4].map((f) => f * f * 0.97);
+      for (const [d, s, a] of [[d0, -half, a0], [d1, half, a1], [d1, -half, a1], [d0, -half, a0], [d0, half, a0], [d1, half, a1]]) lay(spot(d, s), a);
+    }
+    const turn = Math.atan2(dx, dz);
+    const wall = (along, side, width, height, length) => {
+      const [x, z] = spot(along, side);
+      walls.push(new THREE.BoxGeometry(width, height + 1, length).rotateY(turn).translate(x, heightAt(x, z) + (height - 1) / 2, z));
+    };
+    for (const e of [-1, 1]) wall(-DEPTH / 2, e * (half + 0.3), 0.6, 1.3, DEPTH);
+    wall(0.3, 0, w + 1.2, 1.9, 0.9);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(shade.pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(shade.alpha, 4));
+  const dark = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14,
+  }));
+  const stone = new THREE.Mesh(mergeGeometries(walls), new THREE.MeshStandardMaterial({ color: 0xc2b79f, roughness: 0.86 }));
+  stone.castShadow = true;
+  stone.receiveShadow = true;
+  group.add(dark, stone);
+  return group;
 }

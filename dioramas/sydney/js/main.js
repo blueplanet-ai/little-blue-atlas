@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH, DEFAULT_HOUR } from './config.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex, createFootprint } from './spatial.js';
 import { smoothStreets } from './streets.js';
+import { joinStreets } from './junctions.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
@@ -75,6 +76,7 @@ async function boot() {
     container.appendChild(renderer.domElement);
 
     const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
+    joinStreets(roadsData);
     smoothStreets(roadsData);
     smoothStreets({ roads: gardens.paths });
     const roadIndex = createRoadIndex(roadsData, inBounds);
@@ -209,6 +211,7 @@ async function boot() {
       terrain,
       landmarks,
       buildings,
+      transit,
       getElevation: terrain.getElevation,
       state,
       stepFrame,
