@@ -2620,6 +2620,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   const paradeNz = paradeUx;
 
   function setAppearance(themeId) {
+    // Fleet Week's ship parade needs the wide sailing loop's water
+    for (const sb of sailboats) sb.mesh.visible = themeId !== 'fleetweek' || sb.curve !== baySailCurve;
     const next = themeId === 'pride';
     if (next === paradeClosed) return;
     paradeClosed = next;

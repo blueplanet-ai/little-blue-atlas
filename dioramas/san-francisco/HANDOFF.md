@@ -1,5 +1,13 @@
 # San Francisco Diorama — Handoff
 
+## Fleet Week air show and bigger fleet (2026-12-29)
+
+- **Air show (`js/airshow.js`):** six plain grey jets, larger than life, on a 60 second loop: a six-jet pass, two jets crossing, a four-jet loop and a climb that bursts apart. It starts from the top each time Fleet Week is picked. Smoke trails are built once and the shader shows the part just flown. Hidden at night. Still no Blue Angels name, colours or lettering.
+- **Fleet (`js/themes.js`):** ten ships in two lines, with a tall ship and two fireboats, visiting ships at Piers 27 and 35, and 48 small sailboats kept over 100 m away from the lines. Outline lights at night now show from the theme's own view.
+- **Sky:** deeper blue and almost no clouds, so the smoke stands out.
+- **Weak:** the acts are made up for the model, not copied from a real programme.
+- **Metrics:** Fleet Week view 140 calls and 2.57 M triangles; from the opening view 1,067 calls and 2.93 M (Everyday: 1,052 and 2.89 M). Download 3.86 MB (before 3.85 MB).
+
 ## Bigger map and longer Bay Bridge (2026-12-29)
 
 - **Map:** 0.9 km more bay to the north and to the east, now 4.5 × 5.1 km. `CENTER` stays where it was, so nothing moved and old share links still work, but the slab is no longer centred on 0. Use `MAP`, `inMap`, `clampX` and `clampZ` from `js/config.js`, never half the width. The same box is in `scripts/fetch_sf_data.py`; `qa_geometry.py` checks that `MAP` and `data/terrain.json` agree.

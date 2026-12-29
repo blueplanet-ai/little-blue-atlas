@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PIER39_DECK, LANDMARKS, latLonToXZ } from './config.js';
+import { createAirShow } from './airshow.js';
 import { isLite } from './device.js';
 
 /**
  * Lazy-built theme dressing for San Francisco:
  * - Pride: Market Street rainbow flags, Civic Center Plaza flag, parade floats, long carried flag, marchers & crowd.
- * - Fleet Week: 6 generic pale-grey jets in a tight triangle, bay ship parade + fireboat, visiting ship at Pier 27,
- *   and Embarcadero US/signal flags with waterfront spectators.
+ * - Fleet Week: an air show (airshow.js), two lines of ships and fireboats, visiting ships at Piers 27 and 35, spectator
+ *   sailboats, and Embarcadero US/signal flags with waterfront spectators.
  * Each theme is built the first time it is picked, so Everyday pays nothing for it.
  */
 
@@ -106,9 +107,9 @@ void main() {
   float dist = max(-mv.z, 1.0);
   float tw = 0.84 + 0.16 * sin(uTime * aMeta.z + aMeta.y);
   vColor = aColor * uOpacity * tw;
-  vColor *= min(1.0, 420.0 / dist);
+  vColor *= min(1.0, 1500.0 / dist);
   float sz = aMeta.x * (0.92 + 0.1 * tw);
-  gl_PointSize = clamp(sz * projectionMatrix[1][1] * uHalfHeight / dist, 1.5, 16.0);
+  gl_PointSize = clamp(sz * projectionMatrix[1][1] * uHalfHeight / dist, 3.2, 16.0);
   gl_Position = projectionMatrix * mv;
 }`,
     fragmentShader: `
@@ -521,6 +522,61 @@ function buildSignalFlagString(dressNodes) {
   return mergeGeometries(parts);
 }
 
+/** Three-masted sailing ship with white square sails on a dark hull. Bow towards +z. */
+function buildTallShip() {
+  const halfL = 26;
+  const halfB = 4.6;
+  const shape = new THREE.Shape();
+  shape.moveTo(0, -halfL);
+  shape.quadraticCurveTo(halfB, -halfL * 0.5, halfB, 0);
+  shape.quadraticCurveTo(halfB, halfL * 0.6, 1.6, halfL);
+  shape.lineTo(-1.6, halfL);
+  shape.quadraticCurveTo(-halfB, halfL * 0.6, -halfB, 0);
+  shape.quadraticCurveTo(-halfB, -halfL * 0.5, 0, -halfL);
+  // The shape's y becomes -z when it is laid flat
+  const layer = (depth, y, hex, k = 1) => paint(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).rotateX(-Math.PI / 2).scale(k, 1, k).translate(0, y, 0), hex);
+  const parts = [layer(4.6, 0, 0x22303c), layer(0.7, 3.2, 0xf2efe6, 1.012), layer(0.3, 4.6, 0xa77f55, 0.97)];
+  parts.push(paint(new THREE.BoxGeometry(4.4, 2, 7).translate(0, 5.8, -16), 0xf2efe6));
+  parts.push(paint(new THREE.CylinderGeometry(0.16, 0.36, 17, 5).rotateX(1.25).translate(0, 7.6, halfL + 6), 0x8a5e39));
+  const lightPts = [];
+  for (const [z, h] of [[13, 36], [-1, 40], [-15, 33]]) {
+    parts.push(paint(new THREE.CylinderGeometry(0.22, 0.46, h, 6).translate(0, 4.6 + h / 2, z), 0x8a5e39));
+    let y = 9;
+    for (const [w, sailH] of [[17, 0.3], [14.5, 0.25], [11.5, 0.2], [8, 0.13]]) {
+      const tall = h * sailH;
+      // Sails belly forward: a slice of a cylinder standing on the yard
+      const sail = new THREE.CylinderGeometry(w * 0.72, w * 0.78, tall, 7, 1, true, -0.76, 1.52);
+      parts.push(paint(sail.translate(0, y + tall / 2, z - w * 0.42), 0xfaf6ea));
+      parts.push(paint(new THREE.BoxGeometry(w * 1.12, 0.3, 0.3).translate(0, y + tall + 0.2, z + 0.7), 0x8a5e39));
+      y += tall + 0.9;
+    }
+    for (let k = 1; k <= 5; k++) lightPts.push({ at: [0, 4.6 + (h * k) / 5, z], size: 4.2 });
+  }
+  for (const [z0, y0, y1] of [[14, 9, 31], [16, 9, 23]]) {
+    const jib = new THREE.BufferGeometry();
+    jib.setAttribute('position', new THREE.Float32BufferAttribute([0, y1, z0, 0.6, y0, z0 + 1, 0, y0 + 1, halfL + 26 - z0], 3));
+    jib.computeVertexNormals();
+    parts.push(paint(jib, 0xf4efe0));
+  }
+  for (let z = -22; z <= 22; z += 11) lightPts.push({ at: [halfB, 5.4, z], size: 4 }, { at: [-halfB, 5.4, z], size: 4 });
+  return { geometry: mergeGeometries(parts), lightPts };
+}
+
+function buildWatcherSailboat() {
+  const sail = (pts, hex) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    geo.computeVertexNormals();
+    return paint(geo, hex);
+  };
+  return mergeGeometries([
+    paint(new THREE.CylinderGeometry(1.7, 0.7, 1.5, 8, 1).scale(1, 1, 3.2).translate(0, 0.6, 0), 0xf6f6f2),
+    paint(new THREE.CylinderGeometry(0.08, 0.12, 14, 4).translate(0, 8, 0.6), 0xd8dde2),
+    sail([0, 14.6, 0.4, 0.5, 2.2, 0.3, 0.9, 2.2, -5], 0xffffff),
+    sail([0, 12.6, 0.8, 0, 1.8, 5.2, 0.7, 2, 0.6], 0xf3ece0),
+  ]);
+}
+
 /** Lead red fireboat with 3 arching white water-spray plumes. */
 function buildFireboat() {
   const halfL = 18;
@@ -916,61 +972,29 @@ export function buildThemes({
       ]);
       const torsoGeo = new THREE.CylinderGeometry(0.3, 0.39, 1.08, 4).translate(0, 1.32, 0);
 
-      // 1. Six plain pale-grey jets in a tight triangle, trailing white smoke (no emblems, lettering, or team paint)
-      const jetLine = line({ from: [-2600, -1900], to: [2600, -1500] });
-      const flypast = new THREE.Group();
-      const jetGeos = [];
-      const trailPos = [];
-      const trailCol = [];
-      const formation = [
-        [0, 0], [-16, -18], [16, -18], [-32, -36], [0, -36], [32, -36],
-      ];
-      for (const [across, back] of formation) {
-        const fuselage = new THREE.ConeGeometry(1.45, 14.5, 6).rotateX(Math.PI / 2).translate(across, 0, back);
-        const canopy = new THREE.SphereGeometry(0.85, 6, 5).scale(0.85, 0.65, 2.1).translate(across, 0.85, back + 2.2);
-        const wings = new THREE.BufferGeometry();
-        wings.setAttribute('position', new THREE.Float32BufferAttribute([
-          across, 0, back + 3.2, across - 5.8, -0.1, back - 5.2, across + 5.8, -0.1, back - 5.2,
-        ], 3));
-        wings.computeVertexNormals();
-        const tailL = new THREE.BoxGeometry(0.22, 2.4, 2.8).rotateZ(0.35).translate(across - 1.15, 1.25, back - 5.4);
-        const tailR = new THREE.BoxGeometry(0.22, 2.4, 2.8).rotateZ(-0.35).translate(across + 1.15, 1.25, back - 5.4);
-        jetGeos.push(paint(fuselage, 0xc6ced6), paint(canopy, 0x36424e), paint(wings, 0xbec7d0), paint(tailL, 0xbec7d0), paint(tailR, 0xbec7d0));
+      // 1. Air show: six plain grey jets with white smoke (no emblems, lettering, or team paint)
+      const airShow = createAirShow(paint, paintedMat);
+      props.add(airShow.group);
 
-        const pieces = 14;
-        for (let k = 0; k < pieces; k++) {
-          const n0 = k / pieces;
-          const n1 = (k + 1) / pieces;
-          const ends = [n0, n1].map((n) => ({ z: back - 7.5 - n * 960, w: 3.6 + n * 8.4, a: 0.94 * Math.pow(1 - n, 1.15) }));
-          for (const [ux, uy] of [[1, 0], [0, 1]]) {
-            const corner = (e, s) => ({ p: [across + ux * e.w * s, uy * e.w * s, e.z], a: e.a });
-            const [a, b, c, d] = [corner(ends[0], -1), corner(ends[0], 1), corner(ends[1], 1), corner(ends[1], -1)];
-            for (const v of [a, b, c, a, c, d]) {
-              trailPos.push(...v.p);
-              trailCol.push(0.98, 0.99, 1.0, v.a);
-            }
-          }
-        }
-      }
-      const trailGeo = new THREE.BufferGeometry();
-      trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(trailPos, 3));
-      trailGeo.setAttribute('color', new THREE.Float32BufferAttribute(trailCol, 4));
-      const trailMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-      flypast.add(new THREE.Mesh(mergeGeometries(jetGeos), paintedMat), new THREE.Mesh(trailGeo, trailMat));
-      flypast.rotation.y = jetLine.angle;
-      props.add(flypast);
-
-      // 2. Parade of ships along z = -1990 (west -> east, hulls strictly inside x [-1650, +1650])
+      // 2. Parade of ships, west to east in two lines. x0 is where each one is when the theme opens
+      const NEAR_LINE = -2130;
+      const FAR_LINE = -2520;
       const paradeSpecs = [
-        { kind: 'fireboat', length: 36, beam: 9, x0: 960 },
-        { kind: 'frigate', length: 115, beam: 15, height: 7.4, x0: 320, style: 'frigate' },
-        { kind: 'large', length: 155, beam: 20, height: 10.6, x0: -340, style: 'large' },
-        { kind: 'patrol', length: 88, beam: 12, height: 6.2, x0: -980, style: 'patrol' },
+        { kind: 'fireboat', length: 36, beam: 9, x0: 1150, z: NEAR_LINE },
+        { length: 172, beam: 24, height: 11.5, x0: 720, z: NEAR_LINE, style: 'large' },
+        { length: 120, beam: 15, height: 7.6, x0: 250, z: NEAR_LINE, style: 'frigate' },
+        { kind: 'tall', length: 62, beam: 11, x0: -160, z: NEAR_LINE },
+        { length: 92, beam: 12, height: 6.4, x0: -560, z: NEAR_LINE, style: 'patrol' },
+        { length: 118, beam: 15, height: 7.4, x0: -1050, z: NEAR_LINE, style: 'frigate' },
+        { kind: 'fireboat', length: 36, beam: 9, x0: 760, z: FAR_LINE },
+        { length: 132, beam: 17, height: 8.2, x0: 380, z: FAR_LINE, style: 'visiting' },
+        { length: 160, beam: 22, height: 10.8, x0: -120, z: FAR_LINE, style: 'large' },
+        { length: 92, beam: 12, height: 6.4, x0: -620, z: FAR_LINE, style: 'patrol' },
       ];
       const sprayMat = new THREE.MeshBasicMaterial({ color: 0xf4faff, vertexColors: true, transparent: true, depthWrite: false });
       const paradeShips = paradeSpecs.map((spec) => {
         const vessel = new THREE.Group();
-        const built = spec.kind === 'fireboat' ? buildFireboat() : buildNavalShip(spec);
+        const built = spec.kind === 'fireboat' ? buildFireboat() : spec.kind === 'tall' ? buildTallShip() : buildNavalShip(spec);
         const hullMesh = new THREE.Mesh(built.geometry, paintedMat);
         hullMesh.castShadow = true;
         vessel.add(hullMesh);
@@ -986,64 +1010,84 @@ export function buildThemes({
         vessel.add(outline.points);
         vessel.rotation.y = Math.PI / 2; // bow (+Z) points east (+X)
         props.add(vessel);
-        return { vessel, wake, outline, halfLen: spec.length * 0.5, x0: spec.x0 };
+        return { vessel, wake, outline, halfLen: spec.length * 0.5, x0: spec.x0, z: spec.z };
       });
 
-      // 3. Visiting grey naval ship tied up along the east side of Pier 27, centered near (553, -1323)
-      const visitingBuilt = buildNavalShip({ length: 132, beam: 18, height: 8.4, style: 'visiting' });
-      const visiting = new THREE.Group();
+      // 3. Visiting grey naval ships tied up along the east sides of Pier 27 and Pier 35, bow to the bay.
+      // `north` is the direction of the pier's edge, which runs 17.5 m from the ship's centre line
       const pier27North = [0.1175, -0.9931];
-      const visitYaw = Math.atan2(pier27North[0], pier27North[1]);
-      visiting.position.set(553, WATER_Y, -1323);
-      visiting.rotation.y = visitYaw;
-      const vMesh = new THREE.Mesh(visitingBuilt.geometry, paintedMat);
-      vMesh.castShadow = true;
-      visiting.add(vMesh);
-      visiting.add(new THREE.Mesh(buildSignalFlagString(visitingBuilt.dressNodes), paintedMat));
+      const mooredShips = [
+        { x: 553, z: -1323, north: pier27North, length: 132 },
+        { x: 75, z: -1692, north: [-0.0655, -0.9979], length: 116 },
+      ].map(({ x, z, north, length }) => {
+        const visitingBuilt = buildNavalShip({ length, beam: 18, height: 8.4, style: 'visiting' });
+        const visiting = new THREE.Group();
+        const visitYaw = Math.atan2(north[0], north[1]);
+        visiting.position.set(x, WATER_Y, z);
+        visiting.rotation.y = visitYaw;
+        const vMesh = new THREE.Mesh(visitingBuilt.geometry, paintedMat);
+        vMesh.castShadow = true;
+        visiting.add(vMesh);
+        visiting.add(new THREE.Mesh(buildSignalFlagString(visitingBuilt.dressNodes), paintedMat));
 
-      // Covered trussed gangway & mooring lines from ship's west quarterdeck (+X local) flush onto Pier 27 deck
-      const gwParts = [];
-      const sx0 = 8.6;
-      const sy0 = 6.2;
-      const px1 = 17.5;
-      const py1 = PIER_DECK_Y - WATER_Y; // 1.75 m above water = world 2.40 m flush with Pier 27
-      const gwDx = px1 - sx0;
-      const gwDy = py1 - sy0;
-      const gwLen = Math.hypot(gwDx, gwDy);
-      const gwTilt = Math.atan2(gwDy, gwDx);
-      const gwMidX = (sx0 + px1) * 0.5;
-      const gwMidY = (sy0 + py1) * 0.5;
-      const placeGW = (geo, oy = 0, oz = 0) => {
-        const g = geo.clone();
-        g.translate(0, oy, oz);
-        g.rotateZ(gwTilt);
-        g.translate(gwMidX, gwMidY, -14);
-        return g;
-      };
-      gwParts.push(paint(placeGW(new THREE.BoxGeometry(gwLen, 0.25, 2.3)), 0xdce2e8));
-      gwParts.push(paint(placeGW(new THREE.BoxGeometry(gwLen, 0.95, 0.14), 0.55, 1.12), 0xeef2f5));
-      gwParts.push(paint(placeGW(new THREE.BoxGeometry(gwLen, 0.95, 0.14), 0.55, -1.12), 0xeef2f5));
-      // Pier-side landing brow plate flush with Pier 27 deck
-      gwParts.push(paint(new THREE.BoxGeometry(3.2, 0.18, 2.8).translate(px1 + 0.8, py1 + 0.09, -14), 0xcfd6dc));
-      // 4 taut dark mooring lines to Pier 27 bollards
-      for (const [sz, pz, sy] of [[42, 48, 8.2], [18, 22, 8.0], [-22, -26, 7.8], [-46, -52, 7.6]]) {
-        const a = new THREE.Vector3(8.6, sy, sz);
-        const b = new THREE.Vector3(14.8, py1 + 0.45, pz);
-        const len = a.distanceTo(b);
-        const rope = new THREE.CylinderGeometry(0.11, 0.11, len, 4);
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-        rope.applyQuaternion(q);
-        const mid = a.add(b).multiplyScalar(0.5);
-        rope.translate(mid.x, mid.y, mid.z);
-        gwParts.push(paint(rope, 0x262c32));
+        // Covered trussed gangway & mooring lines from ship's west quarterdeck (+X local) flush onto the pier deck
+        const gwParts = [];
+        const sx0 = 8.6;
+        const sy0 = 6.2;
+        const px1 = 17.5;
+        const py1 = PIER_DECK_Y - WATER_Y; // 1.75 m above water = world 2.40 m flush with the pier
+        const gwDx = px1 - sx0;
+        const gwDy = py1 - sy0;
+        const gwLen = Math.hypot(gwDx, gwDy);
+        const gwTilt = Math.atan2(gwDy, gwDx);
+        const gwMidX = (sx0 + px1) * 0.5;
+        const gwMidY = (sy0 + py1) * 0.5;
+        const placeGW = (geo, oy = 0, oz = 0) => {
+          const g = geo.clone();
+          g.translate(0, oy, oz);
+          g.rotateZ(gwTilt);
+          g.translate(gwMidX, gwMidY, -14);
+          return g;
+        };
+        gwParts.push(paint(placeGW(new THREE.BoxGeometry(gwLen, 0.25, 2.3)), 0xdce2e8));
+        gwParts.push(paint(placeGW(new THREE.BoxGeometry(gwLen, 0.95, 0.14), 0.55, 1.12), 0xeef2f5));
+        gwParts.push(paint(placeGW(new THREE.BoxGeometry(gwLen, 0.95, 0.14), 0.55, -1.12), 0xeef2f5));
+        // Pier-side landing brow plate flush with the pier deck
+        gwParts.push(paint(new THREE.BoxGeometry(3.2, 0.18, 2.8).translate(px1 + 0.8, py1 + 0.09, -14), 0xcfd6dc));
+        // 4 taut dark mooring lines to the pier
+        for (const [sz, pz, sy] of [[42, 48, 8.2], [18, 22, 8.0], [-22, -26, 7.8], [-46, -52, 7.6]]) {
+          const a = new THREE.Vector3(8.6, sy, sz);
+          const b = new THREE.Vector3(14.8, py1 + 0.45, pz);
+          const len = a.distanceTo(b);
+          const rope = new THREE.CylinderGeometry(0.11, 0.11, len, 4);
+          const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+          rope.applyQuaternion(q);
+          const mid = a.add(b).multiplyScalar(0.5);
+          rope.translate(mid.x, mid.y, mid.z);
+          gwParts.push(paint(rope, 0x262c32));
+        }
+        const gangwayGroup = new THREE.Group();
+        gangwayGroup.position.set(x, WATER_Y, z);
+        gangwayGroup.rotation.y = visitYaw;
+        gangwayGroup.add(new THREE.Mesh(mergeGeometries(gwParts), paintedMat));
+        const visitingLights = createOutlineLights(visitingBuilt.lightPts);
+        visiting.add(visitingLights.points);
+        props.add(visiting, gangwayGroup);
+        return { visiting, lights: visitingLights };
+      });
+
+      // Sailboats that came to watch, in the open water beside the parade and east of the ferries
+      const watchers = [];
+      const zones = [[-40, 2300, -2010, -1890], [-1250, 2250, -2380, -2280], [-900, 2250, -2800, -2660], [1880, 2480, -1750, -900]];
+      for (let i = 0; i < 48; i++) {
+        const [x0, x1, z0, z1] = zones[i % zones.length];
+        const x = x0 + ((Math.floor(i / 4) + 0.15 + noise(i + 3) * 0.7) / 12) * (x1 - x0);
+        const z = z0 + noise(i * 1.7 + 9) * (z1 - z0);
+        watchers.push({ x, y: 0, z, turn: 0.9 + (noise(i * 2.3) - 0.5) * 1.6, scale: 1.25 + noise(i * 3.1) * 0.7 });
       }
-      const gangwayGroup = new THREE.Group();
-      gangwayGroup.position.set(553, WATER_Y, -1323);
-      gangwayGroup.rotation.y = visitYaw;
-      gangwayGroup.add(new THREE.Mesh(mergeGeometries(gwParts), paintedMat));
-      const visitingLights = createOutlineLights(visitingBuilt.lightPts);
-      visiting.add(visitingLights.points);
-      props.add(visiting, gangwayGroup);
+      const watcherBoats = scatter(buildWatcherSailboat(), paintedMat, watchers);
+      watcherBoats.position.y = WATER_Y;
+      props.add(watcherBoats);
 
       // 4. Embarcadero US flags, signal flags, and waterfront spectators (Pier 27 to Pier 39)
       const inlandPt = latLonToXZ(37.795356, -122.407979);
@@ -1195,48 +1239,44 @@ export function buildThemes({
         scatter(torsoGeo, new THREE.MeshStandardMaterial({ roughness: 0.78 }), specSpots),
       );
 
-      // Fleet Week flypast & ship parade loop timing
-      const JET_SPEED = 165;
-      const JET_CYCLE = 8200; // ~5.2 km pass + ~3.0 km pause
-      const JET_START_D = 2800; // initial pose right over the bay north of Pier 39
       const SHIP_SPEED = 12;
-      const SHIP_SPAN = 3300; // x from -1650 to +1650
+      const [SHIP_WEST, SHIP_EAST] = [-1700, 2560];
+      const SHIP_SPAN = SHIP_EAST - SHIP_WEST;
+      let opened = null;
 
       return {
         props,
+        /** Starts the show from the top, each time the theme is picked. */
+        open() { opened = null; },
         update(elapsed, night) {
-          // Jets fly only by day, pause between passes, and hold formation at elapsed = 0
-          const jd = ((elapsed * JET_SPEED + JET_START_D) % JET_CYCLE) - 400;
-          const inPass = jd >= -40 && jd <= jetLine.len + 780;
-          flypast.visible = night < 0.5 && inPass;
-          if (flypast.visible) {
-            const [jx, jz] = jetLine.at(jd);
-            flypast.position.set(jx, 300, jz);
-            trailMat.opacity = THREE.MathUtils.clamp(Math.min(jd + 40, jetLine.len + 360 - jd) / 420, 0, 1);
-          }
+          opened ??= elapsed;
+          // With Reduce Motion the clock stands still, on the six-jet pass
+          airShow.update(elapsed > 0 ? elapsed - opened : 6.4, 1 - night);
+          const sail = elapsed > 0 ? elapsed - opened : 0;
 
-          // Parade ships sail west -> east along z = -1990 and fade cleanly inside x [-1650, +1650]
+          // Parade ships sail west to east and shrink away at both ends of the bay
           for (const s of paradeShips) {
-            const x = -1650 + (((s.x0 + 1650 + elapsed * SHIP_SPEED) % SHIP_SPAN) + SHIP_SPAN) % SHIP_SPAN;
-            const margin = Math.min((x - s.halfLen) - -1650, 1650 - (x + s.halfLen));
+            const x = SHIP_WEST + ((s.x0 - SHIP_WEST + sail * SHIP_SPEED) % SHIP_SPAN);
+            const margin = Math.min(x - s.halfLen - SHIP_WEST, SHIP_EAST - (x + s.halfLen));
             const fade = THREE.MathUtils.clamp(margin / 140, 0, 1);
             s.vessel.visible = fade > 0.001;
             const bob = elapsed > 0 ? Math.sin(elapsed * 0.75 + s.x0 * 0.01) * 0.08 : 0;
-            s.vessel.position.set(x, WATER_Y + bob, -1990);
+            s.vessel.position.set(x, WATER_Y + bob, s.z);
             const sc = THREE.MathUtils.smoothstep(fade, 0, 1);
-            s.vessel.scale.setScalar(sc);
+            s.vessel.scale.setScalar(Math.max(sc, 0.001));
             s.wake.material.opacity = 0.62 * fade;
             s.outline.points.visible = night > 0.08 && fade > 0.05;
             s.outline.uniforms.uTime.value = elapsed;
             s.outline.uniforms.uOpacity.value = night * 0.92 * fade;
           }
+          watcherBoats.position.y = WATER_Y + (elapsed > 0 ? Math.sin(elapsed * 0.9) * 0.1 : 0);
 
-          // Visiting ship moored at Pier 27
-          const vBob = elapsed > 0 ? Math.sin(elapsed * 0.8 + 1.2) * 0.06 : 0;
-          visiting.position.y = WATER_Y + vBob;
-          visitingLights.points.visible = night > 0.08;
-          visitingLights.uniforms.uTime.value = elapsed;
-          visitingLights.uniforms.uOpacity.value = night * 0.92;
+          mooredShips.forEach(({ visiting, lights }, i) => {
+            visiting.position.y = WATER_Y + (elapsed > 0 ? Math.sin(elapsed * 0.8 + 1.2 + i) * 0.06 : 0);
+            lights.points.visible = night > 0.08;
+            lights.uniforms.uTime.value = elapsed;
+            lights.uniforms.uOpacity.value = night * 0.92;
+          });
         },
       };
     },
@@ -1260,6 +1300,7 @@ export function buildThemes({
         built[id].update?.(0, 0);
       }
       active = built[id];
+      active.open?.();
       active.props.visible = true;
     },
     update(elapsed, nightFactor) {
