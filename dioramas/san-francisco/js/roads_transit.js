@@ -2223,8 +2223,11 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     for (let ri = 0; ri < roads.length; ri++) {
       if (skipRoadIndices.has(ri)) continue;
       const r = roads[ri];
-      if ((r.t !== 1 && r.t !== 2) || !r.n || !r.p || r.p.length < 2) continue;
+      if (!r.n || !r.p || r.p.length < 2) continue;
       const name = r.n.toLowerCase();
+      // Alleys and the crooked block of Lombard Street are left to the people on foot
+      if (/ (alley|lane|place|court|terrace|steps)$/.test(name) || (name === 'lombard street' && r.p.length >= 15)) continue;
+      if (name === 'van ness avenue' && r.t === 3) continue; // the path down to the pier
       const pts = r.p.filter(([x, z]) => inBounds(x, z) && getElevation(x, z) > 0.3);
       if (pts.length < 2) continue;
       if (!groups.has(name)) groups.set(name, []);
@@ -2234,6 +2237,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
         isSplitArt: splitArterialIndices.has(ri),
         isSplitMkt: splitMarketIndices.has(ri),
         width: getRoadWidth(r),
+        tier: r.t,
       });
     }
 
@@ -2267,6 +2271,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
               isSplitArt: s0.isSplitArt,
               isSplitMkt: s0.isSplitMkt,
               width: s0.width,
+              tier: s0.tier,
             }];
             const chain = startPts.slice();
 
@@ -2314,6 +2319,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
                 isSplitArt: nSeg.isSplitArt,
                 isSplitMkt: nSeg.isSplitMkt,
                 width: nSeg.width,
+                tier: nSeg.tier,
               });
               for (let k = 1; k < npts.length; k++) chain.push(npts[k]);
             }
@@ -2330,18 +2336,23 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
           }
         }
 
-        if (bestLen < 260 || !bestUsedKeys) break;
+        if (bestLen < 40 || !bestUsedKeys) break;
+        // The busiest part of a street sets its share of the cars
+        const tier = Math.min(...bestChainEntries.map((e) => e.tier));
+        const chainWidth = Math.max(...bestChainEntries.map((e) => e.width));
         if (hasAnySplit) {
           bestUsedKeys.forEach((k) => usedDir.add(k));
           const laneSlots = roadW >= 10.5 || isMuni || name === 'columbus avenue' ? [0, 1] : [1];
           for (const slot of laneSlots) {
             const path = buildOffsetCorridorPath(bestChainEntries, name, isMuni, slot, asphaltLift);
-            if (path && path.length >= 260) {
+            if (path && path.length >= 40) {
               corridors.push({
                 name,
                 curve: path,
                 length: path.length,
                 roadWidth: roadW,
+                tier,
+                slot: laneSlots.length > 1 ? slot : -1,
                 asphaltLift,
                 isMuni,
                 isVanNess: false,
@@ -2359,12 +2370,13 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
           }
           const pts3 = buildSmoothCorridorPoints(flatChain, asphaltLift);
           const path = createPolylinePath(pts3);
-          if (path.length >= 260) {
+          if (path.length >= 40) {
             corridors.push({
               name,
               curve: path,
               length: path.length,
-              roadWidth: roadW,
+              roadWidth: Math.min(roadW, chainWidth),
+              tier,
               asphaltLift,
               isMuni,
               isVanNess,
@@ -2413,7 +2425,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   const vanColors = [0xf4f6f8, 0x2a5482, 0x5e422f];
   const carSpecs = [];
 
-  for (let rIdx = 0; rIdx < trafficRoutes.length && carSpecs.length < 460; rIdx++) {
+  for (let rIdx = 0; rIdx < trafficRoutes.length; rIdx++) {
     const rObj = trafficRoutes[rIdx];
     const dirs = rObj.oneWayOnly ? [1] : [1, -1];
     // Baked split corridors carry exact per-vertex right-hand lane centerlines;
@@ -2426,29 +2438,23 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       ? [3.25]
       : rObj.roadWidth >= 10.5
       ? [rObj.roadWidth * 0.13, rObj.roadWidth * 0.37]
-      : [Math.max(1.95, rObj.roadWidth * 0.24)];
+      : [Math.max(rObj.roadWidth < 7 ? 1.35 : 1.95, rObj.roadWidth * 0.24)];
     for (const dir of dirs) {
-      for (let lIdx = 0; lIdx < laneOffsets.length; lIdx++) {
-        if (carSpecs.length >= 460) break;
-        const laneOffset = laneOffsets[lIdx];
-        const laneSpeedMps = 13.5 + ((rIdx * 3 + (dir > 0 ? 0 : 1) + lIdx * 2) % 5) * 1.0;
-        const carsInLane = Math.max(1, Math.min(11, Math.round(rObj.length / 235)));
-        const phase = ((rIdx * 0.37 + (dir > 0 ? 0.0 : 0.5) + lIdx * 0.23) % 1);
-        const lane = traffic.addLane({
-          curve: rObj.curve, length: rObj.length, dir, offset: laneOffset, cars: carsInLane, isMarket: rObj.name === 'market street',
-        });
-        for (let c = 0; c < carsInLane && carSpecs.length < 460; c++) {
-          carSpecs.push({
-            lane,
-            at: ((phase + c / carsInLane) % 1.0) * rObj.length,
-            asphaltLift: rObj.asphaltLift,
-            speed: laneSpeedMps,
-            isMarket: rObj.name === 'market street',
-          });
-        }
-      }
+      laneOffsets.forEach((offset, lIdx) => traffic.addLane({
+        curve: rObj.curve,
+        length: rObj.length,
+        dir,
+        offset,
+        slot: rObj.slot ?? (laneOffsets.length > 1 ? lIdx : -1),
+        share: rObj.length * { 1: 1, 2: 0.6, 3: 0.12 }[rObj.tier],
+        speed: rObj.tier === 3 ? 9 : 13.5 + ((rIdx * 3 + (dir > 0 ? 0 : 1) + lIdx * 2) % 5) * 0.8,
+        lift: rObj.asphaltLift,
+        isMarket: rObj.name === 'market street',
+      }));
     }
   }
+  const carLane = traffic.anyLane();
+  for (let c = 0; c < 560; c++) carSpecs.push({ lane: carLane, at: 0, speed: 14 });
 
   const carCount = carSpecs.length;
   const { bodyGeo, cabinGeo, wheelGeo, headlightGeo, taillightGeo, shadowGeo, roofAccGeo } = createVehicleKitGeometries();
@@ -2563,8 +2569,11 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     half: 6.5,
     onEnd: (v) => traffic.moveTo(v, caliLanes[v.lane === caliLanes[0] ? 1 : 0], 6),
   });
-  const streetcarRide = traffic.addVehicle(railLane(embarcaderoPath, 1, 2.4), embarcaderoPath.length * 0.35, { speed: 12, half: 7.5 });
-  const streetcar2Ride = traffic.addVehicle(railLane(embarcaderoPath, -1, 2.4), embarcaderoPath.length * 0.18, { speed: 12, half: 7.5 });
+  const streetcarLanes = [railLane(embarcaderoPath, 1, 2.4), railLane(embarcaderoPath, -1, 2.4)];
+  traffic.turnBack(streetcarLanes[0], streetcarLanes[1]);
+  traffic.turnBack(streetcarLanes[1], streetcarLanes[0]);
+  const streetcarRide = traffic.addVehicle(streetcarLanes[0], embarcaderoPath.length * 0.35, { speed: 12, half: 7.5 });
+  const streetcar2Ride = traffic.addVehicle(streetcarLanes[1], embarcaderoPath.length * 0.18, { speed: 12, half: 7.5 });
   const busLanes = new Map();
   for (const bus of muniBuses) {
     const key = `${bus.length},${bus.dir},${bus.laneOffset}`;
@@ -2572,6 +2581,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     const lane = busLanes.get(key);
     bus.ride = traffic.addVehicle(lane, (bus.dir > 0 ? bus.t : 1 - bus.t) * bus.length, { speed: bus.speedMps, half: 8.4 * bus.mesh.scale.z });
   }
+  for (const from of busLanes.values()) for (const to of busLanes.values()) if (from !== to) traffic.turnBack(from, to);
   let ferryT = 0.05;
   let ferry2T = 0.42;
   let jetT = 0.22;
@@ -2600,7 +2610,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     }
   }
 
-  function stepAlong(path, mesh, t, dir, liftY = 0.55, laneRightOffset = 0, edgeLength = 0) {
+  function stepAlong(path, mesh, t, dir, liftY = 0.55, laneRightOffset = 0) {
     path.getSegmentHeadingAt(t, dir, tmpPos, tmpNext);
     tmpFwd.subVectors(tmpNext, tmpPos);
     tmpFwd.y = 0;
@@ -2626,11 +2636,6 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     tmpNext.set(fx, yFront, fz);
     mesh.position.copy(tmpPos);
     mesh.lookAt(tmpNext);
-    if (edgeLength > 0) {
-      const distFromEnd = Math.min(t, 1 - t) * edgeLength;
-      const s = THREE.MathUtils.smoothstep(distFromEnd, 0, 26);
-      mesh.scale.setScalar(s);
-    }
   }
 
   function updateTransit(dt, playing, nightFactor = 0, hour = 14.5) {
@@ -2658,16 +2663,17 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       jetT = (jetT + dt * 0.018) % 1;
     }
 
-    const follow = (ride, mesh, lift, edgeLength = 0) => {
+    const follow = (ride, mesh, lift, fades = true) => {
       const { lane } = ride;
-      stepAlong(lane.curve, mesh, traffic.tOf(lane, ride.s), lane.dir, lift, lane.offset, edgeLength);
+      stepAlong(lane.curve, mesh, traffic.tOf(lane, ride.s), lane.dir, lift, lane.offset);
+      if (fades) mesh.scale.setScalar(traffic.sizeAt(ride));
     };
-    follow(cableRide, cableCar, 0.55);
-    follow(caliRide, caliCar, 0.55);
+    follow(cableRide, cableCar, 0.55, false);
+    follow(caliRide, caliCar, 0.55, false);
     // Keep F-Market PCC streetcars & Muni buses strictly inside the red Muni transit lanes
-    follow(streetcarRide, streetcar, 0.55, embarcaderoPath.length);
-    follow(streetcar2Ride, streetcar2, 0.55, embarcaderoPath.length);
-    for (const b of muniBuses) follow(b.ride, b.mesh, 0.54, b.length);
+    follow(streetcarRide, streetcar, 0.55);
+    follow(streetcar2Ride, streetcar2, 0.55);
+    for (const b of muniBuses) follow(b.ride, b.mesh, 0.54);
 
     ferryCurve.getPointAt(ferryT, tmpPos);
     ferryCurve.getPointAt((ferryT + 0.01) % 1, tmpNext);
@@ -2705,7 +2711,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     // Update realistic multi-part instanced SF vehicles: constant direction, exact road deck, smooth edge fade
     for (let i = 0; i < carCount; i++) {
       const m = carMeta[i];
-      const { vehicle, lane } = m;
+      const { vehicle } = m;
+      const { lane } = vehicle;
       const cx = vehicle.x;
       const cz = vehicle.z;
       tmpFwd.set(vehicle.ux, 0, vehicle.uz);
@@ -2715,17 +2722,16 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       const bz = cz - tmpFwd.z * 2.1;
 
       // Lock wheels strictly flush onto the draped road asphalt right beneath each axle
-      const yFront = roadYAt(fx, fz, m.asphaltLift);
-      const yBack = roadYAt(bx, bz, m.asphaltLift);
+      const yFront = roadYAt(fx, fz, lane.lift);
+      const yBack = roadYAt(bx, bz, lane.lift);
       const yMid = (yFront + yBack) * 0.5;
 
-      const distFromEnd = Math.min(vehicle.s, lane.length - vehicle.s);
-      let edgeScale = vehicle.on ? THREE.MathUtils.smoothstep(distFromEnd, 0, 26) * vehicle.show : 0;
+      let edgeScale = traffic.sizeAt(vehicle);
 
       if (paradeClosed) {
         const along = (cx - paradeStartX) * paradeUx + (cz - paradeStartZ) * paradeUz;
         const perp = Math.abs((cx - paradeStartX) * paradeNx + (cz - paradeStartZ) * paradeNz);
-        if (m.isMarket) {
+        if (lane.isMarket) {
           edgeScale *= (along >= -55 && along <= 2270)
             ? 0
             : THREE.MathUtils.smoothstep(Math.min(Math.abs(along + 55), Math.abs(along - 2270)), 0, 28);
