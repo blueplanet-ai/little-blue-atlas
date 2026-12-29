@@ -25,6 +25,8 @@ export const LANDMARK_EXCLUSIONS = [
   { x: -328.6, z: 1252.0, r: 20 },
   // 8. Queen Victoria Building (b[2]/b[105]/b[106]/b[127])
   { x0: -558, x1: -516, z0: 1296, z1: 1492 },
+  // 9. St Mary's Cathedral (b[1494])
+  { x0: 52, x1: 120, z0: 1268, z1: 1388 },
 ];
 
 function isExcluded(cx, cz) {
