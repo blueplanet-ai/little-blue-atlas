@@ -19,6 +19,8 @@ export const LANDMARK_EXCLUSIONS = [
   { x0: -338, x1: -274, z0: -290, z1: -196 },
   // 5. Luna Park (Milsons Point)
   { x0: -295, x1: -180, z0: -1375, z1: -1185 },
+  // 6. Barangaroo (Crown Sydney only; preserves One Sydney Harbour T1/T2)
+  { x: -1055, z: 321, r: 36 },
 ];
 
 function isExcluded(cx, cz) {
