@@ -6,7 +6,7 @@ import { DEFAULT_CAMERA, APPEARANCES, findAppearance, WORLD_WIDTH, WORLD_DEPTH, 
  */
 export const QA_SHOTS = [
   { id: 'overview', label: '1. Overview', target: DEFAULT_CAMERA.target, cam: DEFAULT_CAMERA.position },
-  { id: 'opera_house', label: '2. Opera House', latLon: [-33.85680, 151.21530], camOffset: [215, 115, -210], targetYOffset: 24 },
+  { id: 'opera_house', label: '2. Opera House', latLon: [-33.85712, 151.21516], camOffset: [215, 115, -210], targetYOffset: 24 },
   { id: 'harbour_bridge', label: '3. Harbour Bridge', latLon: [-33.85230, 151.21080], camOffset: [420, 210, -290], targetYOffset: 64 },
   { id: 'circular_quay', label: '4. Circular Quay', latLon: [-33.86150, 151.21080], camOffset: [160, 120, -240], targetYOffset: 16 },
   { id: 'sydney_tower', label: '5. Sydney Tower', latLon: [-33.87049, 151.20895], camOffset: [290, 210, -290], targetYOffset: 160 },

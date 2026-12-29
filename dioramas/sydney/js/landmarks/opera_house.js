@@ -1,13 +1,30 @@
 import * as THREE from 'three';
-import { latLonToXZ } from '../config.js';
 import { mergeStatic } from '../batch.js';
 import { getGraniteTexture, getOperaTileTexture, applyUplightShader } from './shared.js';
 import { addPedestrianObstacle } from '../pedestrians.js';
 
 const SPHERE_RADIUS = 75.2; // Utzon's exact spherical solution: every shell cut from R = 75.2 m
 
+// Exact world center and 57-vertex outer ring extracted from OSM relation 9596872 (Sydney Opera House)
+export const OPERA_CENTER = { x: 245.7, z: -235.7 };
+export const OPERA_PODIUM_RING = [
+  [261.9, -145.9], [222.3, -155.2], [213.4, -157.3], [181.9, -164.7], [178.2, -165.6],
+  [179.8, -172.1], [184.2, -190.6], [187.2, -202.5], [189.1, -210.3], [190.2, -215.5],
+  [195.6, -238.2], [199.5, -254.4], [200.4, -258.1], [202.7, -267.8], [202.4, -269.2],
+  [201.9, -271.6], [201.5, -273.9], [199.6, -283.5], [202.8, -295.2], [204.5, -301.8],
+  [199.3, -302.9], [201.1, -310.8], [201.4, -311.9], [201.6, -313.0], [203.5, -321.4],
+  [207.7, -322.8], [214.5, -324.1], [220.1, -325.1], [226.7, -325.5], [233.5, -325.3],
+  [239.7, -324.7], [249.9, -322.3], [258.1, -319.4], [258.8, -315.6], [259.9, -308.9],
+  [260.6, -300.4], [257.2, -299.9], [258.1, -292.8], [259.1, -286.0], [263.5, -284.7],
+  [278.5, -304.3], [281.8, -303.9], [286.2, -303.7], [292.6, -302.3], [297.4, -300.4],
+  [302.3, -298.1], [306.5, -295.5], [310.0, -293.2], [313.3, -289.4], [306.6, -260.9],
+  [297.1, -247.7], [282.9, -188.6], [279.8, -177.1], [278.9, -173.4], [277.1, -166.1],
+  [267.6, -168.3], [264.1, -153.6],
+];
+
 /**
- * Compute circumcenter and circumradius of a 3D triangle (a, b, c).
+ * Compute sphere center of radius R passing through 3D triangle (a, b, c)
+ * with outward normal biased toward +X for the right cheek.
  */
 function circumsphereCenter(a, b, c, R) {
   const ab = new THREE.Vector3().subVectors(b, a);
@@ -21,42 +38,38 @@ function circumsphereCenter(a, b, c, R) {
   const r2 = offset.lengthSq();
   const d = Math.sqrt(Math.max(4.0, R * R - r2));
   const normal = abXac.normalize();
-  // Choose normal pointing outward (+X side for right cheek)
   if (normal.x < 0) normal.negate();
   return O.clone().addScaledVector(normal, -d);
 }
 
 /**
  * Build a single continuous Opera House vault from two mirrored spherical triangles
- * strictly on spheres of radius R = 75.2 m. Opens toward -Z (harbour north) with a razor-sharp
- * central ridge seam at x = 0 and returns both the shell geometry and the exact mouth arch points.
+ * strictly on spheres of radius R = 75.2 m. Opens toward -Z (harbour north) with a strong
+ * forward lean so adjacent sails nest and overlap instead of standing like isolated spikes.
  */
 function buildSphericalShellVault({
   peakHeight = 52,
-  halfWidth = 20,
-  depth = 28,
-  thickness = 0.9,
-  uSegs = 14,
+  halfWidth = 22,
+  depth = 38,
+  thickness = 0.95,
+  uSegs = 16,
   vSegs = 12,
 }) {
   const R = SPHERE_RADIUS;
-  // Right-cheek 3 exact corners:
-  //   A: rear spine footing on podium (x = 0, y = 0, z = +depth*0.58)
-  //   B: soaring front ridge crest overhanging the harbour mouth (x = 0, y = peakHeight, z = -depth*0.42)
-  //   C: flared outer pedestal springpoint (x = halfWidth, y = 0, z = +depth*0.02)
-  const A = new THREE.Vector3(0, 0, depth * 0.58);
-  const B = new THREE.Vector3(0, peakHeight, -depth * 0.42);
-  const C = new THREE.Vector3(halfWidth, 0, depth * 0.02);
+  // Right-cheek 3 exact corners (forward-leaning ridge toward open mouth -Z):
+  //   A: rear spine footing nested against neighboring shell (x = 0, y = 0, z = +depth*0.44)
+  //   B: soaring overhanging crest above harbour mouth (x = 0, y = peakHeight, z = -depth*0.56)
+  //   C: broad flared outer pedestal springpoint (x = halfWidth, y = 0, z = +depth*0.08)
+  const A = new THREE.Vector3(0, 0, depth * 0.44);
+  const B = new THREE.Vector3(0, peakHeight, -depth * 0.56);
+  const C = new THREE.Vector3(halfWidth, 0, depth * 0.08);
 
-  // Sphere center for the right cheek: EVERY point on the right cheek is strictly R = 75.2 m from CR!
   const CR = circumsphereCenter(A, B, C, R);
-  const rYZ = Math.sqrt(Math.max(1.0, R * R - CR.x * CR.x)); // radius of exact ridge circle on x = 0
+  const rYZ = Math.sqrt(Math.max(1.0, R * R - CR.x * CR.x));
 
-  // Angles of A and B on the x = 0 ridge circle centered at (0, CR.y, CR.z)
   const angA = Math.atan2(A.y - CR.y, A.z - CR.z);
   const angB = Math.atan2(B.y - CR.y, B.z - CR.z);
   let dAng = angB - angA;
-  // Take the shorter arc bowing upward over the shell
   if (dAng > Math.PI) dAng -= Math.PI * 2;
   if (dAng < -Math.PI) dAng += Math.PI * 2;
 
@@ -66,21 +79,19 @@ function buildSphericalShellVault({
   const indices = [];
   const mouthProfileRight = [];
 
-  // Build exact spherical triangle using (u: 0=A..1=B along true ridge circle, v: 0=ridge..1=foot C)
   const sampleRightPoint = (u, v) => {
     const a = angA + dAng * u;
     const ridgePt = new THREE.Vector3(0, CR.y + rYZ * Math.sin(a), CR.z + rYZ * Math.cos(a));
     if (v <= 0.0001) return ridgePt;
     const nR = ridgePt.sub(CR).normalize();
-    // Smooth spherical lerp from ridge circle point to outer pedestal footing C, keeping exact radius R = 75.2
-    const blend = nR.clone().multiplyScalar(1 - v).addScaledVector(nC, v).normalize();
-    // For the bottom skirt (u = 0, back-to-foot), gently seat y >= 0 on the podium
+    // Slight billowing belly along mid-sail while remaining strictly on the R = 75.2 m sphere
+    const vCurve = Math.pow(v, 0.96);
+    const blend = nR.clone().multiplyScalar(1 - vCurve).addScaledVector(nC, vCurve).normalize();
     const p = CR.clone().addScaledVector(blend, R);
     if (u < 0.02 || v > 0.99) p.y = Math.max(0, p.y);
     return p;
   };
 
-  // Capture exact mouth curve (u = 1, v = 0..1) so bronze glass curtain wall fits 100% flush!
   for (let j = 0; j <= vSegs; j++) {
     mouthProfileRight.push(sampleRightPoint(1, j / vSegs));
   }
@@ -97,8 +108,7 @@ function buildSphericalShellVault({
           const rad = p.clone().sub(CR).normalize();
           p.addScaledVector(rad, radialShift);
         }
-        if (j === 0) p.x = 0; // razor-sharp central ridge seam
-        // Ensure outer skirt pins smoothly down to podium
+        if (j === 0) p.x = 0; // crisp central ridge seam
         pos.push(side * p.x, Math.max(0, p.y), p.z);
         uv.push(u * 2.0, v * 2.0);
       }
@@ -118,7 +128,6 @@ function buildSphericalShellVault({
     }
   };
 
-  // Outer tiled spherical surface + inner concrete ribbed thickness
   buildCheek(1, 0, false);
   buildCheek(-1, 0, false);
   buildCheek(1, -thickness, true);
@@ -137,20 +146,19 @@ function buildSphericalShellVault({
  */
 function buildMouthGlassWall(mouthRight, glassMat, mullionMat) {
   const g = new THREE.Group();
-  const zInset = 2.6; // recessed cleanly beneath the dramatic overhanging shell lip
+  const zInset = 4.2;
   const pos = [];
   const uv = [];
   const idx = [];
   const ptsFull = [];
   for (let i = mouthRight.length - 1; i >= 0; i--) {
     const p = mouthRight[i];
-    ptsFull.push([-p.x * 0.94, Math.max(0, p.y * 0.92), p.z + zInset]);
+    ptsFull.push([-p.x * 0.88, Math.max(0, p.y * 0.90), p.z + zInset]);
   }
   for (let i = 1; i < mouthRight.length; i++) {
     const p = mouthRight[i];
-    ptsFull.push([p.x * 0.94, Math.max(0, p.y * 0.92), p.z + zInset]);
+    ptsFull.push([p.x * 0.88, Math.max(0, p.y * 0.90), p.z + zInset]);
   }
-  // Drop vertical quad ribbon from each arch curve point down to podium y = 0
   for (let i = 0; i < ptsFull.length; i++) {
     const [x, y, z] = ptsFull[i];
     const u = i / Math.max(1, ptsFull.length - 1);
@@ -166,10 +174,8 @@ function buildMouthGlassWall(mouthRight, glassMat, mullionMat) {
   glassGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   glassGeo.setIndex(idx);
   glassGeo.computeVertexNormals();
-  const glassMesh = new THREE.Mesh(glassGeo, glassMat);
-  g.add(glassMesh);
+  g.add(new THREE.Mesh(glassGeo, glassMat));
 
-  // Dark bronze vertical mullions following the EXACT 3D mouth curve
   const step = Math.max(1, Math.floor(ptsFull.length / 9));
   for (let i = 2; i < ptsFull.length - 2; i += step) {
     const [x, y, z] = ptsFull[i];
@@ -182,20 +188,36 @@ function buildMouthGlassWall(mouthRight, glassMat, mullionMat) {
 }
 
 /**
- * Sydney Opera House on Bennelong Point / Dubbagullee.
- * 183 m long x 120 m wide, broad stepped pink-grey granite podium grounded to -2.5 m,
- * highest shell peaking at 67 m above sea level (13 m podium + 54 m vault).
+ * Helper to extrude a world-space XZ ring relative to OPERA_CENTER from y0 to y1.
+ * Note: rotateX(-PI/2) maps Shape (x, y) -> Mesh (x, -y).
  */
-export function buildOperaHouse(getElevation) {
+function extrudeLocalRing(ringWorld, y0, y1) {
+  const shape = new THREE.Shape();
+  shape.moveTo(ringWorld[0][0] - OPERA_CENTER.x, -(ringWorld[0][1] - OPERA_CENTER.z));
+  for (let i = 1; i < ringWorld.length; i++) {
+    shape.lineTo(ringWorld[i][0] - OPERA_CENTER.x, -(ringWorld[i][1] - OPERA_CENTER.z));
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, y0, 0);
+  return geo;
+}
+
+/**
+ * Sydney Opera House on Bennelong Point / Dubbagullee (world-aligned to OSM relation 9596872).
+ * 183 m long x 120 m wide stepped granite podium grounded to -2.5 m seabed,
+ * overlapping forward-leaning R = 75.2 m spherical vaults fanning naturally at 22 degrees,
+ * highest Concert Hall shell peaking at 67.0 m above sea level (13.0 m podium + 54.0 m vault).
+ */
+export function buildOperaHouse() {
   const group = new THREE.Group();
   group.name = 'SydneyOperaHouse';
+  // World-aligned exactly on OPERA_CENTER so OPERA_PODIUM_RING matches OSM relation 9596872 with 0 m drift
+  group.position.set(OPERA_CENTER.x, 0, OPERA_CENTER.z);
+  group.rotation.y = 0;
 
-  const pt = latLonToXZ(-33.85680, 151.21530);
-  const groundY = Math.max(2.6, getElevation(pt.x, pt.z));
-  group.position.set(pt.x - 4, 0, pt.z - 2);
-  group.rotation.y = -0.10;
-
-  addPedestrianObstacle(pt.x - 4, pt.z - 2, 72);
+  addPedestrianObstacle(OPERA_CENTER.x, OPERA_CENTER.z, 74);
 
   const graniteTex = getGraniteTexture();
   const tileTex = getOperaTileTexture();
@@ -248,52 +270,59 @@ export function buildOperaHouse(getElevation) {
     metalness: 0.45,
   });
 
-  // 1. Broad stepped granite podium (183 m long x 120 m wide), grounded down to -2.5 m seabed
+  // 1. Exact mapped stepped granite podium grounded to -2.5 m seabed
   const podGroup = new THREE.Group();
-  const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(116, 9.0, 178), podiumMat);
-  baseSlab.position.set(0, 2.0, 4); // top y = 6.5 m, bottom y = -2.5 m
+  const baseSlab = new THREE.Mesh(extrudeLocalRing(OPERA_PODIUM_RING, -2.5, 6.5), podiumMat);
   baseSlab.receiveShadow = true;
   baseSlab.castShadow = true;
   podGroup.add(baseSlab);
 
-  const northApron = new THREE.Mesh(new THREE.BoxGeometry(112, 6.8, 30), concourseMat);
-  northApron.position.set(0, 0.9, -74);
-  northApron.receiveShadow = true;
-  podGroup.add(northApron);
-
-  const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(106, 6.5, 118), concourseMat);
-  upperDeck.position.set(0, 9.75, -14); // top y = 13.0 m
+  // Upper podium deck (y = 6.5 .. 13.0) supporting the two main halls, leaving southern forecourt lower
+  const upperHallRing = [
+    [194.5, -197.0],
+    [282.5, -177.5],
+    [309.5, -289.0],
+    [279.0, -301.0],
+    [261.0, -284.0],
+    [256.5, -319.0],
+    [206.0, -321.5],
+    [202.0, -271.0],
+  ];
+  const upperDeck = new THREE.Mesh(extrudeLocalRing(upperHallRing, 6.5, 13.0), concourseMat);
   upperDeck.receiveShadow = true;
   upperDeck.castShadow = true;
   podGroup.add(upperDeck);
 
-  // Monumental southern forecourt staircase
+  // Monumental southern staircase flush against southern edge of upperHallRing ([194.5,-197.0] -> [282.5,-177.5])
+  const stairGroup = new THREE.Group();
+  stairGroup.position.set(238.5 - OPERA_CENTER.x, 0, -187.2 - OPERA_CENTER.z);
+  stairGroup.rotation.y = -0.218; // Three.js rotation.y: local +X aligns with (88, +19.5), steps descend SSW (+Z)
   const stairSteps = 8;
   for (let i = 0; i < stairSteps; i++) {
     const f = i / stairSteps;
-    const h = THREE.MathUtils.lerp(groundY + 1.2, 13.0, f + 1 / stairSteps);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(92, h, 3.6), stepMat);
-    step.position.set(0, h * 0.5, 72 - i * 3.4);
+    const h = THREE.MathUtils.lerp(6.9, 13.0, f + 1 / stairSteps);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(58, h - 6.3, 3.0), stepMat);
+    step.position.set(0, 6.3 + (h - 6.3) * 0.5, 21.0 - i * 2.8);
     step.receiveShadow = true;
-    podGroup.add(step);
+    stairGroup.add(step);
   }
-  // Low Bennelong Restaurant terrace jutting west-south on the podium
-  const restDeck = new THREE.Mesh(new THREE.BoxGeometry(34, 4.2, 34), concourseMat);
-  restDeck.position.set(-34, 8.6, 54);
+  podGroup.add(stairGroup);
+
+  // Bennelong Restaurant SW terrace plinth (y = 6.5 .. 9.5) seated inside lower podium edge
+  const bennRing = [
+    [183.5, -172.0],
+    [219.5, -163.5],
+    [225.5, -211.0],
+    [192.5, -219.0],
+  ];
+  const restDeck = new THREE.Mesh(extrudeLocalRing(bennRing, 6.5, 9.5), concourseMat);
+  restDeck.receiveShadow = true;
   podGroup.add(restDeck);
 
-  // Concrete piers flanking the podium edges down to -2.5 m
-  for (let z = -72; z <= 58; z += 20) {
-    for (const sx of [-56, 56]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.0, 9.0, 2.2), podiumMat);
-      pier.position.set(sx, 2.0, z);
-      podGroup.add(pier);
-    }
-  }
   mergeStatic(podGroup);
   group.add(podGroup);
 
-  // 2. Shell Groups (exact R = 75.2 m spherical vaults opening NORTH over the harbour)
+  // 2. Shell Groups — exact OSM positions, bearings & overlapping R = 75.2 m spherical vaults
   const shellsGroup = new THREE.Group();
   const glassGroup = new THREE.Group();
   const mullionsGroup = new THREE.Group();
@@ -336,37 +365,40 @@ export function buildOperaHouse(getElevation) {
     mullionsGroup.add(mg);
   }
 
-  // Concert Hall (western, larger group): highest shell peaks at 13.0 + 54.0 = 67.0 m above sea level!
+  // Concert Hall (west, OSM bearing +2.5 deg E of N -> rotY = -0.044)
+  // World axis (229.3, -261.0) -> local (-16.4, 13.0, -25.3); peak = 13.0 + 54.0 = 67.0 m ASL!
   addShellGroup(
     [
-      { peakHeight: 33, halfWidth: 16.5, depth: 24, zOff: -44, glass: true },
-      { peakHeight: 54, halfWidth: 22.0, depth: 30, zOff: -24, glass: true },
-      { peakHeight: 47, halfWidth: 20.5, depth: 28, zOff: -1, glass: false },
-      { peakHeight: 38, halfWidth: 18.0, depth: 25, zOff: 18, glass: false },
-      { peakHeight: 36, halfWidth: 18.5, depth: 26, zOff: 32, flipZ: true, glass: true },
+      { peakHeight: 30, halfWidth: 22.5, depth: 34, zOff: -45, glass: true },
+      { peakHeight: 43, halfWidth: 25.0, depth: 38, zOff: -24, glass: false },
+      { peakHeight: 54.0, halfWidth: 25.5, depth: 44, zOff: -1, glass: false },
+      { peakHeight: 34, halfWidth: 21.0, depth: 34, zOff: 15, flipZ: true, glass: false },
+      { peakHeight: 37, halfWidth: 18.5, depth: 34, zOff: 30, flipZ: true, glass: true },
     ],
-    -24, 13.0, -6, 0.0
+    229.3 - OPERA_CENTER.x, 13.0, -261.0 - OPERA_CENTER.z, -0.044
   );
 
-  // Joan Sutherland Theatre (eastern group, rotated slightly non-parallel ~6° = 0.105 rad!)
+  // Joan Sutherland Theatre (east, OSM bearing +24.5 deg E of N -> rotY = -0.428, authentic 22° fan!)
+  // World axis (278.6, -254.6) -> local (32.9, 13.0, -18.9); peak = 13.0 + 44.0 = 57.0 m ASL
   addShellGroup(
     [
-      { peakHeight: 27, halfWidth: 14.2, depth: 21, zOff: -40, glass: true },
-      { peakHeight: 42, halfWidth: 18.2, depth: 27, zOff: -21, glass: true },
-      { peakHeight: 36, halfWidth: 17.0, depth: 24, zOff: 0, glass: false },
-      { peakHeight: 29, halfWidth: 15.0, depth: 22, zOff: 16, glass: false },
-      { peakHeight: 28, halfWidth: 15.2, depth: 23, zOff: 30, flipZ: true, glass: true },
+      { peakHeight: 24, halfWidth: 18.5, depth: 28, zOff: -37, glass: true },
+      { peakHeight: 34, halfWidth: 20.5, depth: 32, zOff: -19, glass: false },
+      { peakHeight: 44.0, halfWidth: 20.0, depth: 38, zOff: 0, glass: false },
+      { peakHeight: 28, halfWidth: 17.0, depth: 28, zOff: 12, flipZ: true, glass: false },
+      { peakHeight: 30, halfWidth: 15.5, depth: 28, zOff: 25, flipZ: true, glass: true },
     ],
-    26, 13.0, -8, -0.105
+    278.6 - OPERA_CENTER.x, 13.0, -254.6 - OPERA_CENTER.z, -0.428
   );
 
-  // Bennelong Restaurant (third small shell group on SW forecourt)
+  // Bennelong Restaurant (SW forecourt, OSM bearing +16.5 deg E of N -> rotY = -0.288)
+  // World axis (202.5, -193.0) -> local (-43.2, 9.5, 42.7); peak = 9.5 + 19.5 = 29.0 m ASL
   addShellGroup(
     [
-      { peakHeight: 20, halfWidth: 11.5, depth: 18, zOff: 0, glass: true },
-      { peakHeight: 14, halfWidth: 9.5, depth: 15, zOff: 10, flipZ: true, glass: true },
+      { peakHeight: 19.5, halfWidth: 13.8, depth: 26, zOff: 6, flipZ: true, glass: true },
+      { peakHeight: 14.0, halfWidth: 11.5, depth: 21, zOff: -5, glass: false },
     ],
-    -34, 10.7, 52, 0.18
+    202.5 - OPERA_CENTER.x, 9.5, -193.0 - OPERA_CENTER.z, -0.288
   );
 
   mergeStatic(shellsGroup);
@@ -375,11 +407,11 @@ export function buildOperaHouse(getElevation) {
   group.add(shellsGroup, glassGroup, mullionsGroup);
 
   const halos = [
-    { position: [-24, 24, -46], radius: 40, color: 0xffd28c, strength: 0.30 },
-    { position: [26, 22, -40], radius: 34, color: 0xffd28c, strength: 0.26 },
-    { position: [-34, 14, 54], radius: 22, color: 0xffc670, strength: 0.24 },
-    { position: [-24, 46, -18], radius: 68, color: 0x2ec4ff, strength: 0.40, theme: 'vivid', pulse: 0.18 },
-    { position: [26, 38, -14], radius: 62, color: 0xf24ca8, strength: 0.38, theme: 'vivid', pulse: 0.18, phase: 1.7 },
+    { position: [-16, 26, -68], radius: 42, color: 0xffd28c, strength: 0.30 },
+    { position: [38, 22, -52], radius: 36, color: 0xffd28c, strength: 0.26 },
+    { position: [-43, 15, 45], radius: 22, color: 0xffc670, strength: 0.24 },
+    { position: [-16, 46, -26], radius: 68, color: 0x2ec4ff, strength: 0.40, theme: 'vivid', pulse: 0.18 },
+    { position: [33, 38, -19], radius: 62, color: 0xf24ca8, strength: 0.38, theme: 'vivid', pulse: 0.18, phase: 1.7 },
   ];
 
   let activeTheme = 'normal';
