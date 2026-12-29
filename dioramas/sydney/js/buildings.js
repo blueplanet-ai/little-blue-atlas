@@ -17,6 +17,8 @@ export const LANDMARK_EXCLUSIONS = [
   // 4. The Rocks (OPT b[324]/b[341] + Campbell's Stores b[2513])
   { x0: -265, x1: -194, z0: -215, z1: -42 },
   { x0: -338, x1: -274, z0: -290, z1: -196 },
+  // 5. Luna Park (Milsons Point)
+  { x0: -295, x1: -180, z0: -1375, z1: -1185 },
 ];
 
 function isExcluded(cx, cz) {

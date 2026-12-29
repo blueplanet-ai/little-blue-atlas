@@ -4,6 +4,7 @@ import { buildOperaHouse } from './landmarks/opera_house.js';
 import { buildHarbourBridge } from './landmarks/harbour_bridge.js';
 import { buildCircularQuay } from './landmarks/circular_quay.js';
 import { buildTheRocks } from './landmarks/the_rocks.js';
+import { buildLunaPark } from './landmarks/luna_park.js';
 
 /**
  * Hero landmarks coordinator for Sydney Harbour.
@@ -37,6 +38,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   register(buildHarbourBridge(getElevation));
   register(buildCircularQuay(getElevation));
   register(buildTheRocks(getElevation));
+  register(buildLunaPark(getElevation));
 
   const nightHalos = createNightHalos(haloSpots.length ? haloSpots : [{ position: [0, -200, 0], radius: 1, color: 0x000000, strength: 0 }]);
   group.add(nightHalos.points);
