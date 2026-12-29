@@ -389,6 +389,10 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     const pier = piers[i];
     const pts = pier.p;
     if (!pts || pts.length < 3) continue;
+    const pcx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const pcz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    // Skip mapped concrete piers overlapping Circular Quay Wharves 2-6 canopies built in circular_quay.js
+    if (pcx >= -256 && pcx <= -28 && pcz >= 115 && pcz <= 205) continue;
     const isTimber = pier.k === 'timber';
     const deckY = isTimber ? WATER_LEVEL + 2.3 : WATER_LEVEL + 2.1;
     const thickness = isTimber ? 0.65 : 1.05;

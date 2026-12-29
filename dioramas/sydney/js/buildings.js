@@ -11,8 +11,8 @@ export const LANDMARK_EXCLUSIONS = [
   // 2. Sydney Harbour Bridge (4 granite pylons + cross-walls)
   { x0: -332, x1: -268, z0: -550, z1: -498 },
   { x0: -70, x1: -6, z0: -1052, z1: -1000 },
-  // 3. Circular Quay (station viaduct + 1845 Customs House; keeps AMP & Gateway)
-  { x0: -255, x1: -75, z0: 200, z1: 252 },
+  // 3. Circular Quay (Wharves 2-6 + station viaduct + 1845 Customs House; keeps AMP & Gateway)
+  { x0: -256, x1: -28, z0: 120, z1: 258 },
   { x0: -178, x1: -124, z0: 292, z1: 345 },
   // 4. The Rocks (OPT b[324]/b[341] + Campbell's Stores b[2513])
   { x0: -265, x1: -194, z0: -215, z1: -42 },

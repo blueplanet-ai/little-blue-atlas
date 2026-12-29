@@ -173,6 +173,115 @@ export function buildBarangaroo(getElevation) {
   mergeStatic(boulders);
   group.add(boulders);
 
+  // 3. Central Barangaroo (between Barangaroo Reserve & Crown Sydney):
+  //    - West foreshore: Harbour Park open green turf lawns & grey sandstone waterfront promenade
+  //    - East lot: Fenced Central Barangaroo development site with hoarding, sheds, concrete stacks & tower crane
+  //    Avoids mapped buildings b[1312..1316], b[1340..1343] (x=-1080..-1058, z=117..147), b[1484..1485], b[2974..2976]
+  const centralGroup = new THREE.Group();
+  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x5e8d47, roughness: 0.94, metalness: 0.02 });
+  const promMat = new THREE.MeshStandardMaterial({ color: 0xc0bcb3, roughness: 0.88, metalness: 0.02 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xa6a29a, roughness: 0.95, metalness: 0.03 });
+  const hoardMat = new THREE.MeshStandardMaterial({ color: 0xebecee, roughness: 0.72 });
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x1f3a56, roughness: 0.65 });
+  const shedMat = new THREE.MeshStandardMaterial({ color: 0xdce3e8, roughness: 0.68 });
+  const stackMat = new THREE.MeshStandardMaterial({ color: 0x8f8c86, roughness: 0.9 });
+  const craneYellow = new THREE.MeshStandardMaterial({ color: 0xe6ad1e, roughness: 0.45, metalness: 0.35 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x45733b, roughness: 0.9 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6f553b, roughness: 0.92 });
+
+  const layPad = (x0, x1, z0, z1, thick, mat, yLift = 0.08) => {
+    const cxP = (x0 + x1) * 0.5;
+    const czP = (z0 + z1) * 0.5;
+    const gy = Math.max(2.6, getElevation(cxP, czP));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, thick, z1 - z0), mat);
+    mesh.position.set(cxP, gy + yLift, czP);
+    mesh.receiveShadow = true;
+    centralGroup.add(mesh);
+    return gy;
+  };
+
+  // Harbour Park lawns (split cleanly around existing buildings b[1340..1343] at z=117..147)
+  layPad(-1092, -1022, 156, 274, 0.35, lawnMat, 0.08);
+  layPad(-1092, -1022, 44, 108, 0.35, lawnMat, 0.08);
+  // Paved sandstone waterfront promenade along western edge (walkable, no pedestrian obstacle!)
+  layPad(-1103, -1092, 44, 276, 0.38, promMat, 0.10);
+
+  // Subtle shade trees and benches in Harbour Park
+  for (const [tx, tz] of [[-1078, 178], [-1044, 194], [-1074, 232], [-1038, 250], [-1074, 68], [-1040, 86]]) {
+    const ty = Math.max(2.6, getElevation(tx, tz));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 3.6, 5), trunkMat);
+    trunk.position.set(tx, ty + 1.8, tz);
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.4, 0), canopyMat);
+    crown.position.set(tx, ty + 4.8, tz);
+    crown.scale.set(1.15, 0.78, 1.15);
+    crown.castShadow = true;
+    centralGroup.add(trunk, crown);
+  }
+
+  // Fenced Central Barangaroo construction compound (x in [-1010, -922], z in [52, 268])
+  const siteY = layPad(-1010, -922, 52, 268, 0.36, padMat, 0.08);
+  addPedestrianObstacle(-966, 160, 46);
+
+  // 2.2 m perimeter hoarding fence with navy trim band
+  const fenceSides = [
+    [-966, 52, 88, 0.7],
+    [-966, 268, 88, 0.7],
+    [-1010, 160, 0.7, 216],
+    [-922, 160, 0.7, 216],
+  ];
+  for (const [fx, fz, fw, fd] of fenceSides) {
+    const fy = Math.max(2.6, getElevation(fx, fz));
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(fw, 2.2, fd), hoardMat);
+    wall.position.set(fx, fy + 1.1, fz);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.06, 0.45, fd + 0.06), navyMat);
+    band.position.set(fx, fy + 1.95, fz);
+    centralGroup.add(wall, band);
+  }
+
+  // Site office sheds (stacked 2-storey white/blue modular cabins) & precast concrete stacks
+  for (const [sx, sz, rot] of [[-990, 232, 0.0], [-990, 210, 0.0], [-944, 86, 0.05]]) {
+    const sy = Math.max(2.6, getElevation(sx, sz));
+    const s1 = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.2, 5.2), shedMat);
+    s1.position.set(sx, sy + 1.65, sz);
+    s1.rotation.y = rot;
+    s1.castShadow = true;
+    const s2 = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.2, 5.2), navyMat);
+    s2.position.set(sx, sy + 4.85, sz);
+    s2.rotation.y = rot;
+    centralGroup.add(s1, s2);
+  }
+  for (const [bx, bz] of [[-946, 224], [-964, 108], [-980, 146]]) {
+    const by = Math.max(2.6, getElevation(bx, bz));
+    const stack = new THREE.Mesh(new THREE.BoxGeometry(12, 2.2, 7.5), stackMat);
+    stack.position.set(bx, by + 1.2, bz);
+    centralGroup.add(stack);
+  }
+
+  // Yellow lattice tower crane (58 m mast + 44 m jib + counterweight) grounded inside compound
+  const crX = -964, crZ = 166;
+  const crY = Math.max(2.6, getElevation(crX, crZ));
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(2.6, 58, 2.6), craneYellow);
+  mast.position.set(crX, crY + 29, crZ);
+  mast.castShadow = true;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.0, 4.0), hoardMat);
+  cab.position.set(crX + 1.2, crY + 55.5, crZ);
+  const jib = new THREE.Mesh(new THREE.BoxGeometry(44, 1.8, 1.8), craneYellow);
+  jib.position.set(crX + 14, crY + 58.2, crZ);
+  jib.rotation.y = 0.42;
+  const jibBack = new THREE.Mesh(new THREE.BoxGeometry(16, 1.6, 1.8), craneYellow);
+  jibBack.position.set(crX - 10, crY + 58.2, crZ + 4.5);
+  jibBack.rotation.y = 0.42;
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 2.8), stackMat);
+  counter.position.set(crX - 15.5, crY + 57.6, crZ + 6.9);
+  counter.rotation.y = 0.42;
+  const peak = new THREE.Mesh(new THREE.ConeGeometry(1.6, 6.5, 4), craneYellow);
+  peak.position.set(crX, crY + 62.2, crZ);
+  centralGroup.add(mast, cab, jib, jibBack, counter, peak);
+  void siteY;
+
+  mergeStatic(centralGroup);
+  group.add(centralGroup);
+
   const halos = [
     { position: [cx, 258, cz], radius: 38, color: 0x99ccff, strength: 0.24, pulse: 0.08 },
   ];

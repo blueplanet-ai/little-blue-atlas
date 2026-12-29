@@ -156,10 +156,10 @@ export function buildTerrain(terrainData, context = {}) {
 
   const colors = new Float32Array(pos.count * 3);
   const cBed = new THREE.Color(0x0f3344);
-  const cShoreStone = new THREE.Color(0xc4a97d);
-  const cUrban = new THREE.Color(0xc9c2b4);
-  const cRidge = new THREE.Color(0xbfb5a1);
-  const cCliff = new THREE.Color(0xb8905a);
+  const cShoreStone = new THREE.Color(0xb9b6ae);
+  const cUrban = new THREE.Color(0xc2bfb7);
+  const cRidge = new THREE.Color(0xb9b5ab);
+  const cCliff = new THREE.Color(0xa99b82);
   const tmpColor = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -174,8 +174,8 @@ export function buildTerrain(terrainData, context = {}) {
     }
     const ny = Math.max(0, Math.min(1, normalAttr.getY(i)));
     const slope = 1 - ny;
-    if (slope > 0.12) {
-      tmpColor.lerp(cCliff, Math.min(0.62, (slope - 0.12) * 2.2));
+    if (slope > 0.20) {
+      tmpColor.lerp(cCliff, Math.min(0.58, (slope - 0.20) * 2.4));
     }
     const mottle = 1.0 + Math.sin(vx * 0.029 - vz * 0.023) * 0.024 + Math.cos(vx * 0.047 + vz * 0.039) * 0.015;
     tmpColor.multiplyScalar(mottle);
@@ -721,7 +721,7 @@ function createGroundPBRTextures() {
   const dCanvas = document.createElement('canvas');
   dCanvas.width = size; dCanvas.height = size;
   const dCtx = dCanvas.getContext('2d');
-  dCtx.fillStyle = '#eae4d8';
+  dCtx.fillStyle = '#e2e1dd';
   dCtx.fillRect(0, 0, size, size);
 
   const heightField = new Float32Array(size * size);
@@ -743,9 +743,9 @@ function createGroundPBRTextures() {
       heightField[idx] = hVal;
       const lum = 0.93 + (w1 - 0.5) * 0.06 + (grain - 0.5) * 0.05;
       const o = idx * 4;
-      px[o] = Math.max(0, Math.min(255, Math.round(238 * lum)));
-      px[o + 1] = Math.max(0, Math.min(255, Math.round(232 * lum)));
-      px[o + 2] = Math.max(0, Math.min(255, Math.round(220 * lum)));
+      px[o] = Math.max(0, Math.min(255, Math.round(228 * lum)));
+      px[o + 1] = Math.max(0, Math.min(255, Math.round(227 * lum)));
+      px[o + 2] = Math.max(0, Math.min(255, Math.round(223 * lum)));
       px[o + 3] = 255;
     }
   }

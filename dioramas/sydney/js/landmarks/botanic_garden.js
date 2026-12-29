@@ -25,8 +25,6 @@ export function buildBotanicGarden(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 22, span: 65, baseBoost: 1.15, topKeep: 0.3 });
   const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4248, roughness: 0.82 });
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x316431, roughness: 0.90 });
-  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xd64860, roughness: 0.85 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x263542,
     emissive: new THREE.Color(0xffcf82),
@@ -127,24 +125,7 @@ export function buildBotanicGarden(getElevation) {
     staticGroup.add(seg);
   }
 
-  // 3. Ornamental formal parterre beds in Royal Botanic Garden lawns
-  const bedCenterX = 465, bedCenterZ = 485;
-  const bedY = Math.max(4.0, getElevation(bedCenterX, bedCenterZ));
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
-      const bx = bedCenterX + i * 28;
-      const bz = bedCenterZ + j * 28;
-      if (getElevation(bx, bz) < 2.0) continue;
-      const border = new THREE.Mesh(new THREE.BoxGeometry(16, 0.9, 16), hedgeMat);
-      border.position.set(bx, bedY + 0.45, bz);
-      const blooms = new THREE.Mesh(new THREE.BoxGeometry(12, 1.0, 12), flowerMat);
-      blooms.position.set(bx, bedY + 0.55, bz);
-      staticGroup.add(border, blooms);
-      addPedestrianObstacle(bx, bz, 12);
-    }
-  }
-
-  // 4. Mrs Macquarie's Chair carved sandstone bench at Mrs Macquaries Point / Yurong
+  // 3. Mrs Macquarie's Chair carved sandstone bench at Mrs Macquaries Point / Yurong
   const mcPt = latLonToXZ(-33.85970, 151.22250);
   const mcY = Math.max(2.6, getElevation(mcPt.x, mcPt.z));
   const chairGroup = new THREE.Group();
