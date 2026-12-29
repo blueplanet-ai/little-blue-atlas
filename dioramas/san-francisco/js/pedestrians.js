@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, PIER39_DECK, LANDMARKS, getRoadWidth, latLonToXZ } from './config.js';
+import { inMap, PIER39_DECK, LANDMARKS, getRoadWidth, latLonToXZ } from './config.js';
 import { createRoadIndex } from './spatial.js';
 import { createPeople } from './people.js';
 
@@ -23,9 +23,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   const group = new THREE.Group();
   group.name = 'PedestriansGroup';
 
-  const maxX = WORLD_WIDTH / 2 - 10;
-  const maxZ = WORLD_DEPTH / 2 - 10;
-  const inBounds = (x, z) => Math.abs(x) <= maxX && Math.abs(z) <= maxZ;
+  const inBounds = (x, z) => inMap(x, z, 10);
 
   const roads = roadsData?.roads || [];
   const roadIndex = sharedRoadIndex || createRoadIndex(roadsData, inBounds);

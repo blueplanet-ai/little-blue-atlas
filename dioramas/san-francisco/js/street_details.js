@@ -1,6 +1,6 @@
 import { mergeStatic } from './batch.js';
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { inMap, getRoadWidth, latLonToXZ } from './config.js';
 
 /**
  * 100% OpenStreetMap-snapped street-level urban details:
@@ -15,9 +15,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
   const group = new THREE.Group();
   group.name = 'StreetDetailsGroup';
 
-  const maxX = WORLD_WIDTH / 2 - 14.0;
-  const maxZ = WORLD_DEPTH / 2 - 14.0;
-  const inBounds = (x, z) => Math.abs(x) <= maxX && Math.abs(z) <= maxZ;
+  const inBounds = (x, z) => inMap(x, z, 14);
 
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2f3a44, roughness: 0.45, metalness: 0.55 });
   const glassMat = new THREE.MeshStandardMaterial({

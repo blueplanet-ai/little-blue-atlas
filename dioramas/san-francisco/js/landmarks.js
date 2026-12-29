@@ -19,7 +19,7 @@ import { createFerryMesh } from './roads_transit.js';
  * - Salesforce Tower + Salesforce Transit Center & elevated lush Salesforce Park
  * - Transamerica Pyramid: precast floor bands, diagonal cantilevered base trusses, Redwood Park grove
  * - Coit Tower: fluted Art Deco ribs, recessed arched observation loggia, circular terraced plaza
- * - Bay Bridge West Span (strictly inside East slab edge, grounded on concrete seabed caissons)
+ * - Bay Bridge West Span (first suspension bridge and centre anchorage, cut at the east slab edge)
  * - Pier 39 & Fisherman's Wharf: colorful 2-story gabled waterfront shops + floating marina docks & 18 sailboats
  * - Chinatown Dragon Gate + Grant Ave glowing red lantern strings
  * - Lombard Street & Grace Cathedral
@@ -1912,144 +1912,167 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     }
     bridgeGroup.add(ancGroup);
 
-    // Iconic Art Deco Suspension Tower in open water between Pier 26 and the slab's east edge (height 162 m)
-    const towerZ = 466;
-    const caissonBase = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 22), concreteMat);
-    caissonBase.position.set(0, 2, towerZ);
-    caissonBase.receiveShadow = true;
-    const caissonCap = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 17), concreteMat);
-    caissonCap.position.set(0, 10, towerZ);
-    // Dark-timber marine fender bumper collar around waterline
-    const fender = new THREE.Mesh(new THREE.BoxGeometry(44.2, 2.4, 24.2), fenderMat);
-    fender.position.set(0, 1.8, towerZ);
-    bridgeGroup.add(caissonBase, caissonCap, fender);
-
-    // Stepped cruciform tapered steel tower legs (3 tiers)
+    // Both towers and the centre anchorage stand where OpenStreetMap has them, in metres along the deck from its west end.
+    // Past the anchorage the second suspension bridge begins, and the slab edge cuts it
+    const TOWERS = [621, 1326];
+    const SHORE_PIER = 263; // Pier W1, where the cables come down to the deck
+    const CENTRE_ANCHORAGE = 1706;
+    const NEXT_TOWER = 2086; // outside the map; the last cables climb towards it
+    const xBracePairs = [];
+    const portalYs = [26, 46, 68, 96, 124, 152];
     const tiers = [
       { y0: 10, y1: 62, w: 5.2, d: 7.4 },
       { y0: 62, y1: 116, w: 4.4, d: 6.2 },
       { y0: 116, y1: 160, w: 3.6, d: 5.0 },
     ];
-    for (const sx of [-14.2, 14.2]) {
-      for (const tr of tiers) {
-        const th = tr.y1 - tr.y0;
-        const ty = (tr.y0 + tr.y1) / 2;
-        const core = new THREE.Mesh(new THREE.BoxGeometry(tr.w, th, tr.d), towerSteelMat);
-        core.position.set(sx, ty, towerZ);
-        core.castShadow = true;
-        // Projecting front/back/outer Art Deco steel pilasters (cruciform silhouette)
-        const ribZ = new THREE.Mesh(new THREE.BoxGeometry(tr.w * 0.48, th, tr.d + 2.0), steelAccentMat);
-        ribZ.position.set(sx, ty, towerZ);
-        const ribX = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 1.8, th, tr.d * 0.46), steelAccentMat);
-        ribX.position.set(sx, ty, towerZ);
-        bridgeGroup.add(core, ribZ, ribX);
-      }
-      // Beveled Art Deco cap + cable saddle housing + red aviation beacon
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 7.2), towerSteelMat);
-      cap.position.set(sx, 161.2, towerZ);
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), beaconRedMat);
-      beacon.position.set(sx, 163.8, towerZ);
-      bridgeGroup.add(cap, beacon);
-    }
-    // Upper tower maintenance catwalk truss spanning between tower legs
-    const catwalk = new THREE.Mesh(new THREE.BoxGeometry(26.5, 0.85, 2.2), steelAccentMat);
-    catwalk.position.set(0, 154.6, towerZ);
-    bridgeGroup.add(catwalk);
+    for (const towerZ of TOWERS) {
+      const caissonBase = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 22), concreteMat);
+      caissonBase.position.set(0, 2, towerZ);
+      caissonBase.receiveShadow = true;
+      const caissonCap = new THREE.Mesh(new THREE.BoxGeometry(38, 4, 17), concreteMat);
+      caissonCap.position.set(0, 10, towerZ);
+      // Dark-timber marine fender bumper collar around waterline
+      const fender = new THREE.Mesh(new THREE.BoxGeometry(44.2, 2.4, 24.2), fenderMat);
+      fender.position.set(0, 1.8, towerZ);
+      bridgeGroup.add(caissonBase, caissonCap, fender);
 
-    // Horizontal cross-girders + signature Art Deco diagonal X-brace portal lattices
-    const portalYs = [26, 46, 68, 96, 124, 152];
-    const xBracePairs = [];
-    for (let i = 0; i < portalYs.length; i++) {
-      const cy = portalYs[i];
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(28.8, i === 5 ? 5.2 : 3.2, 4.2), towerSteelMat);
-      strut.position.set(0, cy, towerZ);
-      strut.castShadow = true;
-      bridgeGroup.add(strut);
-
-      if (i < portalYs.length - 1) {
-        const y0 = cy;
-        const y1 = portalYs[i + 1];
-        // Leave clear roadway portal opening between y=46 and y=68!
-        if (y0 === 46 && y1 === 68) continue;
-        xBracePairs.push([
-          new THREE.Vector3(-12.6, y0 + 1.0, towerZ),
-          new THREE.Vector3(12.6, y1 - 1.0, towerZ),
-        ]);
-        xBracePairs.push([
-          new THREE.Vector3(12.6, y0 + 1.0, towerZ),
-          new THREE.Vector3(-12.6, y1 - 1.0, towerZ),
-        ]);
+      // Stepped cruciform tapered steel tower legs (3 tiers)
+      for (const sx of [-14.2, 14.2]) {
+        for (const tr of tiers) {
+          const th = tr.y1 - tr.y0;
+          const ty = (tr.y0 + tr.y1) / 2;
+          const core = new THREE.Mesh(new THREE.BoxGeometry(tr.w, th, tr.d), towerSteelMat);
+          core.position.set(sx, ty, towerZ);
+          core.castShadow = true;
+          // Projecting front/back/outer Art Deco steel pilasters (cruciform silhouette)
+          const ribZ = new THREE.Mesh(new THREE.BoxGeometry(tr.w * 0.48, th, tr.d + 2.0), steelAccentMat);
+          ribZ.position.set(sx, ty, towerZ);
+          const ribX = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 1.8, th, tr.d * 0.46), steelAccentMat);
+          ribX.position.set(sx, ty, towerZ);
+          bridgeGroup.add(core, ribZ, ribX);
+        }
+        // Beveled Art Deco cap + cable saddle housing + red aviation beacon
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 7.2), towerSteelMat);
+        cap.position.set(sx, 161.2, towerZ);
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), beaconRedMat);
+        beacon.position.set(sx, 163.8, towerZ);
+        bridgeGroup.add(cap, beacon);
       }
+      // Upper tower maintenance catwalk truss spanning between tower legs
+      const catwalk = new THREE.Mesh(new THREE.BoxGeometry(26.5, 0.85, 2.2), steelAccentMat);
+      catwalk.position.set(0, 154.6, towerZ);
+      bridgeGroup.add(catwalk);
+
+      // Horizontal cross-girders + signature Art Deco diagonal X-brace portal lattices
+      for (let i = 0; i < portalYs.length; i++) {
+        const cy = portalYs[i];
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(28.8, i === 5 ? 5.2 : 3.2, 4.2), towerSteelMat);
+        strut.position.set(0, cy, towerZ);
+        strut.castShadow = true;
+        bridgeGroup.add(strut);
+
+        if (i < portalYs.length - 1) {
+          const y0 = cy;
+          const y1 = portalYs[i + 1];
+          // Leave clear roadway portal opening between y=46 and y=68!
+          if (y0 === 46 && y1 === 68) continue;
+          xBracePairs.push([
+            new THREE.Vector3(-12.6, y0 + 1.0, towerZ),
+            new THREE.Vector3(12.6, y1 - 1.0, towerZ),
+          ]);
+          xBracePairs.push([
+            new THREE.Vector3(12.6, y0 + 1.0, towerZ),
+            new THREE.Vector3(-12.6, y1 - 1.0, towerZ),
+          ]);
+        }
+      }
+      // Lower X-brace bay between caisson (y=10) and y=26
+      xBracePairs.push([
+        new THREE.Vector3(-12.6, 11.5, towerZ),
+        new THREE.Vector3(12.6, 25.0, towerZ),
+      ]);
+      xBracePairs.push([
+        new THREE.Vector3(12.6, 11.5, towerZ),
+        new THREE.Vector3(-12.6, 25.0, towerZ),
+      ]);
     }
-    // Lower X-brace bay between caisson (y=10) and y=26
-    xBracePairs.push([
-      new THREE.Vector3(-12.6, 11.5, towerZ),
-      new THREE.Vector3(12.6, 25.0, towerZ),
-    ]);
-    xBracePairs.push([
-      new THREE.Vector3(12.6, 11.5, towerZ),
-      new THREE.Vector3(-12.6, 25.0, towerZ),
-    ]);
     addBeamList(xBracePairs, 1.55, towerSteelMat);
 
-    // Twin main suspension cables + instanced collar bands + vertical suspender cables ("Bay Lights")
-    // Separate west/east curves meet at the tower saddle so the short east tail keeps its original slope
-    const eastSlopeSpan = 209;
+    // Pier W1: two concrete legs and a crossbeam under the lower deck
+    const pierTop = lowerDeckY - 1;
+    for (const sx of [-10.5, 10.5]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(6, pierTop - 4 + 2.2, 9), concreteMat);
+      leg.position.set(sx, (pierTop - 4 - 2.2) / 2, SHORE_PIER);
+      leg.castShadow = true;
+      bridgeGroup.add(leg);
+    }
+    const pierBeam = new THREE.Mesh(new THREE.BoxGeometry(29, 4, 10), concreteMat);
+    pierBeam.position.set(0, pierTop - 2, SHORE_PIER);
+    const pierFoot = new THREE.Mesh(new THREE.BoxGeometry(33, 5.4, 16), concreteMat);
+    pierFoot.position.set(0, 0.5, SHORE_PIER);
+    bridgeGroup.add(pierBeam, pierFoot);
+
+    // Centre anchorage: a stepped concrete block as tall as the lower deck, with walls beside the road that hold the cables
+    const centre = new THREE.Group();
+    centre.position.z = CENTRE_ANCHORAGE;
+    const block = (w, h, d, x, y, z, mat = concreteMat) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      centre.add(mesh);
+    };
+    block(46, 8, 74, 0, 1.8, 0);
+    block(36, pierTop + 2, 60, 0, (pierTop - 2) / 2, 0);
+    for (const sx of [-15.6, 15.6]) {
+      block(4.8, 66 - pierTop, 56, sx, (66 + pierTop) / 2, 0);
+      for (const cz of [-24, -8, 8, 24]) block(1.6, 60, 5, sx * 1.17, 32, cz);
+    }
+    for (const cx of [-10, 0, 10]) for (const side of [-1, 1]) block(3, pierTop - 6, 1.6, cx, pierTop / 2, side * 30.4);
+    block(48.4, 2.4, 76.4, 0, 1.8, 0, fenderMat);
+    bridgeGroup.add(centre);
+
+    // Main cables: height above the water at any point along the bridge. Suspenders hang from them ("Bay Lights")
+    const towerTop = 158;
+    const cableSpans = [
+      { from: 16, to: SHORE_PIER, y0: 62, y1: 64, sag: 0 },
+      { from: SHORE_PIER, to: TOWERS[0], y0: 64, y1: towerTop, sag: 14 },
+      { from: TOWERS[0], to: TOWERS[1], y0: towerTop, y1: towerTop, sag: 92 },
+      { from: TOWERS[1], to: CENTRE_ANCHORAGE - 26, y0: towerTop, y1: 66, sag: 14 },
+      { from: CENTRE_ANCHORAGE + 26, to: NEXT_TOWER, y0: 66, y1: towerTop, sag: 14 },
+    ];
     const suspEntries = [];
     const collarPositions = [];
     const xmasCableMat = new THREE.MeshBasicMaterial({ color: 0xffe08a });
-    const eastCableY = (cz) => 158 - Math.sin(((cz - towerZ) / eastSlopeSpan) * Math.PI * 0.55) * 68;
-    for (const side of [-14.2, 14.2]) {
-      const westCablePts = [];
-      const westSteps = 38;
-      for (let i = 0; i <= westSteps; i++) {
-        const u = i / westSteps;
-        const cz = u * towerZ;
-        const cy = 62 + Math.pow(u, 1.85) * (158 - 62);
-        westCablePts.push(new THREE.Vector3(side, cy, cz));
-
-        if (i % 2 === 1 && cy > deckY + 5 && towerZ - cz > 9) {
-          suspEntries.push({ side, h: cy - deckY, cz });
-          collarPositions.push([side, cy, cz]);
+    const bbXmas = new THREE.Group();
+    bbXmas.position.copy(bridgeGroup.position);
+    bbXmas.rotation.copy(bridgeGroup.rotation);
+    christmasProps.add(bbXmas);
+    for (const { from, to, y0, y1, sag } of cableSpans) {
+      const cableY = (cz) => {
+        const u = (cz - from) / (to - from);
+        return y0 + (y1 - y0) * u - 4 * sag * u * (1 - u);
+      };
+      const end = Math.min(to, spanLen);
+      const steps = Math.max(4, Math.round((end - from) / 24));
+      for (const side of [-14.2, 14.2]) {
+        const pts = [];
+        for (let i = 0; i <= steps; i++) {
+          const cz = from + ((end - from) * i) / steps;
+          const cy = cableY(cz);
+          pts.push(new THREE.Vector3(side, cy, cz));
+          if (i > 0 && i < steps && cy > deckY + 5) {
+            suspEntries.push({ side, h: cy - deckY, cz });
+            collarPositions.push([side, cy, cz]);
+          }
         }
+        const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps, 1.35, 7, false), steelMat);
+        cable.castShadow = true;
+        bridgeGroup.add(cable);
+        // Glowing warm-gold holiday lights along the cables (Christmas)
+        const lit = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z)));
+        bbXmas.add(new THREE.Mesh(new THREE.TubeGeometry(lit, steps, 0.55, 6, false), xmasCableMat));
       }
-      const eastCablePts = [];
-      const eastSteps = 6;
-      for (let j = 0; j <= eastSteps; j++) {
-        const cz = towerZ + (j / eastSteps) * (spanLen - towerZ);
-        eastCablePts.push(new THREE.Vector3(side, eastCableY(cz), cz));
-      }
-      for (const offset of [14, 28]) {
-        const cz = towerZ + offset;
-        if (cz <= spanLen - 5) {
-          const cy = eastCableY(cz);
-          suspEntries.push({ side, h: cy - deckY, cz });
-          collarPositions.push([side, cy, cz]);
-        }
-      }
-
-      const westCurve = new THREE.CatmullRomCurve3(westCablePts);
-      const eastCurve = new THREE.CatmullRomCurve3(eastCablePts);
-      const westCableMesh = new THREE.Mesh(new THREE.TubeGeometry(westCurve, westSteps, 1.35, 7, false), steelMat);
-      const eastCableMesh = new THREE.Mesh(new THREE.TubeGeometry(eastCurve, eastSteps, 1.35, 7, false), steelMat);
-      westCableMesh.castShadow = true;
-      eastCableMesh.castShadow = true;
-      bridgeGroup.add(westCableMesh, eastCableMesh);
-
-      // Glowing warm-gold holiday LED contour string along both main cable spans (Christmas)
-      if (!bridgeGroup.userData.bbXmas) {
-        const bbXmas = new THREE.Group();
-        bbXmas.position.copy(bridgeGroup.position);
-        bbXmas.rotation.copy(bridgeGroup.rotation);
-        christmasProps.add(bbXmas);
-        bridgeGroup.userData.bbXmas = bbXmas;
-      }
-      const xmasWestPts = westCablePts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z));
-      const xmasEastPts = eastCablePts.map((p) => new THREE.Vector3(p.x, p.y + 1.5, p.z));
-      bridgeGroup.userData.bbXmas.add(
-        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(xmasWestPts), westSteps, 0.55, 6, false), xmasCableMat),
-        new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(xmasEastPts), eastSteps, 0.55, 6, false), xmasCableMat)
-      );
     }
 
     if (collarPositions.length > 0) {

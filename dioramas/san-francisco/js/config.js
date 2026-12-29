@@ -1,26 +1,28 @@
 // Shared geographic projection & Northeast San Francisco landmarks
-export const BBOX = {
-  south: 37.7754,
-  north: 37.8128,
-  west: -122.4270,
-  east: -122.3865,
-};
-
-export const CENTER = {
-  lat: (BBOX.south + BBOX.north) / 2,
-  lon: (BBOX.west + BBOX.east) / 2,
-};
+// The point where x = 0 and z = 0. Every position in the model is measured from it, so it must never move.
+export const CENTER = { lat: 37.7941, lon: -122.40675 };
 
 const M_PER_DEG_LAT = 111320.0;
 const M_PER_DEG_LON = 111320.0 * Math.cos((CENTER.lat * Math.PI) / 180);
 
-export const WORLD_WIDTH = (BBOX.east - BBOX.west) * M_PER_DEG_LON; // ~3563 m
-export const WORLD_DEPTH = (BBOX.north - BBOX.south) * M_PER_DEG_LAT; // ~4163 m
+// Edges of the slab in metres, the same as in data/terrain.json. The slab reaches further north and east
+// than south and west, so its middle is not at x = 0, z = 0.
+export const MAP = { minX: -1781.35, maxX: 2672.03, minZ: -2990.95, maxZ: 2081.7 };
+MAP.width = MAP.maxX - MAP.minX;
+MAP.depth = MAP.maxZ - MAP.minZ;
+MAP.midX = (MAP.minX + MAP.maxX) / 2;
+MAP.midZ = (MAP.minZ + MAP.maxZ) / 2;
+
+/** Is this point on the slab, at least `margin` metres from its edge? */
+export const inMap = (x, z, margin = 0) =>
+  x >= MAP.minX + margin && x <= MAP.maxX - margin && z >= MAP.minZ + margin && z <= MAP.maxZ - margin;
+export const clampX = (x, margin = 0) => Math.min(MAP.maxX - margin, Math.max(MAP.minX + margin, x));
+export const clampZ = (z, margin = 0) => Math.min(MAP.maxZ - margin, Math.max(MAP.minZ + margin, z));
 
 // Overview: the whole slab seen from over the Bay, the same angle as the pictures on the home page.
 // controls.js sets the distance so the slab fits the window.
 export const OVERVIEW = {
-  target: [330, -20, -330],
+  target: [775, -20, -785],
   direction: [0.62, 0.52, -0.62],
 };
 
@@ -55,8 +57,9 @@ export function latLonToXZ(lat, lon) {
 // Shared by the model (landmarks.js / pier39.js) and the people walking on it (pedestrians.js).
 export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 136, north: -168 };
 
-// Bay Bridge west span: where it meets each end, and the centre height of its two road decks
-export const BAY_BRIDGE = { west: [37.78648, -122.39037], east: [37.7899, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
+// Bay Bridge west span: where it leaves the city and where the slab edge cuts it, and the centre height of its two road decks.
+// The line runs through the real towers and the centre anchorage
+export const BAY_BRIDGE = { west: [37.78648, -122.39037], east: [37.79942, -122.37656], upperDeckY: 58, lowerDeckY: 48.5 };
 
 export const LANDMARKS = [
   {
@@ -95,11 +98,11 @@ export const LANDMARKS = [
     id: 'bay-bridge',
     name: 'Bay Bridge (West Span)',
     subtitle: 'Embarcadero & Rincon Hill',
-    lat: 37.7886,
-    lon: -122.3881,
+    lat: 37.79317,
+    lon: -122.38323,
     labelHeight: 155,
     aimHeight: 70,
-    camOffset: [160, 225, 430],
+    camOffset: [-190, 270, -960],
     desc: 'Twin suspension spans linking Rincon Hill to Yerba Buena Island, carrying double-deck traffic above the Bay with shimmering evening cable lights.',
   },
   {

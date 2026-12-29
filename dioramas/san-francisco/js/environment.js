@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { QUALITY, prefersCalm } from './device.js';
 import { createFogBank, morningFog } from './fog.js';
 import { mergeStatic } from './batch.js';
-import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { SEASONS, APPEARANCES, MAP, inMap, latLonToXZ } from './config.js';
 import { buildThemes } from './themes.js';
 
 /**
@@ -28,7 +28,7 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
   sunLight.shadow.camera.near = 180;
-  sunLight.shadow.camera.far = 4500;
+  sunLight.shadow.camera.far = 6500;
   sunLight.shadow.bias = -0.00045;
   scene.add(sunLight);
   scene.add(sunLight.target);
@@ -224,8 +224,6 @@ void main() {
   pmrem.dispose();
 
   // 2. OSM Parks as crisp draped green lawn patches + Lush Multi-Clustered Organic Trees
-  const maxParkX = WORLD_WIDTH / 2 - 2.0;
-  const maxParkZ = WORLD_DEPTH / 2 - 2.0;
   const parkPos = [];
   const parkUV = [];
   const treeCoords = [];
@@ -276,7 +274,7 @@ void main() {
     for (const [px, pz] of pts) {
       cx += px;
       cz += pz;
-      if (Math.abs(px) > maxParkX || Math.abs(pz) > maxParkZ) outOfBounds = true;
+      if (!inMap(px, pz, 2)) outOfBounds = true;
       if (getElevation(px, pz) < 0.5) waterVerts++;
     }
     cx /= pts.length;
@@ -359,8 +357,8 @@ void main() {
     const h2 = Math.sin(i * 19.193 + 9.3) * 23421.631;
     const u = h1 - Math.floor(h1);
     const v = h2 - Math.floor(h2);
-    const x = (u - 0.5) * WORLD_WIDTH * 0.92;
-    const z = (v - 0.5) * WORLD_DEPTH * 0.92;
+    const x = (u - 0.5) * 3278;
+    const z = (v - 0.5) * 3830;
     const y = getElevation(x, z);
     if (y > 36 && isClearForTree(x, z)) treeCoords.push([x, y, z]);
   }
@@ -448,14 +446,12 @@ void main() {
   const softDotTex = createSoftDotTexture();
 
   // 4. SF Winter Rain streaks (slanted LineSegments — unmistakable rain, never round snow dots!)
-  const rainCount = 2000;
-  const rainHalfW = WORLD_WIDTH * 0.5;
-  const rainHalfD = WORLD_DEPTH * 0.5;
+  const rainCount = 3000;
   const rainPos = new Float32Array(rainCount * 6);
   for (let i = 0; i < rainCount; i++) {
-    const rx = (Math.random() - 0.5) * WORLD_WIDTH;
+    const rx = MAP.minX + Math.random() * MAP.width;
     const ry = Math.random() * 540;
-    const rz = (Math.random() - 0.5) * WORLD_DEPTH;
+    const rz = MAP.minZ + Math.random() * MAP.depth;
     const base = i * 6;
     rainPos[base] = rx;
     rainPos[base + 1] = ry;
@@ -664,13 +660,13 @@ void main() {
     const sunElev = Math.sin(sunAngle);
     const azimuth = ((hours - 6.25) / 12.5) * Math.PI - Math.PI / 2;
 
-    const radius = 2200;
+    const radius = 2900;
     const sx = Math.sin(azimuth) * Math.cos(Math.max(-0.2, sunElev * 0.9)) * radius;
     const sy = Math.max(180, Math.sin(Math.max(0.1, sunElev)) * radius);
-    const sz = Math.cos(azimuth) * 950 + 500;
+    const sz = Math.cos(azimuth) * 1250 + 660;
 
     // Tighten shadow frustum dynamically around camera focus (snapped to texel grid to prevent shimmer)
-    const halfSize = THREE.MathUtils.clamp(cameraDist * 0.95, 320, 2450);
+    const halfSize = THREE.MathUtils.clamp(cameraDist * 0.95, 320, 3200);
     const texelSize = (halfSize * 2) / QUALITY.shadowMap;
     const rawTx = focusTarget ? focusTarget.x : 0;
     const rawTz = focusTarget ? focusTarget.z : 0;
@@ -763,7 +759,7 @@ void main() {
     cumulusMat.opacity = (0.35 + dayFactor * (liveCumulusOp - 0.35)) * (1 - nightFactor * 0.55);
     for (const item of cumulusClusters) {
       item.cluster.position.x += item.speed * windFactor * dt;
-      if (item.cluster.position.x > 2400) item.cluster.position.x = -2400;
+      if (item.cluster.position.x > 3300) item.cluster.position.x = -2400;
     }
 
     scene.background.copy(tmpHorizon);
@@ -791,7 +787,7 @@ void main() {
         let rx = arr[i] + windDx;
         let ry = arr[i + 1] - dy;
         const rz = arr[i + 2];
-        if (rx > rainHalfW) rx = -rainHalfW;
+        if (rx > MAP.maxX) rx = MAP.minX;
         if (ry < 0) ry = 540;
         arr[i] = rx;
         arr[i + 1] = ry;

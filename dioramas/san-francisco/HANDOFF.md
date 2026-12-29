@@ -1,5 +1,14 @@
 # San Francisco Diorama — Handoff
 
+## Bigger map and longer Bay Bridge (2026-12-29)
+
+- **Map:** 0.9 km more bay to the north and to the east, now 4.5 × 5.1 km. `CENTER` stays where it was, so nothing moved and old share links still work, but the slab is no longer centred on 0. Use `MAP`, `inMap`, `clampX` and `clampZ` from `js/config.js`, never half the width. The same box is in `scripts/fetch_sf_data.py`; `qa_geometry.py` checks that `MAP` and `data/terrain.json` agree.
+- **Bay Bridge:** both towers of the first span stand at their mapped places, and the deck and cables run to the center anchorage at the edge of the map.
+- **South Beach Harbor:** `js/south_beach.js`. Docks and breakwater follow OpenStreetMap lines; the finger docks and boats are spaced evenly, not mapped one by one.
+- **Weak:** the new water is flat seabed, with no real depths. Three more sailboats cross it on an ordinary day.
+- **Home page:** cutouts, cover and both link previews are new. The model now fills less of the picture, because there is more water.
+- **Metrics:** opening view 1,085 calls and 2.80 M triangles (before: 1,059 and 2.71 M, already above the limits); lite 1,085 and 2.20 M (before 2.12 M). Download 3.76 MB (before 3.75 MB).
+
 ## Empty places filled (2026-12-29)
 
 - **Cause:** `fetch_sf_data.py` asked OpenStreetMap only for building ways. Buildings drawn as relations were left out, Oracle Park and the Palace Hotel among them. The script now asks for both.

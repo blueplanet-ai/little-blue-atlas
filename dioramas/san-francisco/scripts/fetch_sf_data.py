@@ -14,16 +14,17 @@ import urllib.request
 import zlib
 from pathlib import Path
 
-# Expanded San Francisco bounding box (~3.56 km E-W x ~4.16 km N-S)
+# San Francisco bounding box (~4.45 km E-W x ~5.07 km N-S). Keep it the same as MAP in js/config.js
 # Covers SF City Hall / Civic Center (south margin past Davies Symphony Hall), full Pier 39 & Pier 45, Ghirardelli Square & Aquatic Park
 BBOX = {
     "south": 37.7754,
-    "north": 37.8128,
+    "north": 37.820968,
     "west": -122.4270,
-    "east": -122.3865,
+    "east": -122.376375,
 }
-CENTER_LAT = (BBOX["south"] + BBOX["north"]) / 2.0
-CENTER_LON = (BBOX["west"] + BBOX["east"]) / 2.0
+# x = 0, z = 0 of the model. It is not the middle of the map: the map later grew north and east, and this must never move
+CENTER_LAT = 37.7941
+CENTER_LON = -122.40675
 
 M_PER_DEG_LAT = 111320.0
 M_PER_DEG_LON = 111320.0 * math.cos(math.radians(CENTER_LAT))
@@ -133,7 +134,7 @@ def decode_png_rgb(raw: bytes):
     return width, height, bpp, out
 
 
-def fetch_terrain(grid_x: int = 149, grid_z: int = 175, zoom: int = 14):
+def fetch_terrain(grid_x: int = 186, grid_z: int = 213, zoom: int = 14):
     out_path = OUT_DIR / "terrain.json"
     print(f"[1/3] Fetching Terrarium elevation tiles (z={zoom})...")
     tx_min_f, ty_min_f = deg2tile_float(BBOX["north"], BBOX["west"], zoom)
@@ -167,6 +168,10 @@ def fetch_terrain(grid_x: int = 149, grid_z: int = 175, zoom: int = 14):
             u = ix / (grid_x - 1)
             lon = BBOX["west"] + u * (BBOX["east"] - BBOX["west"])
             h = max(-2.0, sample_elev(lat, lon))
+            # Out in the bay the readings are ships and the bridge. The only land there is the China Basin shore
+            x, z = latlon_to_xz(lat, lon)
+            if (x > 1781.4 or z < -2081.8) and not (z > 1180 and x < 1990):
+                h = -2.0
             h_r = round(h, 2)
             heights.append(h_r)
             min_h = min(min_h, h_r)
@@ -177,6 +182,8 @@ def fetch_terrain(grid_x: int = 149, grid_z: int = 175, zoom: int = 14):
         "center": {"lat": CENTER_LAT, "lon": CENTER_LON},
         "width_m": round(WIDTH_M, 1),
         "depth_m": round(DEPTH_M, 1),
+        "min_x": latlon_to_xz(BBOX["north"], BBOX["west"])[0],
+        "min_z": latlon_to_xz(BBOX["north"], BBOX["west"])[1],
         "grid_x": grid_x,
         "grid_z": grid_z,
         "min_elev": min_h,

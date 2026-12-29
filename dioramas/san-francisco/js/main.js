@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { inMap } from './config.js';
+import { buildSouthBeachHarbor } from './south_beach.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
@@ -79,7 +80,7 @@ async function boot() {
     container.appendChild(renderer.domElement);
 
     // Build shared spatial indices once for pedestrians, street details & trees
-    const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
+    const inBounds = (x, z) => inMap(x, z, 4);
     const roadIndex = createRoadIndex(roadsData, inBounds);
     // The freeway is raised (freeway.js), so it is no longer a street. The index above still keeps trees and people off its line
     for (const road of roadsData.roads) if (road.f) road.p = [];
@@ -110,6 +111,8 @@ async function boot() {
     const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, { freewayData, buildingIndex });
     scene.add(transit.group);
     scene.add(buildLots(lotsData, terrain.getElevation, { roadIndex, buildingIndex, pierIndex }).group);
+
+    scene.add(buildSouthBeachHarbor());
 
     // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any
     const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals, transit.traffic);
