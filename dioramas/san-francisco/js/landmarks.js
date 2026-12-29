@@ -1635,32 +1635,34 @@ totalEmissiveRadiance = ledCol * louverMod * litAmt * uGain;`
     }
     coit.add(ribInst);
 
-    // Recessed 3-bay arched observation loggia (8 piers framing open glowing arches!)
-    const loggiaBase = new THREE.Mesh(new THREE.CylinderGeometry(7.35, 7.0, 1.2, 24), trimConcreteMat);
-    loggiaBase.position.y = 65.2;
-    const loggiaCore = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 6.2, 20), winGlowMat);
-    loggiaCore.position.y = 68.8;
-    coit.add(loggiaBase, loggiaCore);
-
-    const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.5, 6.4, 1.6), trimConcreteMat, 8);
+    // Observation level: tall arches, a row of small square windows, then arches open to the sky
+    const crownRing = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, 0.7, 28), trimConcreteMat);
+    crownRing.position.y = 65.2;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(6.9, 7.1, 12.2, 28), concreteMat);
+    crown.position.y = 71.4;
+    crown.castShadow = true;
+    const crownLip = new THREE.Mesh(new THREE.CylinderGeometry(7.15, 7.0, 0.6, 28), trimConcreteMat);
+    crownLip.position.y = 77.7;
+    coit.add(crownRing, crown, crownLip);
+    const tallArch = createArchGeometry(2.3, 5.6, 0.5);
+    const skyArch = createArchGeometry(2.3, 2.9, 0.5);
+    const smallWin = new THREE.BoxGeometry(0.62, 0.85, 0.5);
     for (let p = 0; p < 8; p++) {
       const a = (p / 8) * Math.PI * 2;
-      dummy.position.set(Math.cos(a) * 6.3, 68.8, Math.sin(a) * 6.3);
-      dummy.rotation.set(0, -a, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      pierInst.setMatrixAt(p, dummy.matrix);
+      const face = new THREE.Group();
+      face.rotation.y = a;
+      const lower = new THREE.Mesh(tallArch, winGlowMat);
+      lower.position.set(0, 65.7, 6.72);
+      const upper = new THREE.Mesh(skyArch, shadowMat);
+      upper.position.set(0, 74.0, 6.62);
+      face.add(lower, upper);
+      for (const o of [-0.95, 0, 0.95]) {
+        const w = new THREE.Mesh(smallWin, shadowMat);
+        w.position.set(o, 72.7, 6.85);
+        face.add(w);
+      }
+      coit.add(face);
     }
-    coit.add(pierInst);
-
-    // Stepped 3-tier Art Deco crown parapet
-    const crown1 = new THREE.Mesh(new THREE.CylinderGeometry(7.3, 7.3, 2.2, 24), trimConcreteMat);
-    crown1.position.y = 72.8;
-    const crown2 = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.6, 2.2, 24), concreteMat);
-    crown2.position.y = 75.0;
-    const crown3 = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.2, 1.6, 24), trimConcreteMat);
-    crown3.position.y = 76.9;
-    coit.add(crown1, crown2, crown3);
 
     // Warm-white twinkling fairy-light accents across Pioneer Park's 10 cypress trees (Christmas)
     const coitXmas = new THREE.Group();
@@ -3618,6 +3620,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     const { diffuseTex: gcDiffuse, emissiveTex: gcEmissive, bumpTex: gcBump } = createGothicStoneTexture();
     const cathedralStoneMat = new THREE.MeshStandardMaterial({
+      color: 0xc2b498,
       map: gcDiffuse,
       bumpMap: gcBump,
       bumpScale: 0.28,
@@ -3630,8 +3633,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: cathedralStoneMat, max: 0.65 });
     uplightMaterials.push({ mat: cathedralStoneMat, baseMax: 0.65 });
 
-    const trimStoneMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.74 });
-    const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0x5c8b7f, roughness: 0.52, metalness: 0.25 });
+    const trimStoneMat = new THREE.MeshStandardMaterial({ color: 0xafa288, roughness: 0.8 });
+    const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0x73736f, roughness: 0.74, metalness: 0.08 });
+    const spireMat = new THREE.MeshStandardMaterial({ color: 0x3f4743, roughness: 0.66, metalness: 0.2 });
     const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xc89b4b, roughness: 0.32, metalness: 0.72 });
     const louverMat = new THREE.MeshStandardMaterial({ color: 0x2f3b44, roughness: 0.65 });
 
@@ -3670,9 +3674,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     gc.add(naveRoof, transRoof);
 
     // Slender crossing fleche / spire + gilded finial
-    const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 7.5, 8), copperRoofMat);
+    const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 7.5, 8), spireMat);
     spireBase.position.set(-2, 35.8, 0);
-    const spireCone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 16.5, 8), copperRoofMat);
+    const spireCone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 16.5, 8), spireMat);
     spireCone.position.set(-2, 47.8, 0);
     spireCone.castShadow = true;
     const finial = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), bronzeMat);
@@ -3699,7 +3703,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const towerGeo = new THREE.BoxGeometry(10, 48, 10);
     const capGeo = new THREE.BoxGeometry(11.0, 1.8, 11.0);
     const bandGeo = new THREE.BoxGeometry(10.6, 1.1, 10.6);
-    const pinInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.85, 5.5, 6), trimStoneMat, 8);
+    const pinInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.8, 2.6, 6), trimStoneMat, 8);
     let pi = 0;
 
     for (const tz of [-8.5, 8.5]) {
@@ -3710,22 +3714,25 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       cap.position.set(28, 48.2, tz);
       gc.add(tower, cap);
 
-      for (const by of [18, 30, 40]) {
+      for (const by of [18, 34, 46.4]) {
         const band = new THREE.Mesh(bandGeo, trimStoneMat);
         band.position.set(28, by, tz);
         gc.add(band);
       }
 
       // Louvered arched belfry openings on 3 exposed faces
-      const belfryX = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.2, 4.4), louverMat);
-      belfryX.position.set(33.0, 42.2, tz);
-      const belfrySide = new THREE.Mesh(new THREE.BoxGeometry(4.4, 7.2, 0.5), louverMat);
-      belfrySide.position.set(28, 42.2, tz + (tz > 0 ? 5.0 : -5.0));
-      gc.add(belfryX, belfrySide);
+      for (const o of [-1.9, 1.9]) {
+        const front = new THREE.Mesh(createArchGeometry(2.4, 9.4, 0.5, true), louverMat);
+        front.rotation.y = Math.PI / 2;
+        front.position.set(32.85, 36.2, tz + o);
+        const flank = new THREE.Mesh(createArchGeometry(2.4, 9.4, 0.5, true), louverMat);
+        flank.position.set(28 + o, 36.2, tz > 0 ? tz + 4.85 : tz - 5.35);
+        gc.add(front, flank);
+      }
 
       for (const cx of [-4.2, 4.2]) {
         for (const cz of [-4.2, 4.2]) {
-          dummy.position.set(28 + cx, 51.6, tz + cz);
+          dummy.position.set(28 + cx, 50.3, tz + cz);
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
@@ -3744,6 +3751,14 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     sideGateL.position.set(31.7, 2.8, -3.9);
     const sideGateR = sideGateL.clone();
     sideGateR.position.z = 3.9;
+    // Pointed arches stepping in around the gates
+    for (const [w, h, x, mat] of [[9.6, 11.6, 31.5, trimStoneMat], [7.4, 10.0, 31.72, louverMat]]) {
+      const arch = new THREE.Mesh(createArchGeometry(w, h, 0.6, true), mat);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(x, 0.2, 0);
+      gc.add(arch);
+    }
+    mainGate.position.x = 32.2;
     gc.add(portalRecess, mainGate, sideGateL, sideGateR);
 
     const roseTex = createRoseWindowTexture();
@@ -4187,9 +4202,24 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     dCol.castShadow = true;
     const dCap = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.25, 1.8, 12), graniteMat);
     dCap.position.y = deweyTop + 26.7;
-    const dNike = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.6, 8), goldMat);
-    dNike.position.y = deweyTop + 29.3;
-    dBaseGroup.add(centerRing, innerRing, dPlinth, dSub, dCol, dCap, dNike);
+    // Bronze Victory on one foot, a trident in one raised hand and a wreath in the other
+    const victoryMat = new THREE.MeshStandardMaterial({ color: 0x4d6157, roughness: 0.6, metalness: 0.35 });
+    const victory = new THREE.Group();
+    victory.position.y = deweyTop + 27.6;
+    const addVictory = (geo, vx, vy, tilt = 0) => {
+      const m = new THREE.Mesh(geo, victoryMat);
+      m.position.set(vx, vy, 0);
+      m.rotation.z = tilt;
+      victory.add(m);
+    };
+    addVictory(new THREE.ConeGeometry(0.62, 2.0, 8), 0, 1.0);
+    addVictory(new THREE.CylinderGeometry(0.34, 0.24, 1.0, 8), 0, 2.1);
+    addVictory(new THREE.SphereGeometry(0.24, 8, 6), 0, 2.85);
+    addVictory(new THREE.CylinderGeometry(0.08, 0.1, 1.3, 5), 0.55, 2.9, -0.8);
+    addVictory(new THREE.CylinderGeometry(0.08, 0.1, 1.2, 5), -0.55, 2.75, 1.0);
+    addVictory(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), 1.0, 3.4);
+    addVictory(new THREE.TorusGeometry(0.28, 0.07, 5, 12), -1.15, 3.2);
+    dBaseGroup.add(centerRing, innerRing, dPlinth, dSub, dCol, dCap, victory);
     usq.add(dBaseGroup);
 
     // 4 Corner terraced palm & boxwood lawn beds seated cleanly at each corner's exact elevation
@@ -4388,8 +4418,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     const graniteWarmGrayMat = new THREE.MeshStandardMaterial({ color: 0x8f8a82, roughness: 0.68 });
     const roseCheckerPair = makeWindowGridTex('#c49880', '#334657', '#ffdc9e', 4, 4, 0.44, 0.50, true);
     const macysGridPair = makeWindowGridTex('#d2c5ae', '#2e4154', '#ffe09c', 5, 4, 0.52, 0.54, false);
-    const stFrancisGridPair = makeWindowGridTex('#d1bfa0', '#2b3c4f', '#ffd88e', 5, 4, 0.42, 0.58, false);
-    const stFrancisTowerPair = makeWindowGridTex('#7f7262', '#263a4f', '#ffe1a4', 6, 4, 0.64, 0.62, false);
+    const stFrancisGridPair = makeWindowGridTex('#8a8272', '#23292e', '#ffd88e', 5, 4, 0.36, 0.52, false);
+    const stFrancisTowerPair = makeWindowGridTex('#a39a8b', '#24282c', '#ffe1a4', 6, 4, 0.5, 0.7, false);
     const saksGridPair = makeWindowGridTex('#cec0a8', '#333f4a', '#ffdca0', 4, 4, 0.28, 0.46, false);
     const tiffanyGridPair = makeWindowGridTex('#8c8780', '#26384a', '#ffe2ad', 5, 4, 0.62, 0.54, false);
     const beaconBrickPair = makeWindowGridTex('#bc946d', '#2b3a4a', '#ffda92', 5, 4, 0.46, 0.56, false);
@@ -4490,21 +4520,24 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
       const histMat = makeBoxFacadeMat(stFrancisGridPair, 3.0, 2.5, 0.74, 0.08, 0.85);
       const towerMat = makeBoxFacadeMat(stFrancisTowerPair, 3.5, 6.0, 0.36, 0.42, 0.95);
-      const sfBaseMat = new THREE.MeshStandardMaterial({ color: 0xbcae96, roughness: 0.76 });
+      const sfBaseMat = new THREE.MeshStandardMaterial({ color: 0x7c7464, roughness: 0.82 });
+      const sfCorniceMat = new THREE.MeshStandardMaterial({ color: 0x968d7b, roughness: 0.8 });
 
       // 1904/1913 Beaux-Arts Landmark Building (east half facing Powell St cable cars — distinct E-shaped wings & dark slate roofs!)
       const histSpine = makeGroundedBox(18, 48, 76, 0, maxE, 9, histMat, roofSlateMat);
       histSpine.position.x = 17;
       wsf.add(histSpine);
-      const spCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 77.6), limestoneCreamMat);
+      const spCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 77.6), sfCorniceMat);
       spCornice.position.set(17, maxE + 46.8, 0);
       wsf.add(spCornice);
       for (const wz of [-28, 0, 28]) {
         const wing = makeGroundedBox(18, 48, 20, 0, maxE, 9, histMat, roofSlateMat);
         wing.position.set(34, wing.position.y, wz);
-        const wCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 21.6), limestoneCreamMat);
+        const wCornice = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.8, 21.6), sfCorniceMat);
         wCornice.position.set(34, maxE + 46.8, wz);
-        wsf.add(wing, wCornice);
+        const wBand = new THREE.Mesh(new THREE.BoxGeometry(18.9, 0.9, 20.9), sfCorniceMat);
+        wBand.position.set(34, maxE + 39.4, wz);
+        wsf.add(wing, wCornice, wBand);
       }
       // Rusticated 2-story limestone base with proud +0.9 m ledge (zero z-fighting!)
       const sfPodium = makeGroundedBox(37.4, 8.2, 79.4, 0, maxE, 9, sfBaseMat);
@@ -5112,9 +5145,9 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     // Keyed `${oldIdx}_${rainbowIdx}` so non-Pride themes keep the exact 2-color alternation while Pride shows 6 distinct bands
     for (const key of ['0_0', '1_1', '0_2', '1_3', '0_4', '1_5', '0_5']) {
       const mat = new THREE.MeshStandardMaterial({
-        color: 0x26384a,
-        roughness: 0.24,
-        metalness: 0.45,
+        color: 0x2b3238,
+        roughness: 0.34,
+        metalness: 0.12,
         emissive: 0xffdc96,
         emissiveIntensity: 0.0,
       });
@@ -5139,7 +5172,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
     nightMaterials.push({ mat: chCourtGlowMat, max: 0.78 });
 
     const goldRibMat = new THREE.MeshStandardMaterial({ color: 0xe6be4d, roughness: 0.24, metalness: 0.88 });
-    const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x35424e, roughness: 0.56, metalness: 0.18 });
+    const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x62665f, roughness: 0.78, metalness: 0.05 });
     const bronzeRoofMat = new THREE.MeshStandardMaterial({ color: 0x43484c, roughness: 0.50, metalness: 0.32 });
     const granitePlinthMat = new THREE.MeshStandardMaterial({ color: 0x9b958b, roughness: 0.84 });
     const lawnMat = new THREE.MeshStandardMaterial({ color: 0x5c914b, roughness: 0.90 });
@@ -5336,6 +5369,15 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       }
     }
 
+    // Upper and lower windows with a stone panel between them, and a bar down the middle
+    const addWindowBars = (parent, px, py, pz, w, h, alongZ) => {
+      for (const [bw, bh, dy] of [[w, 1.5, h * 0.14], [0.32, h, 0], [w, 0.3, -h * 0.2]]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(alongZ ? 0.24 : bw, bh, alongZ ? bw : 0.24), chStoneBase);
+        bar.position.set(px, py + dy, pz);
+        parent.add(bar);
+      }
+    };
+
     // East (Polk St) & West (Van Ness Ave): 8 deep recessed wing bays + 3 central portico bays behind freestanding fluted Corinthian columns
     const wingBaySpec = [
       [-48.0, '0_0'], [-40.8, '1_1'], [-33.6, '1_1'], [-26.4, '0_2'],
@@ -5351,6 +5393,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         const dormer = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.4, 2.6), chArcadeMat);
         dormer.position.set(side * 43.3, 26.4, wz);
         ch.add(bay, groundArch, dormer);
+        addWindowBars(ch, side * 43.72, 18.0, wz, 4.8, 13.8, true);
         // Freestanding paired Corinthian columns flanking each recessed bay
         for (const off of [-3.0, 3.0]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.64, 15.8, 8), chStoneBase);
@@ -5362,9 +5405,11 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       for (const [wz, matKey] of centerBaySpec) {
         const bay = new THREE.Mesh(new THREE.BoxGeometry(0.9, 14.8, 5.8), chBayMats.get(matKey));
         bay.position.set(side * 43.4, 18.4, wz);
-        const portal = new THREE.Mesh(new THREE.BoxGeometry(1.0, 6.4, 5.2), chArcadeMat);
-        portal.position.set(side * 43.8, 5.5, wz);
+        const portal = new THREE.Mesh(createArchGeometry(5.0, 6.8, 1.0), chArcadeMat);
+        portal.rotation.y = Math.PI / 2;
+        portal.position.set(side * 43.8 - 0.5, 2.3, wz);
         ch.add(bay, portal);
+        addWindowBars(ch, side * 43.92, 18.4, wz, 5.8, 14.8, true);
       }
     }
 
@@ -5377,6 +5422,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         const gWin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 4.4, 0.9), chArcadeMat);
         gWin.position.set(wx, 5.4, sideZ * 59.7);
         ch.add(bay, gWin);
+        addWindowBars(ch, wx, 18.0, sideZ * 59.72, 7.2, 13.8, false);
         for (const off of [-4.6, 4.6]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.64, 15.8, 8), chStoneBase);
           col.position.set(wx + off, 18.2, sideZ * 60.3);
@@ -5398,7 +5444,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const pediment = new THREE.Mesh(pedGeo, chStoneBase);
       pediment.position.set(side * 46.2, 31.75, 0);
       // Bronze/gold allegorical relief crest centered on each tympanum
-      const relief = new THREE.Mesh(new THREE.CircleGeometry(2.6, 12), goldRibMat);
+      const relief = new THREE.Mesh(new THREE.CircleGeometry(2.6, 12), granitePlinthMat);
       relief.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
       relief.position.set(side * 50.9, 31.2, 0);
       ch.add(porticoBase, entablature, pediment, relief);
@@ -7522,6 +7568,24 @@ function createSandstoneTexture() {
   bumpMap.anisotropy = 4;
 
   return { map, bumpMap };
+}
+
+/** A round or pointed arch standing on y = 0, `d` deep towards +z. */
+function createArchGeometry(w, h, d, pointed = false) {
+  const r = w / 2;
+  const spring = h - (pointed ? r * 1.5 : r);
+  const shape = new THREE.Shape();
+  shape.moveTo(-r, 0);
+  shape.lineTo(r, 0);
+  shape.lineTo(r, spring);
+  if (pointed) {
+    shape.quadraticCurveTo(r * 0.92, spring + r * 0.95, 0, h);
+    shape.quadraticCurveTo(-r * 0.92, spring + r * 0.95, -r, spring);
+  } else {
+    shape.absarc(0, spring, r, 0, Math.PI, false);
+  }
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 6 });
 }
 
 /** The two short ends of the Ferry Building: three arches and pilasters each, like the long sides. */

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
+import { towerStyle, PATTERN } from './tower_styles.js';
 import { LANDMARKS, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 const ILLUSTRATED_STYLE_FILES = {
@@ -729,6 +730,11 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const bucket = wallBuckets[style];
 
     const isHR = isHighRiseStyle(style);
+    const seed = Math.floor(seeded(i, 71, 83) * 1000) / 1000;
+    const tower = isHR ? towerStyle(b.n, style, seed) : { pattern: PATTERN.PAINTED, stone: null, glass: 0, stepped: false };
+    if (tower.stone !== null) tint.setHex(tower.stone);
+    // The shader reads the pattern from the units and the glass from the tens
+    const pattern = tower.pattern + tower.glass * 10;
     const bays = useIll ? (isHR ? 6 : 4) : (isHR ? 8 : 6);
     const floors = useIll ? (isHR ? 6 : 4) : 8;
     const uScale = useIll ? (isHR ? 1 / 21.6 : 1 / 14.4) : (isHR ? 1 / 20.8 : 1 / 18.0);
@@ -740,8 +746,6 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const vTopUV = isKiosk ? 0.25 : vOff + vTop;
     const hBot = yBot - effectiveBase;
     const hTop = yRim - effectiveBase;
-    const seed = Math.floor(seeded(i, 71, 83) * 1000) / 1000;
-    const pattern = isHR ? pickFacadePattern(b, style, seed) : 0;
     // Shops and lobbies at street level, except on houses, piers and booths
     const streetFront = isKiosk || style === 0 || style === 4 ? 0 : (height >= 42 ? 6.2 : 4.2);
 
@@ -909,10 +913,10 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       ordered.length >= 4 &&
       ordered.length <= 16 &&
       holes.length === 0 &&
-      (style === 9 ? seeded(i, 41, 53) < 0.72 : ordered.length <= 10)
+      (tower.stepped || ordered.length <= 10)
     ) {
       // Art Deco towers step back; the others carry a low plant room, as the real ones do
-      const stepped = style === 9;
+      const { stepped } = tower;
       const crownScale = (stepped ? 0.66 : 0.52) + seeded(i, 43, 59) * 0.12;
       const crownH = stepped ? 6.0 + seeded(i, 47, 61) * 8.5 : 3.6 + seeded(i, 47, 61) * 2.4;
       const cPts = new Array(ordered.length);
@@ -968,7 +972,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
             0, chBotAttr, cd,  edgeLen, chBotAttr, cd,  edgeLen, chTopAttr, 0,
             0, chBotAttr, cd,  edgeLen, chTopAttr, 0,   0, chTopAttr, 0
           );
-          for (let q = 0; q < 6; q++) bucket.kind.push(edgeLen, 0, stepped ? pattern : 4, seed);
+          for (let q = 0; q < 6; q++) bucket.kind.push(edgeLen, 0, stepped ? pattern : PATTERN.LOUVRES, seed);
 
           if (edgeLen > 1.2) {
             const rimW = Math.min(0.45, Math.min(cSpanX, cSpanZ) * 0.1);
@@ -1438,16 +1442,6 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
   return { group, builtCount, updateNightLights, setAppearance };
 }
 
-/** 0 keeps the painted facade, 1 tall piers, 2 ribbon windows, 3 dark curtain wall, 4 louvred plant room. */
-function pickFacadePattern(b, style, seed) {
-  const n = (b.n || '').toLowerCase();
-  if (n.includes('embarcadero center')) return 1;
-  if (style === 9 || style === 6) return seed < 0.5 ? 1 : 0;
-  if (style === 7) return seed < 0.36 ? 1 : seed < 0.68 ? 2 : 0;
-  if (style === 8) return seed < 0.4 ? 0 : seed < 0.7 ? 3 : 1;
-  return seed < 0.4 ? 3 : seed < 0.65 ? 2 : 0;
-}
-
 /** Plant, ducts, vents and stair huts, each placed wholly on the roof and square to its longest wall. */
 function addRoofKit(out, rec, keepClear, i) {
   const { ordered, holes, edges, cx, cz, minX, maxX, minZ, maxZ, yTop, area } = rec;
@@ -1668,17 +1662,16 @@ float paneMask = 0.0;
 #ifdef USE_ROUGHNESSMAP
   paneMask = texture2D( roughnessMap, vRoughnessMapUv ).b;
 #endif
-float pat = floor( vKind.z + 0.5 );
-vec3 wallTone = vColor * uWallTone;
-// Stone, concrete and metal seen downtown: white, sand, grey, buff, bronze
+float code = floor( vKind.z + 0.5 );
+float glassKind = floor( code / 10.0 );
+float pat = code - glassKind * 10.0;
+vec3 wallTone = pat > 0.5 ? vColor : vColor * uWallTone;
 if ( pat > 0.5 ) {
-  float tone = fract( bSeed * 7.31 );
-  vec3 stone = tone < 0.26 ? vec3( 0.70, 0.68, 0.63 ) : tone < 0.48 ? vec3( 0.56, 0.49, 0.38 ) : tone < 0.70 ? vec3( 0.47, 0.48, 0.48 ) : tone < 0.86 ? vec3( 0.61, 0.55, 0.45 ) : vec3( 0.20, 0.155, 0.125 );
-  wallTone = mix( stone, wallTone, 0.25 );
-}
-if ( pat > 0.5 ) {
-  float hue = fract( bSeed * 13.7 );
-  vec3 glassTone = hue < 0.35 ? vec3( 0.045, 0.085, 0.125 ) : hue < 0.65 ? vec3( 0.05, 0.10, 0.105 ) : hue < 0.85 ? vec3( 0.10, 0.17, 0.22 ) : vec3( 0.085, 0.07, 0.055 );
+  vec3 glassTone = glassKind < 0.5 ? vec3( 0.035, 0.055, 0.075 )
+    : glassKind < 1.5 ? vec3( 0.045, 0.095, 0.10 )
+    : glassKind < 2.5 ? vec3( 0.14, 0.22, 0.27 )
+    : glassKind < 3.5 ? vec3( 0.075, 0.06, 0.048 )
+    : glassKind < 4.5 ? vec3( 0.06, 0.16, 0.165 ) : vec3( 0.06, 0.13, 0.21 );
   glassTone *= mix( 1.0, 0.72 + 0.6 * room, near1 );
   float glass;
   vec3 solid = wallTone;
@@ -1691,8 +1684,20 @@ if ( pat > 0.5 ) {
     glassTone = mix( glassTone, glassTone * 1.9, stripe( fract( cellF.x * 2.0 ), 0.0, 0.07, gridW.x * 2.0 ) );
   } else if ( pat < 3.5 ) { // dark curtain wall
     glass = 1.0 - 0.75 * max( stripe( cellF.y, 0.0, 0.06, gridW.y ), stripe( fract( cellF.x * 2.0 ), 0.0, 0.07, gridW.x * 2.0 ) );
-    solid = mix( vec3( 0.20, 0.23, 0.25 ), vec3( 0.42, 0.45, 0.46 ), bSeed );
+    solid = wallTone;
     glassTone = mix( glassTone * 1.15, glassTone * 0.72, stripe( cellF.y, 0.06, 0.30, gridW.y ) );
+  } else if ( pat > 4.5 && pat < 5.5 ) { // square windows in a solid wall
+    glass = stripe( cellF.x, 0.18, 0.82, gridW.x ) * stripe( cellF.y, 0.26, 0.82, gridW.y );
+    solid = wallTone * mix( 1.0, 0.82, stripe( cellF.y, 0.82, 0.88, gridW.y ) );
+  } else if ( pat > 5.5 && pat < 6.5 ) { // thin ribs, lobby to roof
+    glass = 1.0 - stripe( fract( cellF.x * 2.0 ), 0.0, 0.46, gridW.x * 2.0 );
+    glassTone = mix( glassTone, wallTone * 0.34, stripe( cellF.y, 0.0, 0.24, gridW.y ) );
+  } else if ( pat > 6.5 ) { // diagonal steel in front of the glass
+    vec2 brace = vec2( vFacade.x / 14.4 + vFacade.z / 28.8, vFacade.x / 14.4 - vFacade.z / 28.8 );
+    vec2 bw = fwidth( brace ) * 1.1 + 1e-3;
+    float steel = max( stripe( fract( brace.x ), 0.0, 0.09, bw.x ), stripe( fract( brace.y ), 0.0, 0.09, bw.y ) );
+    steel = max( steel, 0.7 * stripe( cellF.y, 0.0, 0.2, gridW.y ) );
+    glass = 1.0 - steel;
   } else {                  // louvred plant room
     glass = 0.0;
     float lW = fwidth( vFacade.y * 1.6 ) * 0.75 + 1e-3;
@@ -1703,7 +1708,7 @@ if ( pat > 0.5 ) {
   // Lit offices, drawn cleanly instead of read from the painted sheet. Far away they settle on the average
   float litRow = 0.16 + 0.34 * hash2( vec2( cellId.y, bSeed * 19.0 ) );
   float lit = mix( litRow, 1.0 - step( litRow, hash2( cellId * 1.7 + bSeed * 31.0 ) ), near1 );
-  float above = pat < 1.5 ? 1.0 - stripe( cellF.y, 0.0, 0.29, gridW.y ) : pat < 2.5 ? 1.0 : 1.0 - stripe( cellF.y, 0.0, 0.32, gridW.y );
+  float above = pat < 1.5 || pat > 5.5 ? 1.0 - stripe( cellF.y, 0.0, 0.29, gridW.y ) : pat < 2.5 || pat > 4.5 ? 1.0 : 1.0 - stripe( cellF.y, 0.0, 0.32, gridW.y );
   facadeRooms = mix( vec3( 1.0, 0.74, 0.42 ), vec3( 0.84, 0.92, 1.0 ), step( 0.6, room ) * near1 + 0.4 * ( 1.0 - near1 ) ) * lit * glass * above * stripe( cellF.x, 0.05, 0.95, gridW.x ) * ( 0.35 + 0.45 * room );
   facadeKeep = 0.0;
   paneMask = 0.0;
@@ -1714,7 +1719,7 @@ if ( pat > 0.5 ) {
 facadeLit = mix( 1.0, step( 0.42, hash2( cellId * 1.7 + bSeed * 31.0 ) ) * 1.35, near1 );
 
 // Plant floor or cornice under the rim
-if ( pat < 3.5 ) {
+if ( pat < 3.5 || pat > 4.5 ) {
   float tall = step( 42.0, vFacade.y + vFacade.z );
   float bandH = mix( 1.1, 5.2, tall );
   float band = 1.0 - step1( bandH, vFacade.z, mW );
