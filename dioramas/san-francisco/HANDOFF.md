@@ -268,7 +268,7 @@ The call and triangle limits were already exceeded before this change.
 - **`js/weather.js` (new):** `readWeather()` turns an Open-Meteo report into a look (`KINDS`). It also makes the rain and snow, the wet ground and the lightning. `environment.js` eases towards that look in about two seconds and mixes it into the sky, sun, haze and sound cues.
 - **Sky and light:** overcast, fog, drizzle, rain, storm and snow close the sky with gray cloud. Sun, moon and stars go behind it. Live weather used to keep the theme's blue sky.
 - **Rain:** 9,000 streaks (4,500 in lite) in a box round the camera, falling the way the wind blows. It replaces 3,000 lines spread over the whole map. Drizzle and light, normal and heavy rain differ.
-- **Wet ground:** `createWetGround()` adds to the shaders of streets, sidewalks, piers, roofs, terrain and lawns, found by mesh name (`SOAKS`). A new ground mesh needs a name that matches. It runs after `scene.add(group)` and before the shaders compile.
+- **Wet ground:** `createWetGround()` adds to the shaders of streets, sidewalks, piers, roofs, terrain and lawns, found by mesh name (`SOAKS`, now in `environment.js`, because `weather.js` is the same file in every city). A new ground mesh needs a name that matches. It runs after `scene.add(group)` and before the shaders compile.
 - **Bay and windows:** `updateWater()` takes `gray`; `lamps` lights some windows and headlights on dark days.
 - **Storm:** one soft flash every 14 to 34 seconds, then thunder if Sound is on. No flash with Reduce Motion, and the rain hangs still.
 - **Labels:** snow codes said "Clear"; now light, normal and heavy snow and rain have names. Rain in the past hour with a dry sky now means wet streets, not falling rain.

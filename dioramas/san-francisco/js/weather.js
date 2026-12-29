@@ -3,7 +3,8 @@ import { isLite, prefersCalm } from './device.js';
 
 /**
  * Live weather: turns a weather report into a look, and holds what falls, what gets wet and the lightning.
- * environment.js mixes the look into the sky and the light.
+ * environment.js mixes the look into the sky and the light, and names the city's ground in `SOAKS`.
+ * The same file in every city.
  */
 
 // How each kind of weather looks. `gloom` is how dark the cloud cover is, `haze` thickens the distance,
@@ -36,8 +37,9 @@ function kindOf(code) {
   return { kind: 'dry', label: 'Clear', ico: 'sun', strength: 0, fog: 0 };
 }
 
-/** Reads the `current` part of an Open-Meteo report. */
-export function readWeather(current = {}) {
+/** Reads the `current` part of an Open-Meteo report. `windUnit` is one unit of its wind speed in m/s, km/h if left out. */
+export function readWeather(current = {}, windUnit = 1 / 3.6) {
+  if (!Number.isFinite(current.temperature_2m)) throw new Error('The weather report is empty');
   let type = kindOf(current.weather_code ?? 0);
   if (type.strength === 0 && typeof current.visibility === 'number' && current.visibility < 2500) type = kindOf(45);
   const cloudCover = THREE.MathUtils.clamp((current.cloud_cover ?? 25) / 100, 0, 1);
@@ -47,16 +49,16 @@ export function readWeather(current = {}) {
   if (type.kind === 'rain') look.gloom += (type.strength - 0.8) * 0.7;
   // It rained within the past hour: the streets are still wet
   if (type.strength === 0 && (current.precipitation ?? 0) > 0) look.wet = Math.max(look.wet, 0.6);
-  const mph = current.wind_speed_10m ?? 10;
+  const windMs = (current.wind_speed_10m ?? 0) * windUnit;
   const from = THREE.MathUtils.degToRad(current.wind_direction_10m ?? 270);
   return {
     ...type,
     ...look,
     cloudCover,
-    windSpeedMph: mph,
+    windMs,
     // Where the wind blows to: +x is east, +z is south
-    wind: { x: -Math.sin(from) * mph * 0.447, z: Math.cos(from) * mph * 0.447 },
-    tempF: Math.round(current.temperature_2m ?? 60),
+    wind: { x: -Math.sin(from) * windMs, z: Math.cos(from) * windMs },
+    temperature: Math.round(current.temperature_2m),
   };
 }
 
@@ -165,38 +167,35 @@ export function createPrecipitation() {
 
 // ---- Wet ground ----
 
-// How strongly each surface takes the rain: [how much darker, how much it mirrors the sky]
-const SOAKS = [
-  [/^OSM(RoadsTier|JunctionHubs|BendPads|Crosswalks)|^FreewayDeck|^Lot/, 0.42, 1],
-  [/^OSM(Sidewalks|Piers)|^AutoPierAprons|^FMarketIslandDecks/, 0.34, 0.75],
-  [/^BuildingRoofs/, 0.26, 0.45],
-  [/^TerrainMesh/, 0.26, 0.3],
-  [/^OSMParkLawns/, 0.34, 0],
-];
-
 /**
  * Lets streets, sidewalks, piers, roofs and lawns get wet or white without touching their colors,
  * which themes also change. Call it once, before the shaders are compiled.
+ * `soaks` lists [mesh or material names, how much darker, how much it mirrors the sky, how white snow makes it (1 if left out)].
  */
-export function createWetGround(scene) {
+export function createWetGround(scene, soaks) {
   const uniforms = { uWet: { value: 0 }, uSnow: { value: 0 }, uWetSky: { value: new THREE.Color() } };
   const done = new Set();
   scene.traverse((mesh) => {
     const material = mesh.material;
-    if (!mesh.isMesh || mesh.isInstancedMesh || !material?.isMeshStandardMaterial || done.has(material)) return;
-    const soak = SOAKS.find(([names]) => names.test(mesh.name));
+    if (!mesh.isMesh || !material?.isMeshStandardMaterial || done.has(material)) return;
+    const soak = soaks.find(([names]) => names.test(mesh.name) || names.test(material.name));
     if (!soak) return;
     done.add(material);
-    const [, darker, mirror] = soak;
+    const [, darker, mirror, white = 1] = soak;
     const before = material.onBeforeCompile;
-    const key = `wet-${darker}-${mirror}-${material.customProgramCacheKey()}`;
+    const key = `wet-${darker}-${mirror}-${white}-${material.customProgramCacheKey()}`;
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWetPos;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvWetPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+vec4 wetPos = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  wetPos = instanceMatrix * wetPos;
+#endif
+vWetPos = (modelMatrix * wetPos).xyz;`);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', /* glsl */ `#include <common>
 uniform float uWet, uSnow;
@@ -210,7 +209,7 @@ float wetNoise(vec2 p) {
 }`)
         .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
 diffuseColor.rgb *= 1.0 - uWet * ${darker.toFixed(2)};
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.88), uSnow * 0.55);`)
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.88), uSnow * ${(0.55 * white).toFixed(2)});`)
         .replace('#include <opaque_fragment>', /* glsl */ `if (uWet > 0.01) {
   float wetDist = distance(cameraPosition, vWetPos);
   float grazing = pow(1.0 - clamp((cameraPosition.y - vWetPos.y) / wetDist, 0.0, 1.0), 2.0);

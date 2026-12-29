@@ -6,6 +6,18 @@
 - **Weak:** a drag that starts on a landmark label does nothing, as with turning. Near the horizon the land moves slower than the pointer, on purpose.
 - **Not checked:** Safari, a real trackpad and a real phone.
 
+## Live weather you can see (Claude, 2026-12-29)
+San Francisco's live weather, now in Paris. Future cities copy it from here.
+- **`js/weather.js`:** the same file in every city. It reads the Open-Meteo report and makes the rain, snow, wet ground and lightning.
+- **`environment.js`:** `look` eases towards the report in about two seconds and is mixed into the sky, sun, haze, clouds and mist (`cover`, `gloom`, `gray...`). `SOAKS` lists what gets wet or white here, by mesh or material name: streets, pavements, roofs, gardens, lawns and trees. Landmark roofs share the material name `LandmarkRoof`. `createWetGround()` must run after everything is in the scene and before the shaders compile.
+- **`main.js`:** passes `gray` to the Seine and `lamps` to windows and headlights, so a dark day lights some of them.
+- **`terrain.js`:** `updateWater()` takes `gray`. **`ui.js`:** `readWeather()` replaces the old list of codes. **`sound.js`:** rain, and thunder after each flash.
+- Live weather shows only what really falls, so the Christmas theme's own snow stops while it is on.
+- **Checked** (Chromium, software WebGL, made-up reports): 13 weather codes on the button on desktop and in lite at 390 x 844, clear to snow by day and night, Christmas and spring themes, 1,500 moving frames with labels in a storm (one frame in 60 drawn), both rides in the rain or snow, Reduce Motion (rain hangs still, no flash), an empty report, thunder level (peak 0.5 of full scale).
+- **Not checked:** Safari, a real phone, a real graphics card, frame rates, a real rainy report, how rain and thunder sound to an ear.
+- **Weak:** landmark walls, terraces and bridge stone do not get wet or white. The people keep their clothes and carry no umbrellas.
+- **Opening view:** 262 calls and 2,240,335 triangles as before; at most 263 calls and 2,258,335 in a storm.
+
 ## Finished
 - **Map data pipeline (`scripts/fetch_data.py`, stdlib only):** Bakes 5.1 × 3.0 km (`48.8490..48.8760`, `2.2840..2.3535`) from Mapzen Terrarium elevation (10 m grid, integer decimetres, `28.5 m` river offset, Seine bed carved to `-2.0 m` from OSM water relations), **IGN BD TOPO® V3** (`BDTOPO_V3:batiment`, Licence Ouverte 2.0, `21,430` fetched / `20,003` slab-interior buildings with `2,257` open courtyard inner rings and `hauteur` gutter heights), and Overpass OSM roads, bridges, raised Métro track, parks with holes, water polygons, and trees.
 - **City fabric (`terrain.js`, `buildings.js`, `roads_transit.js`, `environment.js`, `street_details.js`, `pedestrians.js`):** Vertical stone quay walls, Parisian limestone strata skirt, Seine water shader, 5 procedural Haussmann/limestone facade styles with night-lit windows, 3D zinc mansard roofs with dormers and instanced chimneys, 20 modelled Seine bridges, joined-up streets with European white markings and right-hand traffic, garden paths and Paris streetlamps.

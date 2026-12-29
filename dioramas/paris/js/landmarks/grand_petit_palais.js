@@ -66,6 +66,7 @@ export function buildGrandPetitPalais(getElevation) {
     metalness: 0.58,
   });
   const slateMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x424e5a,
     roughness: 0.54,
     metalness: 0.30,

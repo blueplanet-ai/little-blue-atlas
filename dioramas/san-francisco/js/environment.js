@@ -6,6 +6,15 @@ import { SEASONS, APPEARANCES, inMap, latLonToXZ } from './config.js';
 import { buildThemes } from './themes.js';
 import { createLightning, createPrecipitation, createWetGround } from './weather.js';
 
+// How strongly each surface takes the rain: [how much darker, how much it mirrors the sky]
+const SOAKS = [
+  [/^OSM(RoadsTier|JunctionHubs|BendPads|Crosswalks)|^FreewayDeck|^Lot/, 0.42, 1],
+  [/^OSM(Sidewalks|Piers)|^AutoPierAprons|^FMarketIslandDecks/, 0.34, 0.75],
+  [/^BuildingRoofs/, 0.26, 0.45],
+  [/^TerrainMesh/, 0.26, 0.3],
+  [/^OSMParkLawns/, 0.34, 0],
+];
+
 /**
  * Bright architectural daylight rig, OSM park lawns,
  * multi-clustered lush botanical trees (filtered clear of roads & buildings),
@@ -546,7 +555,7 @@ void main() {
   group.add(themes.group);
 
   scene.add(group);
-  const wetGround = createWetGround(scene);
+  const wetGround = createWetGround(scene, SOAKS);
 
   let currentSeason = 'spring';
   let currentAppearance = 'normal';
@@ -770,7 +779,7 @@ void main() {
       ? THREE.MathUtils.clamp(0.12 + liveWeather.cloudCover * 0.85, 0.1, 0.97)
       : baseSky.cloudDensity;
     const windFactor = liveWeather
-      ? THREE.MathUtils.clamp(liveWeather.windSpeedMph / 10.0, 0.4, 3.2)
+      ? THREE.MathUtils.clamp(liveWeather.windMs / 4.47, 0.4, 3.2)
       : 1.0;
 
     tmpSunDir.set(sx, Math.sin(sunAngle) * radius, sz).normalize();

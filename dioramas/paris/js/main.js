@@ -117,7 +117,7 @@ async function boot() {
     const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex, terrainData.basins);
     scene.add(pedestrians.group);
 
-    // 7. Daylight rig, OSM parks & boulevard trees, mist, snow, leaves & 14 July fireworks
+    // 7. Daylight rig, OSM parks & boulevard trees, live weather, mist, snow, leaves & 14 July fireworks
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
       pathIndex,
@@ -149,7 +149,7 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, transit, getElevation: terrain.getElevation });
+    const sound = createSound({ camera, environment, transit, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
@@ -181,7 +181,7 @@ async function boot() {
       }
       controller.update(dt);
       controller.getFocusTarget(focusTarget);
-      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor } = environment.updateEnvironment(
+      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor, gray, lamps } = environment.updateEnvironment(
         state.timeHours,
         dt,
         focusTarget,
@@ -191,11 +191,11 @@ async function boot() {
       );
       const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1600) / 2800, 0, 1);
       renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.65);
-      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
-      buildings.updateNightLights(nightFactor);
+      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor, gray);
+      buildings.updateNightLights(lamps);
       landmarks.updateLandmarks(elapsed, nightFactor);
       streetDetails.updateStreetDetails(elapsed, nightFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor);
+      transit.updateTransit(dt, state.trafficPlaying, lamps);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();

@@ -3,6 +3,7 @@ import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js
 import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
+import { readWeather } from './weather.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -584,20 +585,6 @@ export function initUI(ctx) {
     });
   });
 
-  function mapWMOCode(code, visibilityM) {
-    if (code >= 95) return { ico: 'storm', cond: 'Thunderstorm', rain: 1.0, snow: 0.0, fog: 0.35, overcast: true };
-    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return { ico: 'cloud', cond: 'Snow', rain: 0.0, snow: 0.85, fog: 0.22, overcast: true };
-    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { ico: 'rain', cond: 'Rain', rain: 0.85, snow: 0.0, fog: 0.25, overcast: true };
-    if (code >= 51 && code <= 57) return { ico: 'rain', cond: 'Drizzle', rain: 0.42, snow: 0.0, fog: 0.22, overcast: true };
-    if (code === 45 || code === 48 || (typeof visibilityM === 'number' && visibilityM < 2500)) {
-      return { ico: 'fog', cond: 'Mist', rain: 0.0, snow: 0.0, fog: 0.55, overcast: true };
-    }
-    if (code === 3) return { ico: 'cloud', cond: 'Overcast', rain: 0.0, snow: 0.0, fog: 0.12, overcast: true };
-    if (code === 2) return { ico: 'partly', cond: 'Partly Cloudy', rain: 0.0, snow: 0.0, fog: 0.04, overcast: false };
-    if (code === 1) return { ico: 'partly', cond: 'Mostly Clear', rain: 0.0, snow: 0.0, fog: 0.0, overcast: false };
-    return { ico: 'sun', cond: 'Clear', rain: 0.0, snow: 0.0, fog: 0.0, overcast: false };
-  }
-
   function getParisDecimalHour() {
     try {
       const parts = new Intl.DateTimeFormat('en-GB', {
@@ -621,34 +608,24 @@ export function initUI(ctx) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const cur = data?.current || {};
-      const tempC = Math.round(cur.temperature_2m ?? 14);
-      const cloudCover = THREE.MathUtils.clamp((cur.cloud_cover ?? 25) / 100, 0, 1);
-      const windSpeedKmh = cur.wind_speed_10m ?? 12;
-      const info = mapWMOCode(cur.weather_code ?? 0, cur.visibility);
-
-      environment.setLiveWeather({
-        cloudCover,
-        rainIntensity: info.rain || ((cur.precipitation ?? 0) > 0 && !info.snow ? 0.55 : 0),
-        snowIntensity: info.snow,
-        fogOpacity: info.fog,
-        windSpeedKmh,
-        isOvercast: info.overcast || cloudCover > 0.78,
-        tempC,
-        condition: info.cond,
-      });
+      if (!liveWeatherActive) return; // turned off while the report was on its way
+      const weather = readWeather(cur);
+      environment.setLiveWeather(weather);
+      const now = `${weather.temperature}°C, ${weather.label.toLowerCase()}`;
 
       const parisHour = getParisDecimalHour();
       state.timePlaying = false;
       setIcon(btnTimePlay, 'play');
       setHour(parisHour);
 
-      setIcon(weatherIco, info.ico);
-      if (weatherLabel) weatherLabel.textContent = `${tempC}°C, ${info.cond.toLowerCase()}`;
+      setIcon(weatherIco, weather.ico);
+      if (weatherLabel) weatherLabel.textContent = now;
       if (btnLiveWeather) {
-        btnLiveWeather.title = `Paris now: ${tempC}°C, ${info.cond.toLowerCase()}, wind ${Math.round(windSpeedKmh)} km/h`;
+        btnLiveWeather.title = `Paris now: ${now}, wind ${Math.round(weather.windMs * 3.6)} km/h`;
       }
       refreshHudRects();
     } catch {
+      if (!liveWeatherActive) return;
       setIcon(weatherIco, 'partly');
       if (weatherLabel) weatherLabel.textContent = 'Weather unavailable';
       refreshHudRects();
