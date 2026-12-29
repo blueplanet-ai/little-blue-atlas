@@ -1,17 +1,32 @@
-# Sydney Harbour — Handoff
+# Sydney Harbour Diorama — Handoff
 
 ## Done / Next
-- **Done:**
-  - Phase 1 (`3cab004`): baked open map data (`fetch_data.py`), GA 5 m LiDAR DEM (CC BY 4.0) verified, 1 deduplicated harbour polygon (`4,774,631 m²`, Fort Denison=True), top-30 skyline audit, `phase1_map.png` visually inspected.
-  - Phase 2: base Sydney Harbour diorama without landmarks — Hawkesbury sandstone strata slab, sandstone seawalls (`MIN_QUAY=2.4`), turquoise-navy harbour shader + `uFireworkGlow`, 5 procedural facade styles + terracotta pitched roofs, Walsh Bay timber & concrete piers, rail & wire-free George St light rail, northern sun (`-z`, noon shadows confirmed pointing south `+z`), reversed seasons (zero snow/bare trees), Moreton Bay figs / eucalypts / coastal palms, left-hand road traffic, UI (`sydney_diorama_bookmarks_v1`, `Australia/Sydney`, Open-Meteo), `window.__SYDNEY_QA__`. Fixed Overpass `out geom;` relation members (restored `Royal Botanic Garden`, `Barangaroo Reserve`, 36 building relations; 425 parks, 4,135 buildings, `343 KB` gz), fixed palm frond `NaN` bounding sphere, deepened CBD glass tower facades, moved cumulus clouds to perimeter.
-- **Next:** Phase 3 — register & verify 11 landmarks sequentially in Part A order (Opera House → Harbour Bridge → Circular Quay → The Rocks → Luna Park → Barangaroo → Sydney Tower → QVB → St Mary's Cathedral → Royal Botanic Garden & Government House → Fort Denison).
+- **Done:** Phases 1–5 complete, QA suite passing (`0` console/page/HTTP errors, `qa_geometry.py` 0 failures), branch `gemini/sydney` ready for PR review.
+- **Next:** Reviewer inspection of visual details and weak spots below; owner decides when to merge to `main`.
 
-## Phase 2 Metrics & Verification
-- Opening NE view: `66` draw calls, `705,571` triangles, `51` geometries, `23` textures.
-- Console errors: `0` Three.js/JS errors (only expected `cutout-13.webp` 404 until Phase 5).
-- Verified visually: `p2_overview.png`, `p2_noon_top.png` (north-up shadows point south `+z`), `p2_waterfront.png`.
-- Shared-module edits from `dioramas/paris/js/`:
-  - `spatial.js`: comment updated (`landmarks`).
-  - `streets.js`: removed `rond-point` regex, renamed `Paris*` meshes to `Sydney*`.
-  - `night_halos.js`: renamed `ParisNightHalos` to `SydneyNightHalos`, updated `THEME_IDS` (`normal`, `vivid`, `boxingday`, `nye`).
-  - `batch.js`, `device.js`, `share.js`: copied verbatim.
+## Finished
+- **Map data pipeline (`scripts/fetch_data.py`, stdlib only):** Bakes `3.1 × 3.4 km` (`-33.8745..-33.8440`, `151.1960..151.2290`) from **Geoscience Australia DEM derived from LiDAR 5m Grid** (`DEM_LiDAR_5m_2025`, CC BY 4.0, bare-earth ground verified at Circular Quay `2.59 m`, Opera House `3.35 m`, Martin Place `18.87 m`, Observatory Hill `43.04 m`, Milsons Point `32.42 m`; harbour bed cut to `-2.0 m` from OSM water relations) and **OpenStreetMap** (ODbL 1.0) buildings (`4,135` outlines/parts, top 30 audited against Wikipedia/CTBUH), streets, bridges, rail, parks, trees, and deduplicated harbour polygon (`4,774,631 m²`, Fort Denison included).
+- **Southern-hemisphere city fabric:** Northern sun (`-z`, noon shadows confirmed pointing south `+z`), left-hand traffic on roads, bridge and rail, reversed seasons (December is summer: zero snow, zero bare trees), golden Hawkesbury sandstone strata slab sides, sandstone seawalls (`MIN_QUAY=2.4`), turquoise-navy harbour water shader (`uFireworkGlow`, restrained night roughness), 5 procedural facade styles + terracotta pitched roofs, Walsh Bay timber wharves, evergreen Moreton Bay figs/eucalypts/palms, and wire-free George Street light rail.
+- **11 landmarks (`js/landmarks/*.js`, all `mergeStatic`) + 10 dual-named secondary labels:** Sydney Opera House (`R=75.2 m` spherical shells, `183 × 120 m`, `67 m` peak), Sydney Harbour Bridge (`503 m` open Warren steel arch, `134 m` summit, `49 m` clearance/width, four `89 m` pylons, Jan 2026 Patyegarang ramp, AU & Aboriginal flags), Circular Quay (Wharves 2–6, elevated station under Cahill Expressway, Customs House), The Rocks (Campbell's Stores & Overseas Passenger Terminal), Luna Park (original smiling Art Deco gateway, Ferris wheel & rides), Barangaroo (headland sandstone ledges & `271 m` Crown Sydney), Sydney Tower (`309 m` spire, 56 cables, Westfield podium), Queen Victoria Building (semicircular arches & 21 copper domes), St Mary's Cathedral (`107 m`, twin `74.6 m` south spires & rose window tracery), Royal Botanic Garden & Government House (mapped Farm Cove sea wall), and Fort Denison / Muddawahnyuh (island fort & 1857 Martello tower). Secondary labels use official NSW dual spellings where gazetted.
+- **Rides, life, themes & home page:** Double-ended green-and-cream Harbour Ferry loop and 4-car Waratah Bridge Train (keeping left on western tracks); cruising sailboats with wakes, background ferries, OPT cruise ship, silver gulls, and 8-lane bridge traffic. Four themes (`normal`, `vivid` Winter lights, `boxingday` sails, `nye` fireworks opening at 9 pm), `Australia/Sydney` DST clock, Open-Meteo weather (`°C`/`km/h`), Web Audio harbour ambience (no fog horn/bells), `sydney_diorama_bookmarks_v1`, `window.__SYDNEY_QA__`, Walk/Jetpack/Tour/Share links, `images/sydney/` (`cover.jpg`, `share.jpg`, 4 close-ups, 4 transparent long-lens cutouts with night halos hidden), `dioramas.js` entry, and READMEs.
+
+## Weak or Missing
+- **Central Barangaroo flat lot:** The strip between Barangaroo Reserve and Crown Sydney renders as bare flat sand because OSM lacked a park/building polygon there.
+- **Minor pier stubs & shed overlap:** A couple of small mapped pier stubs sit beside Luna Park and Fort Denison, and Circular Quay Wharf 3 has a slight OSM shed overlap against the custom barrel canopy.
+- **Home page globe framing:** `globe.js` line 44 uses `const facing = (d) => [-d.lon - 3, -14];`, tuned for northern-hemisphere cities; southern-hemisphere Sydney (`-33.86°`) sits near the bottom edge of the hero viewport. `globe.js` was left untouched per `AGENTS.md` scope rules.
+- **Bridge train follow camera & low-poly silhouettes:** At the south bridge approach, the follow offset briefly grazes beside the outer approach girder (`qa_train_loop_2.png`) while keeping the train framed. Cars, boats, gulls and architectural accents are deliberately low-poly procedural silhouettes.
+- **Share reload test:** Hash restoration (`#v=...&t=18.3`) restored `timeHours = 18.3` immediately and queued the `0.01 s` camera fly-to (not yet stepped on frame 0 in the automated check).
+
+## What Was Checked vs. Not Checked
+- **Checked:**
+  - `node --check` on all 35 Sydney JS modules + `dioramas.js`: 0 errors.
+  - `python3 dioramas/sydney/scripts/qa_geometry.py` (incl. `\bcablecar\b` leftover check): `RESULT: PASS (0 failures)` — 4,135 buildings / 0 overhangs, 0/643 CBD street hits, 11/11 water loops dry-free, 0/789 wet garden path points, 0 tall non-pylon rail hits, 0 Paris/SF leftovers.
+  - Headless Chromium (Playwright + SwiftShader): 0 console/page/local HTTP errors across `/`, `/dioramas/paris/`, `/dioramas/san-francisco/`, and `/dioramas/sydney/`.
+  - **1,500 moving camera frames with labels ON** (`stepFrame` + `ui.updateHUD` label layout/clash-nudge loop executed on every frame, 15 full SwiftShader WebGL renders across the sweep): finished in `0.89 s`, 21 pins, up to 10 visible, 0 freezes.
+  - Visual inspection of every landmark (day/night/base/above), all 4 themes (`normal`, `vivid`, `boxingday`, `nye` + notes), top-down noon shadows (pointing south `+z`), bridge north/south approaches, CBD junctions, full ferry & train ride loops, Barangaroo & QVB buttons, Walk/Jetpack/Tour/Share, `1440×900` light & dark mode, `390×844` touch menu (`Scene`, `Camera`, `More` with both ride buttons `order: 1`, `span 3`), `prefers-reduced-motion: reduce` (identical after 30 stepped frames, boats spread off-origin), `?quality=lite`, and all 10 `images/sydney/` assets (`corner_alpha=[0,0,0,0]` on cutouts).
+- **Not checked:** Hardware GPU frame rate / animation smoothness, Safari, real mobile phone touch gestures, and audible Web Audio playback.
+
+## Metrics
+- **Desktop, opening view (`?quality=high`):** `417` draw calls, `764,977` triangles (`385` geometries, `40` textures; limits `900` / `2,500,000`).
+- **Lite, opening view (`?quality=lite`):** `381` draw calls, `731,235` triangles (`349` geometries, `40` textures; limit `1,800,000`).
+- **Compressed page download (excl. Three.js CDN & fonts):** `0.47 MB` gzipped across 42 files (`1.75 MB` raw; `0.63 MB` including loader `cutout-13.webp`; limit `4 MB`).

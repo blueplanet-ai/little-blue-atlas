@@ -163,7 +163,7 @@ async function boot() {
     let rafId = null;
     let frame = 0;
 
-    function stepFrame(dt = 0.016) {
+    function stepFrame(dt = 0.016, render = true) {
       elapsed += dt;
       if (state.timePlaying) {
         state.timeHours = (state.timeHours + (24 / 120) * state.timeSpeed * dt) % 24;
@@ -194,8 +194,10 @@ async function boot() {
       ui.updateHUD();
       sound.update();
 
-      if (stillMode || frame++ % QUALITY.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, camera);
+      if (render) {
+        if (stillMode || frame++ % QUALITY.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+        renderer.render(scene, camera);
+      }
     }
 
     initQAHarness({

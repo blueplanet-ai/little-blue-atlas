@@ -284,7 +284,7 @@ def run_qa():
     # 9. Zero Paris or San Francisco leftovers (with word boundaries so fromUnitVectors doesn't trigger 'muni')
     forbidden = re.compile(
         r"(\bparis\b|\bseine\b|\beiffel\b|\bnotre[- ]dame\b|\blouvre\b|\bhaussmann\b|\bbastille\b|\btuileries\b|"
-        r"\brond-point\b|\bchamps[- ]élysées\b|\bsan francisco\b|\bmuni\b|\bembarcadero\b|\bcable car\b|"
+        r"\brond-point\b|\bchamps[- ]élysées\b|\bsan francisco\b|\bmuni\b|\bembarcadero\b|\bcable car\b|\bcablecar\b|"
         r"\bkarl\b|\balcatraz\b|\bgolden gate\b|\btransamerica\b|\bfog horn\b|\bsea lion\b|"
         r"48\.8|37\.7|-122\.)",
         re.IGNORECASE,

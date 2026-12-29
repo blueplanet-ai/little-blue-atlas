@@ -499,7 +499,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .weather-pill-btn:not(.active) { background: var(--tint); }
 
   /* Whole views first, then small adjustments. Rides first, then keeping and sharing */
-  #btn-reset-view, #btn-follow-ferry, #btn-follow-cablecar { order: 1; }
+  #btn-reset-view, #btn-follow-boat, #btn-follow-metro { order: 1; }
   #btn-view-2d3d { order: 2; }
   #btn-level-horizon { order: 3; }
   #btn-snapshot, #compass-widget { order: 4; }
@@ -508,7 +508,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   #btn-help, #btn-zoom-out { order: 7; }
   #btn-zoom-in { order: 8; }
   .scene-panel #btn-zoom-out, .scene-panel #btn-zoom-in,
-  .scene-panel #btn-follow-ferry, .scene-panel #btn-follow-cablecar,
+  .scene-panel #btn-follow-boat, .scene-panel #btn-follow-metro,
   .scene-panel #btn-snapshot, .scene-panel #btn-share,
   .scene-panel #btn-sound, .scene-panel #btn-help { grid-column: span 3; }
 

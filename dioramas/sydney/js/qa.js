@@ -16,7 +16,7 @@ export const QA_SHOTS = [
 export const EXTRA_QA_SHOTS = [
   { id: 'the_rocks', label: 'The Rocks', latLon: [-33.85820, 151.20900], camOffset: [195, 95, -140], targetYOffset: 14 },
   { id: 'luna_park', label: 'Luna Park', latLon: [-33.84770, 151.20980], camOffset: [-155, 85, 130], targetYOffset: 16 },
-  { id: 'barangaroo', label: 'Barangaroo & Crown', latLon: [-33.86060, 151.20130], camOffset: [-260, 195, -240], targetYOffset: 80 },
+  { id: 'barangaroo', label: 'Barangaroo & Crown', latLon: [-33.86213, 151.20109], camOffset: [-260, 195, -240], targetYOffset: 95 },
   { id: 'qvb', label: 'Queen Victoria Building', latLon: [-33.87180, 151.20670], camOffset: [-45, 92, -170], targetYOffset: 24 },
   { id: 'st_marys', label: "St Mary's Cathedral", latLon: [-33.87120, 151.21330], camOffset: [165, 115, 165], targetYOffset: 30 },
   { id: 'botanic_garden', label: 'Royal Botanic Garden', latLon: [-33.86400, 151.21690], camOffset: [240, 145, -230], targetYOffset: 14 },
@@ -195,7 +195,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
       textures: renderer.info.memory.textures,
     }),
     setDebug: (v) => { debugGroup.visible = v; },
-    renderNow: (dt = 0.016) => { if (stepFrame) stepFrame(dt); else renderer.render(scene, camera); },
+    renderNow: (dt = 0.016, render = true) => { if (stepFrame) stepFrame(dt, render); else if (render) renderer.render(scene, camera); },
     captureDataURL: () => {
       if (stepFrame) stepFrame(0.016);
       else renderer.render(scene, camera);

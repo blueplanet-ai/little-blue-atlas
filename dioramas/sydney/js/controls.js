@@ -690,8 +690,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
         if (!userSteering && (Math.abs(camera.position.x) > halfW * 0.84 || Math.abs(camera.position.z) > halfD * 0.84)) {
           const desiredYaw = Math.atan2(camera.position.x, camera.position.z);
           let diff = desiredYaw - yaw;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
+          diff = ((diff + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
           yaw += THREE.MathUtils.clamp(diff, -0.45 * dt, 0.45 * dt);
         }
 
