@@ -29,6 +29,8 @@ export const LANDMARK_EXCLUSIONS = [
   { x0: 52, x1: 120, z0: 1268, z1: 1388 },
   // 10. Government House (b[308]/b[309]/b[2292])
   { x0: 192, x1: 264, z0: 30, z1: 116 },
+  // 11. Fort Denison / Muddawahnyuh (b[4133]/b[384])
+  { x: 1209, z: -484, r: 58 },
 ];
 
 function isExcluded(cx, cz) {
