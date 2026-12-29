@@ -1,12 +1,22 @@
 import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
 import { createRoadIndex } from './spatial.js';
+import { createPeople } from './people.js';
+
+// More coats and scarves, in quieter colours, and berets
+const WARDROBE = {
+  hat: 'beret',
+  mix: ['coat', 'casual', 'hat', 'coat', 'dress', 'casual', 'backpacker', 'coat', 'casual', 'hat', 'dogWalker', 'dress', 'casual', 'coat', 'pram', 'summer'],
+  tops: [0x2c3748, 0x8f3338, 0xc7a77b, 0x3a4d3f, 0x4c445c, 0xe8e2d8, 0x252b34, 0xb85c6b, 0x6b5140, 0x3b607a, 0xa9adb0],
+  bottoms: [0x2c3440, 0x1e222a, 0x3a4c66, 0x8b7a62, 0x55565c],
+  accents: [0xb3262e, 0x1d2230, 0xd8b46a, 0x7a4a2e, 0xe5ded0, 0x35566e],
+};
 
 /**
  * Animated Paris pedestrians on pavements, squares (Trocadéro, Champ de Mars, Tuileries,
  * Louvre, Place de la Concorde, Parvis Notre-Dame), parks, and Seine quays.
  */
-export function buildPedestrians(roadsData, getElevation, parksData = null, sharedRoadIndex = null, _pierIndex = null) {
+export function buildPedestrians(roadsData, getElevation, parksData = null, sharedRoadIndex = null, _pierIndex = null, basins = []) {
   const group = new THREE.Group();
   group.name = 'PedestriansGroup';
 
@@ -17,6 +27,25 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   const roads = roadsData?.roads || [];
   const roadIndex = sharedRoadIndex || createRoadIndex(roadsData, inBounds);
   const isOnRoadAsphalt = (x, z) => roadIndex.isOnRoadAsphalt(x, z, 0.5);
+
+  function isInBasin(x, z) {
+    return basins.some(({ o }) => {
+      let inside = false;
+      for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+        const [ax, az] = o[i];
+        const [bx, bz] = o[j];
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+      }
+      return inside;
+    });
+  }
+  function crossesBasin(x1, z1, x2, z2) {
+    const steps = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 2);
+    for (let i = 0; i <= steps; i++) {
+      if (isInBasin(x1 + ((x2 - x1) * i) / steps, z1 + ((z2 - z1) * i) / steps)) return true;
+    }
+    return false;
+  }
 
   function isWalkableSegment(x1, z1, x2, z2) {
     if (!inBounds(x1, z1) || !inBounds(x2, z2)) return false;
@@ -52,7 +81,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
       const x1 = c.x + Math.cos(a1) * r1, z1 = c.z + Math.sin(a1) * r1;
       const x2 = c.x + Math.cos(a2) * r2, z2 = c.z + Math.sin(a2) * r2;
       const d = Math.hypot(x2 - x1, z2 - z1);
-      if (d < 8 || !isWalkableSegment(x1, z1, x2, z2)) continue;
+      if (d < 8 || !isWalkableSegment(x1, z1, x2, z2) || crossesBasin(x1, z1, x2, z2)) continue;
       walkers.push({
         x1, z1, x2, z2,
         t: (i * 0.173) % 1,
@@ -125,52 +154,30 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   const count = walkers.length;
   if (count === 0) return { group, pedestrianCount: 0, updatePedestrians: () => {} };
 
-  const headGeo = new THREE.SphereGeometry(0.40, 7, 6);
-  const torsoGeo = new THREE.CylinderGeometry(0.30, 0.40, 1.12, 6);
-  const legGeo = new THREE.BoxGeometry(0.42, 0.92, 0.34);
-
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c7a6, roughness: 0.8 });
-  const torsoMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, roughness: 0.9 });
-
-  const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
-  const torsoInst = new THREE.InstancedMesh(torsoGeo, torsoMat, count);
-  const legInst = new THREE.InstancedMesh(legGeo, legMat, count);
-
-  const coatColors = [
-    0x2c3748, 0x8f3338, 0xc7a77b, 0x3a4d3f, 0x4c445c,
-    0xe8e2d8, 0x252b34, 0xb85c6b, 0x6b5140, 0x3b607a,
-  ];
-  const tmpCol = new THREE.Color();
-  for (let i = 0; i < count; i++) {
-    tmpCol.setHex(coatColors[i % coatColors.length]);
-    torsoInst.setColorAt(i, tmpCol);
+  // Prams and dogs only go where the path is close to level, as they reach ahead of the person
+  for (const w of walkers) {
+    const d = Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
+    w.level = Math.abs(getElevation(w.x2, w.z2) - getElevation(w.x1, w.z1)) < d * 0.05;
   }
-  if (torsoInst.instanceColor) torsoInst.instanceColor.needsUpdate = true;
-  group.add(headInst, torsoInst, legInst);
+  const people = createPeople(walkers, WARDROBE);
+  group.add(people.group);
 
-  const dummy = new THREE.Object3D();
+  const lastEye = new THREE.Vector3(Infinity, 0, 0);
   let elapsed = 0;
   let hasInitialized = false;
   let lastActiveLimit = -1;
 
-  function updatePedestrians(dt, playing, dayFactor) {
+  function updatePedestrians(dt, playing, dayFactor, eye) {
     const activeRatio = 0.28 + 0.72 * dayFactor;
     const activeLimit = Math.floor(count * activeRatio);
-    if (!playing && hasInitialized && activeLimit === lastActiveLimit) return;
+    if (!playing && hasInitialized && activeLimit === lastActiveLimit && eye.distanceToSquared(lastEye) < 25) return;
     hasInitialized = true;
     lastActiveLimit = activeLimit;
+    lastEye.copy(eye);
     if (playing) elapsed += dt;
+    people.begin(eye, elapsed);
 
-    for (let i = 0; i < count; i++) {
-      if (i >= activeLimit) {
-        dummy.scale.set(0, 0, 0);
-        dummy.updateMatrix();
-        headInst.setMatrixAt(i, dummy.matrix);
-        torsoInst.setMatrixAt(i, dummy.matrix);
-        legInst.setMatrixAt(i, dummy.matrix);
-        continue;
-      }
+    for (let i = 0; i < activeLimit; i++) {
       const w = walkers[i];
       if (playing) {
         w.t += dt * w.speed * w.dir;
@@ -181,27 +188,9 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
       const z = w.z1 + (w.z2 - w.z1) * w.t;
       const y = Math.max(1.8, getElevation(x, z)) + 0.34;
       const heading = Math.atan2((w.x2 - w.x1) * w.dir, (w.z2 - w.z1) * w.dir);
-      const bob = playing ? Math.abs(Math.sin(elapsed * 7.5 + w.phase)) * 0.14 : 0;
-      const s = w.scale * 1.12;
-
-      dummy.position.set(x, y + 0.46 * s, z);
-      dummy.rotation.set(0, heading, 0);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      legInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, y + (1.38 + bob) * s, z);
-      dummy.updateMatrix();
-      torsoInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, y + (2.26 + bob) * s, z);
-      dummy.updateMatrix();
-      headInst.setMatrixAt(i, dummy.matrix);
+      people.place(i, x, y, z, heading, w.scale * 1.12);
     }
-
-    headInst.instanceMatrix.needsUpdate = true;
-    torsoInst.instanceMatrix.needsUpdate = true;
-    legInst.instanceMatrix.needsUpdate = true;
+    people.finish();
   }
 
   return { group, pedestrianCount: count, updatePedestrians };

@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH, PIER39_DECK, LANDMARKS, getRoadWidth, latLonToXZ } from './config.js';
 import { createRoadIndex } from './spatial.js';
+import { createPeople } from './people.js';
+
+// Bright, casual clothes
+const WARDROBE = {
+  hat: 'sun',
+  mix: ['casual', 'backpacker', 'summer', 'casual', 'dress', 'hat', 'casual', 'coat', 'summer', 'dogWalker', 'casual', 'backpacker', 'dress', 'pram', 'coat', 'hat'],
+  tops: [0xd1493e, 0x2d6d8e, 0xe8a838, 0x3b7a57, 0x5c4b8a, 0xf0ede6, 0x34414e, 0xd96b8c, 0xc76d3b, 0x4b87a8, 0x9fc3b5, 0x8a8f96],
+  bottoms: [0x3d5878, 0x26364d, 0x2c3742, 0xb79f79, 0x6c7079, 0x5d7898, 0x4a4238],
+  accents: [0xf07a2b, 0x1f2a36, 0xe9dcc0, 0xc7393a, 0x2e7d74, 0x6f4d33],
+};
 
 /**
  * Animated San Francisco pedestrians strictly confined to:
@@ -137,7 +147,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   // without it, people follow the ground.
   const squares = [
     { id: 'union-square', count: 30, areas: [[-20, 20, -35, -21], [-20, 20, 25, 37]] },
-    { lat: 37.77945, lon: -122.41755, count: 44, areas: [[-52, 46, -24, -13], [-52, 46, 13, 24]] }, // Civic Center Plaza
+    { lat: 37.77939, lon: -122.41763, count: 44, areas: [[-52, 46, -24, -13], [-52, 46, 13, 24]] }, // Civic Center Plaza
     { id: 'ghirardelli-square', count: 22, areas: [[-19, 19, -16, -12], [-19, 19, 9, 14]], terraceLifts: [0.55, 2.55] },
   ];
   const gridCos = Math.cos(0.156);
@@ -279,56 +289,30 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   const count = walkers.length;
   if (count === 0) return { group, updatePedestrians: () => {} };
 
-  const headGeo = new THREE.SphereGeometry(0.40, 7, 6);
-  const torsoGeo = new THREE.CylinderGeometry(0.30, 0.40, 1.12, 6);
-  const legGeo = new THREE.BoxGeometry(0.42, 0.92, 0.34);
-
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c7a6, roughness: 0.8 });
-  const torsoMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 });
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x2c3742, roughness: 0.9 });
-
-  const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
-  const torsoInst = new THREE.InstancedMesh(torsoGeo, torsoMat, count);
-  const legInst = new THREE.InstancedMesh(legGeo, legMat, count);
-  torsoInst.castShadow = true;
-  legInst.castShadow = true;
-
-  const jacketColors = [
-    0xd1493e, 0x2d6d8e, 0xe8a838, 0x3b7a57, 0x5c4b8a,
-    0xf0ede6, 0x34414e, 0xd96b8c, 0xc76d3b, 0x4b87a8,
-  ];
-  const tmpCol = new THREE.Color();
-  for (let i = 0; i < count; i++) {
-    tmpCol.setHex(jacketColors[i % jacketColors.length]);
-    torsoInst.setColorAt(i, tmpCol);
+  // Prams and dogs only go where the path is close to level, as they reach ahead of the person
+  for (const w of walkers) {
+    const d = Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
+    w.level = w.onDeck || w.floorY !== undefined || Math.abs(getElevation(w.x2, w.z2) - getElevation(w.x1, w.z1)) < d * 0.05;
   }
-  if (torsoInst.instanceColor) torsoInst.instanceColor.needsUpdate = true;
+  const people = createPeople(walkers, WARDROBE);
+  group.add(people.group);
 
-  group.add(headInst, torsoInst, legInst);
-
-  const dummy = new THREE.Object3D();
+  const lastEye = new THREE.Vector3(Infinity, 0, 0);
   let elapsed = 0;
   let hasInitialized = false;
   let lastActiveLimit = -1;
 
-  function updatePedestrians(dt, playing, dayFactor) {
+  function updatePedestrians(dt, playing, dayFactor, eye) {
     const activeRatio = 0.28 + 0.72 * dayFactor;
     const activeLimit = Math.floor(count * activeRatio);
-    if (!playing && hasInitialized && activeLimit === lastActiveLimit) return;
+    if (!playing && hasInitialized && activeLimit === lastActiveLimit && eye.distanceToSquared(lastEye) < 25) return;
     hasInitialized = true;
     lastActiveLimit = activeLimit;
+    lastEye.copy(eye);
     if (playing) elapsed += dt;
+    people.begin(eye, elapsed);
 
-    for (let i = 0; i < count; i++) {
-      if (i >= activeLimit) {
-        dummy.scale.set(0, 0, 0);
-        dummy.updateMatrix();
-        headInst.setMatrixAt(i, dummy.matrix);
-        torsoInst.setMatrixAt(i, dummy.matrix);
-        legInst.setMatrixAt(i, dummy.matrix);
-        continue;
-      }
-
+    for (let i = 0; i < activeLimit; i++) {
       const w = walkers[i];
       if (playing) {
         w.t += dt * w.speed * w.dir;
@@ -342,27 +326,9 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
         : w.onDeck || (w.plaza39 && isOnPier39Deck(x, z)) ? PIER39_DECK.baseY + PIER39_DECK.top
         : w.onPier ? 2.42 : Math.max(0.85, getElevation(x, z)) + 0.42;
       const heading = Math.atan2((w.x2 - w.x1) * w.dir, (w.z2 - w.z1) * w.dir);
-      const bob = playing ? Math.abs(Math.sin(elapsed * 7.5 + w.phase)) * 0.15 : 0;
-      const s = w.scale * 1.15;
-
-      dummy.position.set(x, y + 0.46 * s, z);
-      dummy.rotation.set(0, heading, 0);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      legInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, y + (1.38 + bob) * s, z);
-      dummy.updateMatrix();
-      torsoInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, y + (2.26 + bob) * s, z);
-      dummy.updateMatrix();
-      headInst.setMatrixAt(i, dummy.matrix);
+      people.place(i, x, y, z, heading, w.scale * 1.15);
     }
-
-    headInst.instanceMatrix.needsUpdate = true;
-    torsoInst.instanceMatrix.needsUpdate = true;
-    legInst.instanceMatrix.needsUpdate = true;
+    people.finish();
   }
 
   return { group, pedestrianCount: count, updatePedestrians };

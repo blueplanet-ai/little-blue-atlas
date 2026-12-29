@@ -259,7 +259,7 @@ async function boot() {
       streetDetails.updateStreetDetails(elapsed);
       gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
       transit.updateTransit(dt, state.trafficPlaying, nightFactor);
-      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor);
+      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();
 
