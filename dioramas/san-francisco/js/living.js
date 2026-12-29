@@ -104,7 +104,7 @@ function createFlocks(name, flocks, colors, { quick = 1, size = 1 } = {}) {
 }
 
 // Open water, away from the piers and the ferries' way in
-const WHALE_SPOTS = [[37.8136, -122.4128], [37.8068, -122.3962], [37.8122, -122.4019]];
+const WHALE_SPOTS = [[37.8119, -122.4142], [37.8068, -122.3962], [37.8122, -122.4019]];
 const WHALE_EVERY = 38; // seconds
 const WHALE_TIME = 9;
 
