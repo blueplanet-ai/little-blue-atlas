@@ -4,7 +4,7 @@ import { BAY_BRIDGE, latLonToXZ } from './config.js';
 
 /** Small moving extras: gulls over the waterfront, Telegraph Hill's parrots, a whale in the bay, traffic on the Bay Bridge, and soft halos round night lights. */
 
-const FLOCKS = [
+export const FLOCKS = [
   { lat: 37.8102, lon: -122.4108, radius: 62, height: 34, count: 14 }, // Pier 39 and K-Dock
   { lat: 37.8093, lon: -122.4163, radius: 58, height: 32, count: 10 }, // Fisherman's Wharf
   { lat: 37.8078, lon: -122.4236, radius: 66, height: 36, count: 9 }, // Aquatic Park
@@ -12,7 +12,7 @@ const FLOCKS = [
 ];
 
 // The green, red-headed parrots that live wild on Telegraph Hill
-const PARROTS = [{ lat: 37.8021, lon: -122.4049, radius: 74, height: 96, count: 16 }];
+export const PARROTS = [{ lat: 37.8021, lon: -122.4049, radius: 74, height: 96, count: 16 }];
 const GULL_COLORS = { body: [0.97, 0.97, 0.95], wing: [0.62, 0.67, 0.72], tip: [0.16, 0.17, 0.2], beak: [0.95, 0.68, 0.2] };
 const PARROT_COLORS = { body: [0.16, 0.62, 0.16], wing: [0.2, 0.68, 0.2], tip: [0.1, 0.42, 0.3], beak: [0.93, 0.82, 0.66], head: [0.85, 0.1, 0.08] };
 

@@ -26,7 +26,7 @@ Traffic follows working lights, and cars turn from street to street, so they onl
 - **Look things up**: click a building for its name, address, year, height and use. Search (`/`) finds streets, landmarks, parks, piers, buildings and addresses.
 - **Scene**: Everyday, Lunar New Year, Pride, July 4, Fleet Week and Christmas (Pride and Fleet Week live in `js/themes.js` and load when first picked), the hour of the day, and live weather. On phones these are behind the Scene button.
 - **Share view** copies a link such as `#v=300,200,-300,0,20,0&t=20&s=christmas` (camera, hour, season).
-- **Sound** is off until turned on. It is made in the browser, so there are no audio files.
+- **Sound** is off until turned on. It is made in the browser (`js/sound.js`), so there are no audio files. It follows the view, theme, hour and weather: waves, wind, streets, rain, gulls, sea lions, horns and bells, fireworks on July 4 and at New Year, Fleet Week's jets, and the vehicle being ridden.
 
 ## How it stays fast
 - `js/batch.js` merges parts that never move and share a material, which cuts draw calls to about a third.

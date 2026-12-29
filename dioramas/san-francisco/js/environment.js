@@ -473,6 +473,7 @@ void main() {
 
   // 5. Fireworks: six staggered bursts from two barges
   const fireworkShows = [];
+  const NO_BURSTS = [];
   const bargeMat = new THREE.MeshStandardMaterial({ color: 0x2c343c, roughness: 0.75 });
   const bargeLightMat = new THREE.MeshBasicMaterial({ color: 0xffc842 });
   function addFireworks(name, barges, palette) {
@@ -557,6 +558,7 @@ void main() {
   let currentAppearance = 'normal';
   let useSeasonOverride = false;
   let liveWeather = null;
+  const soundCues = { theme: 'normal', night: 0, rain: 0, fog: 0, wind: 1, bursts: [] };
 
   function setSeason(seasonKey) {
     if (!SEASONS[seasonKey]) return;
@@ -778,6 +780,7 @@ void main() {
     fogBank.update(fogAmount, elapsed, dayFactor, tmpHorizon);
 
     const effRain = liveWeather ? liveWeather.rainIntensity : activeTheme.rainIntensity;
+    Object.assign(soundCues, { night: nightFactor, rain: effRain, fog: fogAmount, wind: windFactor });
     rainMat.opacity = effRain * 0.55;
     if (effRain > 0.01) {
       const arr = rainGeo.attributes.position.array;
@@ -806,6 +809,7 @@ void main() {
       for (const fw of fwBursts) {
         const localT = ((prefersCalm ? 1.1 : elapsed) + fw.phase) % fw.period;
         const life = localT / fw.period;
+        fw.age = localT;
         const arr = fw.geo.attributes.position.array;
         const expand = Math.pow(life, 0.55) * 1.65;
         const grav = 0.5 * 46 * localT * localT;
@@ -822,7 +826,18 @@ void main() {
     return { dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
-  return { setSeason, setAppearance, setLiveWeather, updateEnvironment };
+  /** What can be heard right now, for sound.js. A season view shows no holiday, so it has no holiday sounds. */
+  function getSoundCues() {
+    const showing = fireworkShows.find(({ show }) => show.visible);
+    return Object.assign(soundCues, {
+      theme: useSeasonOverride ? 'normal' : currentAppearance,
+      bursts: showing ? showing.fwBursts : NO_BURSTS,
+      flights: undefined,
+      ships: undefined,
+    }, themes.getSounds());
+  }
+
+  return { setSeason, setAppearance, setLiveWeather, updateEnvironment, getSoundCues };
 }
 
 function createSoftDotTexture() {

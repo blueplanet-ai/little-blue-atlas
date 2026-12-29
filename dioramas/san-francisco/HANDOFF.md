@@ -242,3 +242,22 @@ The ideas came from looking at smallsf.com. No code, picture or model was copied
 | Download, gzipped | 3.75 MB | 3.85 MB |
 
 The call and triangle limits were already exceeded before this change.
+
+## Sound upgrade (Claude, 2026-12-29)
+
+### What changed
+- **`js/sound.js`** is still made in the browser, with no audio files. `beds` play all the time and only change volume (surf, wind, streets, rain, jets, crowd, the ridden vehicle). Calls are short and start on their own (fireworks, gulls, parrots, horns, bells, sea lions, holiday sounds). `loudness()` and `sideOf()` give each one its distance and side.
+- **What it follows:** `environment.getSoundCues()` gives the theme, night, rain, fog, wind, firework bursts, jets and parade ships. A theme adds its own moving sounds in the `sounds` field it returns from `themes.js`.
+- **Fireworks:** a launch whistle, a boom and often a crackle for each drawn burst. The boom comes at most 0.35 s after the light. The true gap, near 3 s from the July 4 view, would tie it to the wrong burst.
+- **Fixed:** the July 4 view had no waves; gulls called at night after the birds had gone; the foghorn sounded on clear days (now only in fog); the California Street cable car had no bell.
+
+### Checked (Chromium)
+- Recorded 14 views from the running model and measured them: about -18 to -32 LUFS, no clipping. The number of booms matches the number of bursts.
+- `node --check`, `qa_geometry.py` (0 failures), no console errors, 390 x 844 lite, sound off suspends the audio. Reduce Motion: still fireworks and jets are silent. Updating the sound takes about 0.02 ms.
+
+### Not checked
+- How it sounds to a person, Safari, a real phone, live rain.
+
+### Weak or simplified
+- Sea lions, jets and the crowd are imitations made from tones and noise, not recordings.
+- The lunar drums have no dancers to go with them in the model.

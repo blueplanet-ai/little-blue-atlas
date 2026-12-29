@@ -166,7 +166,7 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, transit, getElevation: terrain.getElevation });
+    const sound = createSound({ camera, controller, environment, transit, state, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
@@ -277,7 +277,7 @@ async function boot() {
       transit.updateTransit(dt, state.trafficPlaying, nightFactor, state.timeHours);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
-      sound.update();
+      sound.update(dt);
 
       if (frame++ % QUALITY.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);

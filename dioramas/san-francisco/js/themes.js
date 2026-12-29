@@ -1246,6 +1246,7 @@ export function buildThemes({
 
       return {
         props,
+        sounds: { flights: airShow.flights, ships: paradeShips.map((s) => s.vessel) },
         /** Starts the show from the top, each time the theme is picked. */
         open() { opened = null; },
         update(elapsed, night) {
@@ -1303,6 +1304,8 @@ export function buildThemes({
       active.open?.();
       active.props.visible = true;
     },
+    /** Moving things that can be heard, for sound.js. */
+    getSounds: () => active?.sounds,
     update(elapsed, nightFactor) {
       active?.update?.(elapsed, nightFactor);
     },
