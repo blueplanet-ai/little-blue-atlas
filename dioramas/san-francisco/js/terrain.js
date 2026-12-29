@@ -696,12 +696,14 @@ function createGroundAOTexture(width_m, depth_m, buildingsData) {
       const pts = list[i].p;
       if (!pts || pts.length < 3) continue;
       ctx.beginPath();
-      ctx.moveTo((pts[0][0] + hw) * sx, (pts[0][1] + hd) * sz);
-      for (let j = 1; j < pts.length; j++) {
-        ctx.lineTo((pts[j][0] + hw) * sx, (pts[j][1] + hd) * sz);
+      for (const ring of [pts, ...(list[i].i || [])]) {
+        ctx.moveTo((ring[0][0] + hw) * sx, (ring[0][1] + hd) * sz);
+        for (let j = 1; j < ring.length; j++) {
+          ctx.lineTo((ring[j][0] + hw) * sx, (ring[j][1] + hd) * sz);
+        }
+        ctx.closePath();
       }
-      ctx.closePath();
-      ctx.fill();
+      ctx.fill('evenodd');
     }
     ctx.shadowBlur = 0;
   }

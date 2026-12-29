@@ -1,5 +1,13 @@
 # San Francisco Diorama — Handoff
 
+## Empty places filled (2026-12-29)
+
+- **Cause:** `fetch_sf_data.py` asked OpenStreetMap only for building ways. Buildings drawn as relations were left out, Oracle Park and the Palace Hotel among them. The script now asks for both.
+- **Buildings:** 162 outlines from 153 relations, placed last in `osm_buildings.json` so the colours of the others stay the same. `buildings.js` cuts out courtyards of 12 m² or more. City Hall, the Fairmont and Oracle Park are skipped because they are built by hand. Towers on low bases are listed in `SPLIT_RELATIONS`.
+- **Oracle Park:** `js/ballpark.js`, the 12th landmark. **Saint Mary's Cathedral:** `js/cathedral.js`. **Lots:** `js/lots.js` with `data/lots.json`.
+- **Weak:** where the map has no height, a building gets 13.5 m. Heights inside the ballpark are fitted to its mapped 45 m total. Lots at the east edge are cut by the slab.
+- **Metrics:** opening view 1,059 calls and 2.71 M triangles (`main` before: 1,042 and 2.65 M, already above the limits); lite 2.12 M (before 2.07 M). Download 3.75 MB (before 3.72 MB).
+
 ## Pride & Fleet Week Theme Swap (`gemini/san-francisco-themes`)
 
 ### What Changed
