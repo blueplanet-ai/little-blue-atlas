@@ -51,13 +51,17 @@
   <main>
     <section class="wrap collection" id="collection">
       <div class="collection-head"><h2>The collection</h2><p data-site-intro></p></div>
-      <div id="entries"></div>
+      <!-- Plain links for search engines and readers without JavaScript. globe.js replaces them with the full entries from dioramas.js -->
+      <div id="entries">
+        <article class="entry"><div><h3><a href="dioramas/paris/">Paris</a></h3><p class="facts">Central Paris and the Seine, 5.1 × 3.0 km</p></div></article>
+        <article class="entry"><div><h3><a href="dioramas/san-francisco/">San Francisco</a></h3><p class="facts">Downtown and the bay, 3.6 × 4.2 km</p></div></article>
+      </div>
     </section>
     <section class="wrap about" id="about">
       <h2>How they are made</h2>
       <div>
         <p>Each diorama starts from open map data: building outlines and streets from OpenStreetMap, laid over real elevation. Landmarks are then modelled one by one, and the whole place is cut out as a slab, like a model on a museum table.</p>
-        <p>Its sister site, <a data-sister></a>, takes the same idea to single objects: bridges, aircraft and spacecraft you can open up and look inside.</p>
+        <p>Its sister site, <a href="https://blueplanet-ai.github.io/blueprint-museum/">Blueprint Museum</a>, takes the same idea to single objects: bridges, aircraft and spacecraft you can open up and look inside.</p>
       </div>
     </section>
   </main>
