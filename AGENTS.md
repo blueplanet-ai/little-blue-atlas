@@ -49,10 +49,13 @@ A Python script in `scripts/` downloads map data once and saves small files in `
 - Lights followed a line beside the avenue instead of the avenue. Use the mapped line.
 - Roads broke at junctions and curves. Look at them from straight above.
 - People walked through a kiosk, flower beds and a statue. Add new objects to what walkers avoid.
+- A filter skipped a whole road because one point matched the bridge box. Clip segments to the box instead of dropping the whole polyline.
+- A landmark stood off its mapped outline. Place and extrude landmarks directly from the mapped ring and part coordinates.
 
 **Look**
 - Arched openings were drawn as plain rectangles.
 - Many small lights merged into a white glare at a distance, and night lighting washed out a flag's colours. Look at night views from near and far.
+- A city in the southern hemisphere sat hidden below the bottom edge of the home page globe because the camera pitch was fixed for the north.
 
 **Phones, dark mode and Reduce Motion**
 - With Reduce Motion on, 22 boats sat in a pile at the centre because only the animation placed them. Give everything its position when it is created. Things must also hold still when Reduce Motion is on.

@@ -40,7 +40,7 @@ let label = place.startHour;
 let look = { ...LIGHT[label] };
 let motion = 0; // id of the running animation; a new one cancels the last
 
-const facing = (d) => [-d.lon - 3, -14];
+const facing = (d) => [-d.lon - 3, d.lat < 0 ? 58 : -14];
 let rotation = facing(place);
 let goal = rotation; // where the globe is resting or heading
 
@@ -276,7 +276,7 @@ try {
   resize();
   addEventListener("resize", resize);
   document.fonts.ready.then(draw); // the name tags change width with the font
-  if (!calm) { rotation = [facing(place)[0] - 60, -14]; draw(); turnTo(facing(place), 1700); }
+  if (!calm) { rotation = [facing(place)[0] - 60, facing(place)[1]]; draw(); turnTo(facing(place), 1700); }
 } catch (error) {
   console.warn("The globe could not load", error);
   canvas.hidden = true;
