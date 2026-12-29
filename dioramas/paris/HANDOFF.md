@@ -6,6 +6,16 @@
 - **Weak:** a drag that starts on a landmark label does nothing, as with turning. Near the horizon the land moves slower than the pointer, on purpose.
 - **Not checked:** Safari, a real trackpad and a real phone.
 
+## Weather menu and rare weather (Claude, 2026-12-29)
+- **`js/weather_menu.js` (new, the same in every city):** the weather button opens a panel with Live weather, Usual sky and 12 simulated kinds. `SIMULATED` holds made-up Open-Meteo reports that go through `readWeather()`, so real and simulated weather look alike. Simulated weather keeps the chosen hour. It is named on the button, in the panel, and on phones in the note at the top once the menu closes. Share links carry it as `w=`.
+- **New in `js/weather.js`, for live reports too:** hail (codes 96 and 99), freezing rain and drizzle (56, 57, 66, 67) with icy ground, blizzard (heavy snow with wind from 13 m/s) and windy dry days (from 11 m/s) with leaves and swaying trees. `FALLING` holds what is in the air. `createWetGround()` now also puts snow and ice on everything solid that faces up, such as landmark roofs, boats and cars, and leaves the bottom of the water alone.
+- **Trees** are found by mesh names that end in `TreeCrowns`, no longer through `SOAKS`.
+- Thunderstorms no longer bring a bright fog bank.
+- **Checked** (Chromium, software WebGL, made-up reports): the menu at 1440 x 900, 390 x 844 and 844 x 390, in dark mode; live, a failed report, quick changes, share links; Reduce Motion (nothing moves); 1,500 moving frames through every weather with labels; both rides in a blizzard; all themes in snow, hail and wind. `qa_geometry.py`: 0 failures.
+- **Not checked:** Safari, a real phone, a real graphics card, frame rates, how hail and wind sound.
+- **Weak:** hail does not bounce and has no sound of its own beyond louder rain. The shadows of swaying trees stand still.
+- The Seine has no whitecaps.
+
 ## Live weather you can see (Claude, 2026-12-29)
 San Francisco's live weather, now in Paris. Future cities copy it from here.
 - **`js/weather.js`:** the same file in every city. It reads the Open-Meteo report and makes the rain, snow, wet ground and lightning.

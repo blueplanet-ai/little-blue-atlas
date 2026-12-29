@@ -17,7 +17,6 @@ const SOAKS = [
   [/^ParisMansardRoofs/, 0.24, 0.2, 0.6], // too steep to hold much snow
   [/^TerrainMesh|^ParisGardenPaths/, 0.26, 0.3],
   [/^OSMParkLawns/, 0.34, 0],
-  [/^ParisTreeCrowns/, 0.22, 0],
 ];
 
 /**
@@ -301,7 +300,7 @@ void main() {
 
   const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.02 });
   const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, treeCount));
-  canopyInst.name = 'ParisTreeCrowns';
+  canopyInst.name = 'ParisTreeCrowns'; // weather.js finds it by this name
   canopyInst.castShadow = !isLite;
   canopyInst.receiveShadow = true;
 
@@ -523,7 +522,7 @@ void main() {
   let currentAppearance = 'normal';
   let liveWeather = null; // from readWeather() in weather.js
   const falls = { kind: 'rain', strength: 0, amount: 0, wind: { x: 1, z: 0 } };
-  const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0 }; // eases towards the live weather
+  const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0, hail: 0, ice: 0, blow: 0 }; // eases towards the live weather
   const FAIR = { ...look };
   let mist = 0;
   const soundCues = { rain: 0, strike: lightning.strike };
@@ -547,7 +546,7 @@ void main() {
   function setLiveWeather(weather) {
     liveWeather = weather || null;
     // What falls keeps its kind while it fades out
-    if (liveWeather?.strength) Object.assign(falls, { kind: liveWeather.kind, strength: liveWeather.strength, wind: liveWeather.wind });
+    if (liveWeather?.falls) Object.assign(falls, { kind: liveWeather.falls, strength: liveWeather.fallStrength, wind: liveWeather.wind });
   }
 
   const cZenithTwilight = new THREE.Color(0x2a3f6e);
@@ -615,7 +614,7 @@ void main() {
 
     // The weather comes in over about two seconds
     const ease = (from, to) => (Math.abs(to - from) < 0.002 ? to : THREE.MathUtils.damp(from, to, 2, dt));
-    const goal = liveWeather ? { ...liveWeather, snow: liveWeather.kind === 'snow' ? liveWeather.strength : 0 } : FAIR;
+    const goal = liveWeather ?? FAIR;
     for (const key in look) look[key] = ease(look[key], goal[key]);
     const { gloom, cover } = look;
     grayZenith.lerpColors(cGrayZenith[0], cGrayZenith[1], gloom);
@@ -701,10 +700,10 @@ void main() {
       }
     }
 
-    falls.amount = ease(falls.amount, liveWeather?.strength ? 1 : 0);
+    falls.amount = ease(falls.amount, liveWeather?.falls ? 1 : 0);
     precipitation.update(falls.kind, falls.strength, falls.amount, falls.wind, dayFactor, dt, elapsed);
-    soundCues.rain = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength : 0;
-    wetGround.update(look.wet, look.snow, tmpHorizon);
+    soundCues.rain = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
+    wetGround.update(look, tmpHorizon, elapsed);
 
     // Christmas has its own snow. Live weather shows only what really falls
     const effSnow = liveWeather ? 0 : activeTheme.snowIntensity || 0;

@@ -3,7 +3,7 @@ import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js
 import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
-import { readWeather } from './weather.js';
+import { createWeatherMenu } from './weather_menu.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -106,6 +106,8 @@ export function initUI(ctx) {
       const r = tourDrawer.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
+    const weatherRect = document.getElementById('weather-panel').getBoundingClientRect();
+    if (weatherRect.width > 0) rects.push(weatherRect);
     hudOcclusionRects = rects;
   }
   window.addEventListener('resize', refreshHudRects);
@@ -136,9 +138,6 @@ export function initUI(ctx) {
   const btnSpeed = document.getElementById('btn-speed');
   const btnTrafficPlay = document.getElementById('btn-traffic-play');
   const appearanceBtns = document.querySelectorAll('.appearance-btn');
-  const btnLiveWeather = document.getElementById('btn-live-weather');
-  const weatherIco = document.getElementById('weather-ico');
-  const weatherLabel = document.getElementById('weather-label');
 
   controller.bindTouchControls(
     document.getElementById('joystick-zone'),
@@ -552,8 +551,6 @@ export function initUI(ctx) {
     labelsLayer.classList.toggle('hidden', !state.showLabels);
   });
 
-  let liveWeatherActive = false;
-  let liveWeatherTimer = null;
   let appearance = 'normal';
 
   const themeNote = document.getElementById('theme-note');
@@ -581,75 +578,28 @@ export function initUI(ctx) {
       const id = btn.dataset.appearance;
       setAppearance(id);
       const { defaultHour } = APPEARANCES[id];
-      if (defaultHour !== null && !liveWeatherActive) setHour(defaultHour);
+      if (defaultHour !== null && !weather.isLive()) setHour(defaultHour);
     });
   });
 
-  function getParisDecimalHour() {
-    try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Europe/Paris',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).formatToParts(new Date());
-      const hh = Number(parts.find((p) => p.type === 'hour')?.value || 12) % 24;
-      const mm = Number(parts.find((p) => p.type === 'minute')?.value || 0);
-      return hh + mm / 60;
-    } catch {
-      return state.timeHours;
-    }
-  }
-
-  async function fetchLiveParisWeather() {
-    try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=48.8625&longitude=2.3188&current=temperature_2m,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,visibility&temperature_unit=celsius&wind_speed_unit=kmh&timezone=Europe%2FParis';
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const cur = data?.current || {};
-      if (!liveWeatherActive) return; // turned off while the report was on its way
-      const weather = readWeather(cur);
-      environment.setLiveWeather(weather);
-      const now = `${weather.temperature}°C, ${weather.label.toLowerCase()}`;
-
-      const parisHour = getParisDecimalHour();
+  const weather = createWeatherMenu({
+    city: { name: 'Paris', lat: 48.8625, lon: 2.3188, timeZone: 'Europe/Paris', metric: true },
+    apply: environment.setLiveWeather,
+    onLiveHour(hour) {
       state.timePlaying = false;
       setIcon(btnTimePlay, 'play');
-      setHour(parisHour);
+      setHour(hour);
+    },
+    onChange: refreshHudRects,
+  });
 
-      setIcon(weatherIco, weather.ico);
-      if (weatherLabel) weatherLabel.textContent = now;
-      if (btnLiveWeather) {
-        btnLiveWeather.title = `Paris now: ${now}, wind ${Math.round(weather.windMs * 3.6)} km/h`;
-      }
-      refreshHudRects();
-    } catch {
-      if (!liveWeatherActive) return;
-      setIcon(weatherIco, 'partly');
-      if (weatherLabel) weatherLabel.textContent = 'Weather unavailable';
-      refreshHudRects();
-    }
-  }
-
-  if (btnLiveWeather) {
-    btnLiveWeather.addEventListener('click', () => {
-      liveWeatherActive = !liveWeatherActive;
-      btnLiveWeather.classList.toggle('active', liveWeatherActive);
-      btnLiveWeather.setAttribute('aria-pressed', String(liveWeatherActive));
-      if (liveWeatherActive) {
-        if (weatherLabel) weatherLabel.textContent = 'Loading…';
-        fetchLiveParisWeather();
-        liveWeatherTimer = setInterval(fetchLiveParisWeather, 10 * 60 * 1000);
-      } else {
-        if (liveWeatherTimer) { clearInterval(liveWeatherTimer); liveWeatherTimer = null; }
-        environment.setLiveWeather(null);
-        setIcon(weatherIco, 'partly');
-        if (weatherLabel) weatherLabel.textContent = 'Live weather';
-        btnLiveWeather.title = "Match Paris's weather and time right now";
-        refreshHudRects();
-      }
-    });
+  // On phones the weather button is inside the Menu panel, so say here that the weather is not real
+  function noteSimulated() {
+    const simulated = compact.matches && weather.simulated();
+    if (!simulated) return;
+    document.getElementById('theme-note-name').textContent = `${simulated.name}.`;
+    document.getElementById('theme-note-text').textContent = simulated.note;
+    themeNote.classList.remove('hidden');
   }
 
   function formatTime(h) {
@@ -697,7 +647,10 @@ export function initUI(ctx) {
   const scenePanel = document.getElementById('scene-panel');
   const btnScene = document.getElementById('btn-scene');
   function setScenePanel(open) {
+    const wasOpen = scenePanel.classList.contains('open');
     scenePanel.classList.toggle('open', open);
+    if (compact.matches) weather.close();
+    if (wasOpen && !open) noteSimulated();
     btnScene.setAttribute('aria-expanded', String(open));
     if (open) {
       tourDrawer.classList.add('hidden');
@@ -753,7 +706,7 @@ export function initUI(ctx) {
   }
 
   document.getElementById('btn-share').addEventListener('click', async () => {
-    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance });
+    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance, weather: weather.simulated()?.id });
     window.history.replaceState(null, '', url);
     if (isTouch && navigator.share) {
       navigator.share({ title: 'Paris in 3D', url }).catch(() => {});
@@ -775,10 +728,14 @@ export function initUI(ctx) {
     setIcon(btnSound, on ? 'sound' : 'mute');
   });
 
-  function applySharedView({ camera: view, hour, appearance: season }) {
+  function applySharedView({ camera: view, hour, appearance: season, weather: simulated }) {
     if (season) setAppearance(season);
     if (hour !== null) setHour(hour);
     else if (season && APPEARANCES[season].defaultHour !== null) setHour(APPEARANCES[season].defaultHour);
+    if (simulated) {
+      weather.pick(simulated);
+      noteSimulated();
+    }
     if (view) {
       controller.restoreCameraSnapshot(view, 0.01);
       updateActiveBar(null);
@@ -831,6 +788,7 @@ export function initUI(ctx) {
       helpModal.classList.add('hidden');
       themeNote.classList.add('hidden');
       setScenePanel(false);
+      weather.close();
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') controller.setMode('model', { fromFP: true });
     } else if (e.key === '+' || e.key === '=') {

@@ -396,6 +396,7 @@ void main() {
   });
   // 3 puffs per tree -> treeCount * 3 instances
   const canopyInst = new THREE.InstancedMesh(puffGeo, canopyMat, Math.max(1, treeCount * 3));
+  canopyInst.name = 'ParkTreeCrowns'; // weather.js finds it by this name
   canopyInst.castShadow = true;
   canopyInst.receiveShadow = true;
 
@@ -563,7 +564,7 @@ void main() {
   let liveWeather = null; // from readWeather() in weather.js
   const CALM_WIND = { x: 1, z: 0 };
   const falls = { kind: 'rain', strength: 0, amount: 0, wind: CALM_WIND };
-  const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0 }; // eases towards the live weather
+  const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0, hail: 0, ice: 0, blow: 0 }; // eases towards the live weather
   const FAIR = { ...look };
   const soundCues = { theme: 'normal', night: 0, rain: 0, fog: 0, wind: 1, strike: null, bursts: [] };
 
@@ -589,7 +590,7 @@ void main() {
   function setLiveWeather(weather) {
     liveWeather = weather || null;
     // What falls keeps its kind while it fades out
-    if (liveWeather?.strength) Object.assign(falls, { kind: liveWeather.kind, strength: liveWeather.strength, wind: liveWeather.wind });
+    if (liveWeather?.falls) Object.assign(falls, { kind: liveWeather.falls, strength: liveWeather.fallStrength, wind: liveWeather.wind });
   }
 
   // Dedicated seasonal sky palettes (Spring, Golden, Winter Storm, Karl Fog)
@@ -726,7 +727,7 @@ void main() {
         };
     // The weather comes in over about two seconds
     const ease = (from, to) => (Math.abs(to - from) < 0.002 ? to : THREE.MathUtils.damp(from, to, 2, dt));
-    const goal = liveWeather ? { ...liveWeather, snow: liveWeather.kind === 'snow' ? liveWeather.strength : 0 } : FAIR;
+    const goal = liveWeather ?? FAIR;
     for (const key in look) look[key] = ease(look[key], goal[key]);
     const { gloom, cover } = look;
     if (cover > 0) {
@@ -828,14 +829,14 @@ void main() {
     // Without live weather only a theme's own rain falls: Christmas has a faint drizzle
     const themeRain = activeTheme.rainIntensity;
     if (liveWeather || falls.amount > 0.01) {
-      falls.amount = ease(falls.amount, liveWeather?.strength ? 1 : 0);
+      falls.amount = ease(falls.amount, liveWeather?.falls ? 1 : 0);
       precipitation.update(falls.kind, falls.strength, falls.amount, falls.wind, dayFactor, dt, elapsed);
     } else {
       precipitation.update('drizzle', themeRain, 0.6, CALM_WIND, dayFactor, dt, elapsed);
     }
-    const rainHeard = liveWeather ? (liveWeather.kind === 'snow' ? 0 : liveWeather.strength) : themeRain;
+    const rainHeard = liveWeather ? (liveWeather.kind === 'snow' ? 0 : liveWeather.strength * (liveWeather.hail ? 1.3 : 1)) : themeRain;
     Object.assign(soundCues, { night: nightFactor, rain: rainHeard, fog: fogAmount, wind: windFactor, strike: lightning.strike });
-    wetGround.update(look.wet, look.snow, tmpHorizon);
+    wetGround.update(look, tmpHorizon, elapsed);
 
     themes.update(prefersCalm ? 0 : elapsed, nightFactor);
 
@@ -860,7 +861,7 @@ void main() {
     }
 
     // How gray the bay is, and how bright lamps and lit windows are: a dark day turns some on
-    return { gray: cover * (0.55 + gloom * 0.45), lamps: Math.max(nightFactor, look.lamps), dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
+    return { blow: look.blow, gray: cover * (0.55 + gloom * 0.45), lamps: Math.max(nightFactor, look.lamps), dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
   /** What can be heard right now, for sound.js. A season view shows no holiday, so it has no holiday sounds. */

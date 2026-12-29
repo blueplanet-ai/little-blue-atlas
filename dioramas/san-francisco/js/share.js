@@ -1,7 +1,9 @@
+import { isSimulated } from './weather_menu.js';
 import { APPEARANCES } from './config.js';
 
 // A view lives in the address after "#":
-//   v = camera x, y, z and the point it looks at, t = hour of the day, s = season or holiday
+//   v = camera x, y, z and the point it looks at, t = hour of the day, s = season or holiday,
+//   w = simulated weather
 
 export function readSharedView() {
   const params = new URLSearchParams(window.location.hash.slice(1));
@@ -15,15 +17,17 @@ export function readSharedView() {
     camera: isView ? { pos: v.slice(0, 3), tgt: v.slice(3) } : null,
     hour: Number.isFinite(hour) && hour >= 0 && hour <= 24 ? hour : null,
     appearance: Object.hasOwn(APPEARANCES, season ?? '') ? season : null,
+    weather: isSimulated(params.get('w')) ? params.get('w') : null,
   };
-  return view.camera || view.hour !== null || view.appearance ? view : null;
+  return view.camera || view.hour !== null || view.appearance || view.weather ? view : null;
 }
 
-export function buildShareLink({ camera, hour, appearance }) {
+export function buildShareLink({ camera, hour, appearance, weather }) {
   const parts = [
     `v=${[...camera.pos, ...camera.tgt].map((n) => Math.round(n)).join(',')}`,
     `t=${hour.toFixed(1)}`,
   ];
   if (appearance !== 'normal') parts.push(`s=${appearance}`);
+  if (weather) parts.push(`w=${weather}`);
   return `${window.location.href.split(/[?#]/)[0]}#${parts.join('&')}`;
 }
