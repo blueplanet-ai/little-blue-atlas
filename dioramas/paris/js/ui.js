@@ -427,6 +427,20 @@ export function initUI(ctx) {
 
   btnZoomIn.addEventListener('click', () => controller.zoomStep(0.8));
   btnZoomOut.addEventListener('click', () => controller.zoomStep(1.24));
+
+  // Hand button: dragging slides the land instead of turning it
+  const btnGrab = document.getElementById('btn-grab');
+  btnGrab.addEventListener('click', () => {
+    stopAutoTour();
+    const on = controller.toggleGrab();
+    if (isTouch) say(on ? 'One finger slides the map, two turn it' : 'One finger turns the model, two slide it');
+    else say(on ? 'Drag to slide the map, right-drag to turn it' : 'Drag to turn the model, right-drag to slide it');
+    setScenePanel(false);
+  });
+  controller.onGrabChange((on) => {
+    btnGrab.classList.toggle('active', on);
+    btnGrab.setAttribute('aria-pressed', String(on));
+  });
   btnView2D3D.addEventListener('click', () => { stopAutoTour(); controller.toggle2D3D(); });
   controller.on2DChange((is2D) => {
     document.getElementById('view-2d3d-text').textContent = is2D ? '3D' : '2D';
@@ -798,6 +812,25 @@ export function initUI(ctx) {
   btnHelpClose.addEventListener('click', () => helpModal.classList.add('hidden'));
   helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
 
+  // Space in the model view: hold it to grab the land, tap it to pause traffic.
+  // A button reached with the keyboard keeps the key. One that was only clicked gives it back.
+  let spaceDownAt = null;
+  let clicked = null;
+  function usesSpace(el) {
+    if (!el?.closest?.('button, a')) return false;
+    if (el !== clicked) return true;
+    el.blur();
+    return false;
+  }
+  window.addEventListener('pointerdown', (e) => (clicked = e.target.closest?.('button, a')), true);
+  window.addEventListener('focusout', () => (clicked = null));
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || spaceDownAt === null) return;
+    const dragged = controller.holdGrab(false);
+    if (!dragged && e.timeStamp - spaceDownAt < 400) toggleTraffic();
+    spaceDownAt = null;
+  });
+
   window.addEventListener('keydown', (e) => {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -809,9 +842,13 @@ export function initUI(ctx) {
       controller.setMode('jetpack', { dropToTarget: controller.getMode() === 'model' });
     } else if (e.code === 'KeyT') {
       toggleTimePlay();
-    } else if (e.code === 'Space' && controller.getMode() !== 'jetpack' && tag !== 'BUTTON' && tag !== 'A') {
+    } else if (e.code === 'Space' && controller.getMode() !== 'jetpack' && !usesSpace(e.target)) {
       e.preventDefault();
-      toggleTraffic();
+      if (controller.getMode() !== 'model') toggleTraffic();
+      else if (!e.repeat) {
+        spaceDownAt = e.timeStamp;
+        controller.holdGrab(true);
+      }
     } else if (e.code === 'Escape') {
       stopAutoTour();
       helpModal.classList.add('hidden');
