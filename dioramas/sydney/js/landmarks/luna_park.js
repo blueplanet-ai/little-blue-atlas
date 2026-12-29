@@ -33,7 +33,7 @@ export function buildLunaPark(getElevation) {
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6b446, roughness: 0.42, metalness: 0.35 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.85 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xe6eaed, roughness: 0.42, metalness: 0.45 });
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x9c8266, roughness: 0.90 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xb7b3aa, roughness: 0.90 });
 
   const lampMat = new THREE.MeshStandardMaterial({
     color: 0xffefc4,

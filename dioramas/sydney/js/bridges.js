@@ -852,6 +852,16 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
       continue;
     }
 
+    // Skip unnamed Circular Quay wharf boarding gangways sticking through Wharves 2–6 barrel canopies
+    if (!isPyrmont && r.t >= 4 && r.p.some(([x, z]) => x > -256 && x < -24 && z > 115 && z < 200)) {
+      continue;
+    }
+
+    // Skip unnamed Luna Park waterfront boardwalk/gangways hoisted to 9.15 m across the gateway
+    if (!isPyrmont && r.t >= 4 && r.p.some(([x, z]) => x > -310 && x < -180 && z > -1410 && z < -1125)) {
+      continue;
+    }
+
     const halfW = getRoadWidth(r) * 0.5;
     const deckElevOffset = isPyrmont ? 7.5 : 8.5;
 

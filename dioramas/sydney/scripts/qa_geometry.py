@@ -296,12 +296,149 @@ def run_qa():
                 rel_fp = os.path.relpath(fp, ROOT)
                 failures.append(f"Paris/SF leftover in {rel_fp}:{lineno}: {line.strip()[:90]}")
 
+    # 10. Harbour Bridge approach joins & smooth rail grade (no whole-road skip or stub ramps)
+    br_txt = contents["bridges.js"]
+    rl_txt = contents["rail.js"]
+    if "isHarbourBridgeCore" in br_txt:
+        failures.append("bridges.js still contains whole-road skip filter isHarbourBridgeCore")
+    if "bridgeApproachHeight" not in exports.get("bridges.js", set()):
+        failures.append("bridges.js missing export bridgeApproachHeight")
+    if "getHarbourBridgeTrafficPaths" not in exports.get("bridges.js", set()):
+        failures.append("bridges.js missing export getHarbourBridgeTrafficPaths")
+    if "buildApproach" in hb_txt or "yellowLineMat" in hb_txt:
+        failures.append("harbour_bridge.js still contains buildApproach stub or yellowLineMat")
+
+    # Verify north & south approach centerlines join mapped highway endpoints within 5 m
+    n_spine = parse_js_points_block(br_txt, r"const\s+NORTH_ROAD_SPINE\s*=\s*\[(.*?)\];")
+    s_ctr = parse_js_points_block(br_txt, r"const\s+southCentreLine\s*=\s*\[(.*?)\];")
+    if not n_spine or not s_ctr:
+        failures.append("bridges.js missing NORTH_ROAD_SPINE or southCentreLine")
+    else:
+        nb_end = roads[700]["p"][-1]
+        sb_start = roads[619]["p"][0]
+        warr_mid = ((nb_end[0] + sb_start[0]) * 0.5, (nb_end[1] + sb_start[1]) * 0.5)
+        n_gap = math.hypot(n_spine[-1][0] - warr_mid[0], n_spine[-1][1] - warr_mid[1])
+        if n_gap > 5.0:
+            failures.append(f"North bridge approach end {n_spine[-1]} is {n_gap:.1f} m from Warringah Fwy join {warr_mid}")
+
+        s_sb_end = roads[1732]["p"][-1]
+        s_nb_start = roads[1734]["p"][0]
+        s_mid = ((s_sb_end[0] + s_nb_start[0]) * 0.5, (s_sb_end[1] + s_nb_start[1]) * 0.5)
+        s_gap = math.hypot(s_ctr[-1][0] - s_mid[0], s_ctr[-1][1] - s_mid[1])
+        if s_gap > 5.0:
+            failures.append(f"South bridge approach end {s_ctr[-1]} is {s_gap:.1f} m from Bradfield Hwy join {s_mid}")
+
+    # Verify exact rail.js slope across Harbour Bridge approaches <= 0.042 (~1 in 24)
+    nr_spine = parse_js_points_block(rl_txt, r"const\s+NORTH_RAIL_SPINE\s*=\s*\[(.*?)\];")
+    if not nr_spine:
+        failures.append("rail.js missing NORTH_RAIL_SPINE")
+    else:
+        nr_s = [0.0]
+        for i in range(1, len(nr_spine)):
+            nr_s.append(nr_s[-1] + math.hypot(nr_spine[i][0] - nr_spine[i - 1][0], nr_spine[i][1] - nr_spine[i - 1][1]))
+        bx, bz, rot = -168.725, -775.15, -0.47856
+        cr, sr = math.cos(rot), math.sin(rot)
+        deck_rail_y = WATER_LEVEL + 52.2 + 0.35
+
+        def proj_nr(x, z):
+            best_d2, best_s = 1e18, 0.0
+            for i in range(len(nr_spine) - 1):
+                ax, az = nr_spine[i]
+                bx2, bz2 = nr_spine[i + 1]
+                dx, dz = bx2 - ax, bz2 - az
+                l2 = dx * dx + dz * dz or 1.0
+                t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / l2))
+                px, pz = ax + dx * t, az + dz * t
+                d2 = (x - px) ** 2 + (z - pz) ** 2
+                if d2 < best_d2:
+                    best_d2, best_s = d2, nr_s[i] + math.sqrt(l2) * t
+            return best_s
+
+        def calc_rail_y(x, z):
+            dx, dz = x - bx, z - bz
+            lx, lz = dx * cr - dz * sr, dx * sr + dz * cr
+            if abs(lx) < 55.0 and abs(lz) <= 316.0:
+                return deck_rail_y
+            g = get_elev(x, z)
+            if lz < -316.0:
+                s = proj_nr(x, z)
+                if s <= 515.0:
+                    return deck_rail_y - (deck_rail_y - 43.6) * (s / 515.0)
+                return 43.6 - 4.4 * min(1.0, (s - 515.0) / 165.0)
+            if lz > 316.0 and z < -25.0 and x > -610.0:
+                t = max(0.0, min(1.0, (lz - 316.0) / (845.0 - 316.0)))
+                return max(deck_rail_y + (38.85 - deck_rail_y) * t, g + 0.42)
+            return max(g + 0.42, WATER_LEVEL + 0.5)
+
+        max_rail_grade = 0.0
+        for r_idx in (3, 42, 11, 4, 43, 12, 44, 45, 46, 47, 48):
+            pts = roads_data["rail"][r_idx]["p"]
+            for i in range(len(pts) - 1):
+                ax, az = pts[i]
+                bx2, bz2 = pts[i + 1]
+                steps = max(1, math.ceil(math.hypot(bx2 - ax, bz2 - az) / 10.0))
+                for k in range(steps):
+                    x1, z1 = ax + (bx2 - ax) * (k / steps), az + (bz2 - az) * (k / steps)
+                    x2, z2 = ax + (bx2 - ax) * ((k + 1) / steps), az + (bz2 - az) * ((k + 1) / steps)
+                    ds = math.hypot(x2 - x1, z2 - z1)
+                    if ds >= 0.5:
+                        max_rail_grade = max(max_rail_grade, abs(calc_rail_y(x2, z2) - calc_rail_y(x1, z1)) / ds)
+        if max_rail_grade > 0.042:
+            failures.append(f"Harbour Bridge rail grade {max_rail_grade:.4f} exceeds 1 in 24 (0.042)")
+
+    # 11. Opera House podium matches mapped OSM relation 9596872 outline (±5 m)
+    op_txt = contents["landmarks/opera_house.js"]
+    op_ring = parse_js_points_block(op_txt, r"export\s+const\s+OPERA_PODIUM_RING\s*=\s*\[(.*?)\];")
+    if len(op_ring) < 20:
+        failures.append("opera_house.js missing OPERA_PODIUM_RING")
+    else:
+        oxs = [p[0] for p in op_ring]
+        ozs = [p[1] for p in op_ring]
+        osm_bbox = (178.2, 313.3, -325.5, -145.9)
+        for label, got, exp in (
+            ("minX", min(oxs), osm_bbox[0]),
+            ("maxX", max(oxs), osm_bbox[1]),
+            ("minZ", min(ozs), osm_bbox[2]),
+            ("maxZ", max(ozs), osm_bbox[3]),
+        ):
+            if abs(got - exp) > 5.0:
+                failures.append(f"Opera House podium {label}={got:.1f} differs > 5 m from OSM {exp:.1f}")
+
+        def dist_to_ring(x, z, ring):
+            if point_in_poly(x, z, ring):
+                return 0.0
+            best = 1e9
+            for i in range(len(ring)):
+                ax, az = ring[i]
+                bx2, bz2 = ring[(i + 1) % len(ring)]
+                dx, dz = bx2 - ax, bz2 - az
+                f = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1.0)))
+                best = min(best, math.hypot(x - (ax + dx * f), z - (az + dz * f)))
+            return best
+
+        outside_parts = 0
+        for b in buildings:
+            pts = b.get("p") or []
+            if not pts:
+                continue
+            cx = sum(p[0] for p in pts) / len(pts)
+            cz = sum(p[1] for p in pts) / len(pts)
+            if 175 < cx < 320 and -335 < cz < -140:
+                if dist_to_ring(cx, cz, op_ring) > 5.0:
+                    outside_parts += 1
+        if outside_parts > 0:
+            failures.append(f"{outside_parts} Opera House building parts lie > 5 m outside OPERA_PODIUM_RING")
+
     print("=== Sydney Harbour Diorama Spatial & Code QA Report ===")
     print(f"JS Modules Checked          : {len(js_files)}")
     print(f"Buildings in JSON           : {len(buildings)} (slab overhangs: {slab_overhangs})")
     print(f"CBD Street Samples          : {major_samples} (building hits: {major_hits}, {hit_ratio:.2f}%)")
     print(f"Water Loops Checked         : {len(loops_to_check)}")
     print(f"Garden Paths Checked        : {len(paths)} (wet points: {wet_paths})")
+    if n_spine and s_ctr:
+        print(f"Bridge Joins (N/S gap)      : {n_gap:.2f} m / {s_gap:.2f} m (max rail grade {max_rail_grade:.4f})")
+    if len(op_ring) >= 20:
+        print(f"Opera Podium Ring           : {len(op_ring)} verts (outside parts: {outside_parts})")
     if warnings:
         print("Warnings:")
         for w in warnings:
