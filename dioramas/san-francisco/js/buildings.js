@@ -51,6 +51,10 @@ function pickHighRiseStyle(b, cx, cz, idx) {
     if (
       n.includes('pacific gas') ||
       n.includes('russ') ||
+      n.includes('flood') ||
+      n.includes('phelan') ||
+      n.includes('hills brothers') ||
+      n.includes('clocktower') ||
       n.includes('shell') ||
       n.includes('mills') ||
       n.includes('hobart') ||
@@ -362,6 +366,9 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     cx /= pts.length;
     cz /= pts.length;
 
+    // Courtyards run the other way round from the outside wall, so their walls face the open middle
+    const holes = (b.i || []).map((ring) => (polygonSignedAreaXZ(ring) > 0 ? ring : ring.slice().reverse()));
+
     // Exclude buildings that overhang the cut diorama slab perimeter
     if (minX < -maxBoundX || maxX > maxBoundX || minZ < -maxBoundZ || maxZ > maxBoundZ) {
       continue;
@@ -467,6 +474,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       rawIdx: i,
       b,
       ordered,
+      holes,
       edges,
       area,
       minX, maxX, minZ, maxZ,
@@ -505,6 +513,15 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     }
   }
 
+  const isRoofAt = (x, z, rec) => pointInPoly2D(x, z, rec.ordered) && !rec.holes.some((ring) => pointInPoly2D(x, z, ring));
+  const isUnderRoof = (inner, outer) => {
+    if (!isRoofAt(inner.cx, inner.cz, outer)) return false;
+    if (isRoofAt(inner.cx, inner.cz, inner)) return true;
+    // The middle of an L-shaped building can lie on its neighbour, so look just inside its walls instead
+    const under = inner.edges.filter((e) => isRoofAt((e.x1 + e.x2) / 2 - e.nx * 0.5, (e.z1 + e.z2) / 2 - e.nz * 0.5, outer));
+    return under.length > inner.edges.length / 2;
+  };
+
   // Pass 2A: Drop subsumed / duplicate polygons (e.g. MIRA duplicate, interior boxes inside podiums)
   const seenPairsA = new Set();
   for (const cell of grid.values()) {
@@ -522,9 +539,9 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
 
         if (a.maxX < b.minX || b.maxX < a.minX || a.maxZ < b.minZ || b.maxZ < a.minZ) continue;
 
-        if (b.area <= a.area * 1.02 && b.yTop <= a.yTop + 0.5 && pointInPoly2D(b.cx, b.cz, a.ordered)) {
+        if (b.area <= a.area * 1.02 && b.yTop <= a.yTop + 0.5 && isUnderRoof(b, a)) {
           b.skip = true;
-        } else if (a.area <= b.area * 1.02 && a.yTop <= b.yTop + 0.5 && pointInPoly2D(a.cx, a.cz, b.ordered)) {
+        } else if (a.area <= b.area * 1.02 && a.yTop <= b.yTop + 0.5 && isUnderRoof(a, b)) {
           a.skip = true;
           break;
         }
@@ -603,7 +620,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     if (rec.skip) continue;
     const i = rec.rawIdx;
     const {
-      b, ordered, area, minX, maxX, minZ, maxZ, spanX, spanZ,
+      b, ordered, holes, area, minX, maxX, minZ, maxZ, spanX, spanZ,
       cx, cz, baseElev, effectiveBase, height, yBot, yTop, yRim, dFidi, isKiosk, needsAutoPier,
     } = rec;
 
@@ -724,9 +741,8 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const hBot = yBot - effectiveBase;
     const hTop = yRim - effectiveBase;
 
-    for (let j = 0; j < ordered.length; j++) {
-      const [x1, z1] = ordered[j];
-      const [x2, z2] = ordered[(j + 1) % ordered.length];
+    const walls = [ordered, ...holes].flatMap((ring) => ring.map((p, j) => [p, ring[(j + 1) % ring.length]]));
+    for (const [[x1, z1], [x2, z2]] of walls) {
       const edgeLen = Math.hypot(x2 - x1, z2 - z1);
       if (edgeLen < 0.4) continue;
 
@@ -838,11 +854,9 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
         tileRoofs.col.push(rr, rg, rb, rr, rg, rb, rr, rg, rb);
       }
     } else {
-      const contour2D = new Array(ordered.length);
-      for (let j = 0; j < ordered.length; j++) {
-        contour2D[j] = new THREE.Vector2(ordered[j][0], -ordered[j][1]);
-      }
-      const tris = THREE.ShapeUtils.triangulateShape(contour2D, []);
+      const toShape = (ring) => ring.map(([px, pz]) => new THREE.Vector2(px, -pz));
+      const tris = THREE.ShapeUtils.triangulateShape(toShape(ordered), holes.map(toShape));
+      const corners = holes.length ? [...ordered, ...holes.flat()] : ordered;
       if (tris.length > 0) {
         const useTileRoof = (style === 0 || style === 2 || style === 5) && i % 2 === 1;
         const rBucket = useTileRoof ? tileRoofs : membraneRoofs;
@@ -855,9 +869,9 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
 
         for (let t = 0; t < tris.length; t++) {
           const [ia, ib, ic] = tris[t];
-          const ax = ordered[ia][0], az = ordered[ia][1];
-          const bx = ordered[ib][0], bz = ordered[ib][1];
-          const cxp = ordered[ic][0], czp = ordered[ic][1];
+          const ax = corners[ia][0], az = corners[ia][1];
+          const bx = corners[ib][0], bz = corners[ib][1];
+          const cxp = corners[ic][0], czp = corners[ic][1];
           const ny = (bz - az) * (cxp - ax) - (bx - ax) * (czp - az);
           if (ny >= 0) {
             rBucket.pos.push(ax, ry, az, bx, ry, bz, cxp, ry, czp);
@@ -880,6 +894,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       style !== 4 &&
       ordered.length >= 4 &&
       ordered.length <= 16 &&
+      holes.length === 0 &&
       seeded(i, 41, 53) < 0.72
     ) {
       const crownScale = 0.66 + seeded(i, 43, 59) * 0.12;
@@ -994,7 +1009,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     }
 
     // Collect rooftop mechanical detail candidates (skip pitched roofs so HVAC never pokes through!)
-    if (!addPitchedHippedRoof && detailSpanX > 10 && detailSpanZ > 10 && height > 9 && i % 3 === 0) {
+    if (!addPitchedHippedRoof && holes.length === 0 && detailSpanX > 10 && detailSpanZ > 10 && height > 9 && i % 3 === 0) {
       rooftopCandidates.push({ cx, yTop: detailTopY, cz, spanX: detailSpanX, spanZ: detailSpanZ, seed: i, style, height });
     }
 

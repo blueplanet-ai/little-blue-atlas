@@ -264,6 +264,123 @@ def simplify_ring(pts, min_dist=1.0, closed=True):
     return out
 
 
+def building_record(tags: dict, pts, height=None) -> dict:
+    h = height or parse_height(tags)
+    btype = tags.get("building", "yes")
+    if h >= 45 or btype in ("office", "commercial", "hotel"):
+        cat = 1
+    elif btype in ("civic", "public", "church", "cathedral", "school", "university", "museum"):
+        cat = 2
+    elif btype in ("industrial", "warehouse"):
+        cat = 3
+    else:
+        cat = 0
+    rec = {"p": pts, "h": h, "c": cat}
+    if "name" in tags and len(tags["name"]) < 48:
+        rec["n"] = tags["name"]
+    return rec
+
+
+# Buildings drawn in OpenStreetMap as a relation: an outer wall with courtyards, or several blocks under one name.
+# Asking for ways alone leaves them all out, which is how Oracle Park and the Palace Hotel once went missing.
+SKIP_RELATIONS = {
+    7330762,  # Oracle Park, built by hand in js/ballpark.js
+    7261820,  # City Hall, built by hand in js/landmarks.js
+    16217497,  # The Fairmont, built by hand in js/landmarks.js
+    3828117,  # a raised walkway at Embarcadero Center, not a building
+}
+# One height for the whole outline is wrong where a tower stands on a low base.
+# "h" is the height of the base. "parts" are building:part ways that rise above it, with their heights (map levels x 3.6 m + 1.5).
+SPLIT_RELATIONS = {
+    6483285: {"h": 23.1, "parts": {436648569: 137.0}},  # Marriott Marquis
+    2280956: {"h": 23.1, "parts": {944986473: 50.0}},  # Hills Brothers
+    12734194: {"h": 19.5, "parts": {1487160484: 55.5, 1487160485: 23.1, 1487160486: 23.1, 1487160487: 26.7}},  # Hills Plaza
+    3493147: {"h": 12.3, "parts": {679150011: 15.9, 679150012: 23.1, 679150013: 26.7, 679150015: 75.0}, "n": "The Clocktower"},  # Ghirardelli Square has a "Clock Tower Building" too
+    19306325: {"h": 25.0, "parts": {}},  # Court of Appeals: the map says both 42 m and 5 levels
+}
+MIN_COURTYARD_M2 = 12.0
+
+
+def ring_area(pts) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+
+
+def ring_contains(ring, x, z) -> bool:
+    inside = False
+    for (ax, az), (bx, bz) in zip(ring, ring[1:] + ring[:1]):
+        if (az > z) != (bz > z) and x < (bx - ax) * (z - az) / (bz - az) + ax:
+            inside = not inside
+    return inside
+
+
+def join_rings(lines):
+    """Joins the open lines of a relation into closed rings (closing point left out). Lines that never close are dropped."""
+    segs = [list(map(tuple, line)) for line in lines if len(line) > 1]
+    rings = []
+    while segs:
+        cur = segs.pop()
+        while cur[0] != cur[-1]:
+            for i, seg in enumerate(segs):
+                if seg[0] == cur[-1] or seg[-1] == cur[-1]:
+                    cur += (seg if seg[0] == cur[-1] else seg[::-1])[1:]
+                    segs.pop(i)
+                    break
+            else:
+                break
+        if cur[0] == cur[-1] and len(cur) > 3:
+            rings.append(cur[:-1])
+    return rings
+
+
+def relation_buildings(rel_id: int, tags: dict, outer_lines, inner_lines, part_rings) -> list:
+    """Records for one building relation. Lines are lists of (lat, lon). part_rings maps a way id to its closed (lat, lon) ring."""
+    if rel_id in SKIP_RELATIONS or tags.get("building", "no") in ("no", "roof"):
+        return []
+    if tags.get("location") == "underground" or str(tags.get("layer", "")).strip().startswith("-"):
+        return []
+    to_xz = lambda ring: simplify_ring([list(latlon_to_xz(lat, lon)) for lat, lon in ring], min_dist=1.0)
+    outers = [to_xz(r) for r in join_rings(outer_lines)]
+    inners = [to_xz(r) for r in join_rings(inner_lines)]
+    split = SPLIT_RELATIONS.get(rel_id, {})
+    if "n" in split:
+        tags = {**tags, "name": split["n"]}
+    out = []
+    for ring in outers:
+        if len(ring) < 3 or ring_area(ring) < 15:
+            continue
+        rec = building_record(tags, ring, split.get("h"))
+        holes = [h for h in inners if len(h) > 2 and ring_area(h) >= MIN_COURTYARD_M2 and ring_contains(ring, *h[0])]
+        if holes:
+            rec["i"] = holes
+        out.append(rec)
+    for way_id, h in split.get("parts", {}).items():
+        if way_id in part_rings:
+            out.append(building_record(tags, to_xz(part_rings[way_id]), h))
+    for rec in out:
+        rec["r"] = 1  # marks what add_building_relations.py may replace
+    return out
+
+
+def fetch_building_relations() -> list:
+    s, w, n, e = BBOX["south"], BBOX["west"], BBOX["north"], BBOX["east"]
+    part_ids = [str(i) for split in SPLIT_RELATIONS.values() for i in split["parts"]]
+    data = query_overpass(
+        f'[out:json][timeout:75];(relation["building"]({s},{w},{n},{e});way(id:{",".join(part_ids)}););out body geom;',
+        cache_name="bldg_relations",
+    )
+    line = lambda geometry: [(g["lat"], g["lon"]) for g in geometry if g]
+    parts = {el["id"]: line(el["geometry"])[:-1] for el in data["elements"] if el["type"] == "way"}
+    out = []
+    for el in data["elements"]:
+        if el["type"] != "relation":
+            continue
+        members = [m for m in el["members"] if m["type"] == "way"]
+        outer = [line(m["geometry"]) for m in members if m["role"] in ("outer", "outline", "")]
+        inner = [line(m["geometry"]) for m in members if m["role"] == "inner"]
+        out += relation_buildings(el["id"], el.get("tags", {}), outer, inner, parts)
+    return out
+
+
 def fetch_osm_buildings():
     out_path = OUT_DIR / "osm_buildings.json"
     print("[2/3] Fetching OpenStreetMap buildings in 3x3 tiles (cached)...")
@@ -303,24 +420,14 @@ def fetch_osm_buildings():
                     continue
                 if "union square/market street station" in (tags.get("name") or "").lower():
                     continue
-                h = parse_height(tags)
-                btype = tags.get("building", "yes")
-                if h >= 45 or btype in ("office", "commercial", "hotel"):
-                    cat = 1
-                elif btype in ("civic", "public", "church", "cathedral", "school", "university", "museum"):
-                    cat = 2
-                elif btype in ("industrial", "warehouse"):
-                    cat = 3
-                else:
-                    cat = 0
-                rec = {"p": pts, "h": h, "c": cat}
-                if "name" in tags and len(tags["name"]) < 48:
-                    rec["n"] = tags["name"]
-                buildings.append(rec)
+                buildings.append(building_record(tags, pts))
                 added += 1
             print(f"    +{added} buildings (total {len(buildings)})")
             if not (CACHE_DIR / f"{label}.json").exists():
                 time.sleep(2.5)
+
+    # Kept last, so that the colours of the others, which follow their place in the list, stay the same
+    buildings += fetch_building_relations()
 
     out_path.write_text(json.dumps({"count": len(buildings), "buildings": buildings}, separators=(",", ":")))
     print(f"  Saved {out_path.name}: {len(buildings)} buildings ({out_path.stat().st_size // 1024} KB)")

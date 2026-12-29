@@ -172,9 +172,20 @@ export const LANDMARKS = [
     camOffset: [165, 110, -175],
     desc: 'Historic 19th-century red-brick chocolate factory crowned by its 1916 French Chateau clock tower and 152-foot illuminated GHIRARDELLI marquee overlooking Aquatic Park and Hyde Street Pier.',
   },
+  {
+    id: 'oracle-park',
+    name: 'Oracle Park',
+    subtitle: 'Home of the Giants · McCovey Cove',
+    lat: 37.77838,
+    lon: -122.38938,
+    labelHeight: 54,
+    aimHeight: 10,
+    camOffset: [215, 190, 215],
+    desc: 'The Giants’ ballpark opened in 2000 as Pacific Bell Park. Home runs over its brick right-field wall can splash into McCovey Cove, and a giant glove and an 80-foot soda bottle stand behind left field.',
+  },
 ];
 
-// Zoom-aware secondary 3D building labels (clickable, kept out of the 11 bottom-bar pills)
+// Zoom-aware secondary 3D building labels (clickable, kept out of the 12 bottom-bar pills)
 export const DISTRICT_LABELS = [
   {
     id: 'macys-union-square',

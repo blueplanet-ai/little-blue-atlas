@@ -1,5 +1,13 @@
 # San Francisco Diorama — Handoff
 
+## Empty places filled (2026-12-29)
+
+- **Cause:** `fetch_sf_data.py` asked OpenStreetMap only for building ways. Buildings drawn as relations were left out, Oracle Park and the Palace Hotel among them. The script now asks for both.
+- **Buildings:** 162 outlines from 153 relations, placed last in `osm_buildings.json` so the colours of the others stay the same. `buildings.js` cuts out courtyards of 12 m² or more. City Hall, the Fairmont and Oracle Park are skipped because they are built by hand. Towers on low bases are listed in `SPLIT_RELATIONS`.
+- **Oracle Park:** `js/ballpark.js`, the 12th landmark. **Saint Mary's Cathedral:** `js/cathedral.js`. **Lots:** `js/lots.js` with `data/lots.json`.
+- **Weak:** where the map has no height, a building gets 13.5 m. Heights inside the ballpark are fitted to its mapped 45 m total. Lots at the east edge are cut by the slab.
+- **Metrics:** opening view 1,059 calls and 2.71 M triangles (`main` before: 1,042 and 2.65 M, already above the limits); lite 2.12 M (before 2.07 M). Download 3.75 MB (before 3.72 MB).
+
 ## Pride & Fleet Week Theme Swap (`gemini/san-francisco-themes`)
 
 ### What Changed
@@ -174,6 +182,7 @@ The ideas came from looking at smallsf.com. No code, picture or model was copied
 - **Traffic (`js/traffic.js`):** cars used to drive one fixed street and vanish at its end, and only about 15 long streets had any. Now every named street has lanes and cars turn into the next street (`findTurns`, `plan`). They come and go only at the slab's edge, except when the hour changes how many are out (`DEMAND`). Lights have green, yellow and red. Cars queue at the painted line and keep out of a full junction. A car that stands still for 80 seconds fades out (`STUCK`), as a last resort. Buses and streetcars turn round where their line ends inside the model.
 - **Finding things (`js/explore.js`):** click a building or vehicle for a card, ride along with any vehicle, and search. `data/building_info.json` loads on the first click or search. It is stored by building index, so rerun `scripts/build_building_info.py` after a data refresh.
 - **Fog (`js/fog.js`):** a stack of noise sheets (12, or 6 in lite), driven by the hour in Everyday and by live weather. It replaces the old sprites and `karlOpacity`.
+- **Overlap rule (`js/buildings.js`):** an L-shaped building whose middle falls on its neighbour is no longer dropped as a duplicate. Five came back, the Marriott Vacation Club among them.
 - **Small surprises:** New Year fireworks (Christmas theme, 23:30 to 0:30), parrots and a whale (`js/living.js`).
 
 ### Checked (Chromium with software WebGL)
@@ -187,15 +196,15 @@ The ideas came from looking at smallsf.com. No code, picture or model was copied
 ### Weak or simplified
 - The map download does not say which streets are one-way, so many one-way streets have traffic both ways.
 - Alleys, unnamed roads and the crooked block of Lombard Street have no cars.
-- City records match 9,593 of 11,456 buildings. The assessor's year can differ from the opening year in other sources (the Hobart Building shows 1922).
+- City records match 9,706 of 11,618 buildings. The assessor's year can differ from the opening year in other sources (the Hobart Building shows 1922).
 - Cable cars and buses still brush past oncoming cars on narrow streets.
 - The fog has hard edges where a sheet meets a hillside.
 
 ### Metrics
 | Opening view | Before | After |
 | --- | --- | --- |
-| Desktop 1440 x 900 | 1,042 calls, 2,650,429 tris | 1,009 calls, 2,741,818 tris |
-| Lite 390 x 844 | 1,042 calls, 2,067,229 tris | 1,009 calls, 2,158,618 tris |
-| Download, gzipped | 3.72 MB | 3.81 MB |
+| Desktop 1440 x 900 | 1,042 calls, 2,650,429 tris | 1,026 calls, 2,803,721 tris |
+| Lite 390 x 844 | 1,042 calls, 2,067,229 tris | 1,026 calls, 2,210,081 tris |
+| Download, gzipped | 3.75 MB | 3.85 MB |
 
 The call and triangle limits were already exceeded before this change.

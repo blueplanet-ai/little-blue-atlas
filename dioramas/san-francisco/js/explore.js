@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LANDMARKS, latLonToXZ } from './config.js';
+import { LANDMARKS, WORLD_DEPTH, WORLD_WIDTH, latLonToXZ } from './config.js';
 import { isTouch } from './device.js';
 
 /**
@@ -27,6 +27,7 @@ const inside = (x, z, ring) => {
   }
   return hit;
 };
+const within = (x, z, b) => inside(x, z, b.p) && !(b.i || []).some((yard) => inside(x, z, yard));
 
 export function initExplore({
   camera, scene, renderer, controller, transit, terrain, buildings, landmarks, buildingsData, roadsData, parksData, getElevation,
@@ -44,7 +45,7 @@ export function initExplore({
   const btnSearch = document.getElementById('btn-search');
 
   const list3D = buildingsData.buildings;
-  const spots = LANDMARKS.map((lm, i) => ({ ...latLonToXZ(lm.lat, lm.lon), lm, i, reach: lm.id === 'pier-39' ? 190 : lm.id === 'bay-bridge' ? 260 : 60 }));
+  const spots = LANDMARKS.map((lm, i) => ({ ...latLonToXZ(lm.lat, lm.lon), lm, i, reach: lm.id === 'pier-39' ? 190 : lm.id === 'bay-bridge' ? 260 : lm.id === 'oracle-park' ? 150 : 60 }));
 
   let info = null;
   let infoAsked = null;
@@ -82,18 +83,21 @@ export function initExplore({
 
   function outline(index) {
     clearMarker();
-    const ring = list3D[index].p;
+    const { p, i: yards = [] } = list3D[index];
     const { bottom, top } = heightsOf(index);
     const lines = [];
     const walls = [];
-    ring.forEach(([x1, z1], i) => {
-      const [x2, z2] = ring[(i + 1) % ring.length];
-      const y0 = Math.max(bottom, 0.5);
-      lines.push(x1, top, z1, x2, top, z2, x1, y0, z1, x2, y0, z2, x1, y0, z1, x1, top, z1);
-      walls.push(x1, y0, z1, x2, y0, z2, x2, top, z2, x1, y0, z1, x2, top, z2, x1, top, z1);
-    });
-    const roof = THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []);
-    for (const tri of roof) for (const k of tri) walls.push(ring[k][0], top + 0.1, ring[k][1]);
+    for (const ring of [p, ...yards]) {
+      ring.forEach(([x1, z1], i) => {
+        const [x2, z2] = ring[(i + 1) % ring.length];
+        const y0 = Math.max(bottom, 0.5);
+        lines.push(x1, top, z1, x2, top, z2, x1, y0, z1, x2, y0, z2, x1, y0, z1, x1, top, z1);
+        walls.push(x1, y0, z1, x2, y0, z2, x2, top, z2, x1, y0, z1, x2, top, z2, x1, top, z1);
+      });
+    }
+    const flat = (ring) => ring.map(([x, z]) => new THREE.Vector2(x, z));
+    const corners = [p, ...yards].flat();
+    for (const tri of THREE.ShapeUtils.triangulateShape(flat(p), yards.map(flat))) for (const k of tri) walls.push(corners[k][0], top + 0.1, corners[k][1]);
     const add = (Kind, mat, points) => {
       const mesh = new Kind(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), mat);
       mesh.renderOrder = 20;
@@ -232,7 +236,7 @@ export function initExplore({
       const x = point.x + direction.x * push;
       const z = point.z + direction.z * push;
       const found = (grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || [])
-        .filter((i) => (!builtOnly || buildings.extents.has(i)) && inside(x, z, list3D[i].p))
+        .filter((i) => (!builtOnly || buildings.extents.has(i)) && within(x, z, list3D[i]))
         .sort((a, b) => heightsOf(a).top - heightsOf(b).top);
       if (found.length) return found.find((i) => heightsOf(i).top > point.y - 2.5) ?? found.at(-1);
     }
@@ -333,6 +337,10 @@ export function initExplore({
     controller.flyTo(target, target.clone().add(away).setY(target.y + distance * 0.7), 1.2);
   }
 
+  // Buildings that overhang the edge of the model are not built, so search leaves them out
+  const offEdge = (index) =>
+    !buildings.extents.has(index) && list3D[index].p.some(([x, z]) => Math.abs(x) > WORLD_WIDTH / 2 - 2.5 || Math.abs(z) > WORLD_DEPTH / 2 - 2.5);
+
   const goToBuilding = (index) => {
     const ring = list3D[index].p;
     const xs = ring.map((p) => p[0]);
@@ -370,7 +378,7 @@ export function initExplore({
       goToLandmark(i);
       showLandmark(spots[i]);
     }));
-    list3D.forEach((b, i) => { if (b.n && b.p?.length > 2) add(b.n, 'Building', () => goToBuilding(i)); });
+    list3D.forEach((b, i) => { if (b.n && b.p?.length > 2 && !offEdge(i)) add(b.n, 'Building', () => goToBuilding(i)); });
     const named = new Map();
     for (const r of roadsData.roads) {
       if (!r.n || r.p.length < 2) continue;
@@ -390,7 +398,7 @@ export function initExplore({
     const wanted = Number(m[1]);
     const streets = new Set(info.s.flatMap((name, i) => (plain(name).startsWith(m[2]) ? [i] : [])));
     return Object.entries(info.b)
-      .filter(([, v]) => v[0] && streets.has(v[1]))
+      .filter(([index, v]) => v[0] && streets.has(v[1]) && !offEdge(index))
       .map(([index, v]) => ({ index: Number(index), v, off: Math.abs(v[0] - wanted) }))
       .filter((a) => a.off <= 60)
       .sort((a, b) => a.off - b.off || a.index - b.index)
