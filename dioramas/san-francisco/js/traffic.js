@@ -90,9 +90,9 @@ export function createTraffic() {
    * A lane is a path plus a direction and a sideways offset. `s` is metres travelled along it.
    * `share` says how much of the car traffic belongs here, `slot` is 0 for the inner and 1 for the outer of two lanes.
    */
-  function addLane({ curve, length, dir = 1, offset = 0, share = 0, speed = 14, lift = 0.53, slot = -1, isMarket = false }) {
+  function addLane({ curve, length, dir = 1, offset = 0, share = 0, speed = 14, lift = 0.53, slot = -1, isMarket = false, name = '' }) {
     const lane = {
-      curve, length, dir, offset, share, speed, lift, slot, isMarket,
+      curve, length, dir, offset, share, speed, lift, slot, isMarket, name,
       stops: [], vehicles: [], samples: [], turns: [], count: 0, want: 0, usable: share > 0, last: length, fadeIn: true, fadeOut: true,
     };
     lanes.push(lane);
@@ -284,7 +284,7 @@ export function createTraffic() {
       while (k < options.length && options[k].at - options[i].at < 25) k++;
       const here = options.slice(i, k).map((t) => [t, (t.weight * (t.to.want + 0.05)) / (t.to.count + 1)]);
       i = k;
-      const must = k === options.length && !lane.fadeOut;
+      const must = k === options.length && (!lane.fadeOut || v.kept); // someone riding along stays in the city
       const total = here.reduce((sum, [, w]) => sum + w, 0);
       if (!must && Math.random() > 0.2 * Math.min(1, total)) continue;
       let r = Math.random() * total;
@@ -565,7 +565,7 @@ export function createTraffic() {
       all++;
       if (!v.on) continue;
       if (v.lane.isMarket && marketClosed) v.leaving = true;
-      if (v.waited > STUCK) v.leaving = true; // never let a jam last
+      if (v.waited > STUCK && !v.kept) v.leaving = true; // never let a jam last
       if (v.leaving) continue;
       out++;
       (v.lane.isLink ? v.turn.to : v.lane).count++;
@@ -758,6 +758,12 @@ export function createTraffic() {
     moveTo,
     turnBack,
     sizeAt,
+    /** Keeps a car on the road while someone rides along. */
+    keep(v, on) {
+      if (v.kept === on) return;
+      v.kept = on;
+      if (on && v.car && !v.lane.isLink && !v.turn) plan(v);
+    },
     anyLane: () => lanes.find((lane) => lane.share),
     tOf,
     addHead: (head) => heads.push(head),

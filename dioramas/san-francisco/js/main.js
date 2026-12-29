@@ -169,6 +169,8 @@ async function boot() {
       state,
       stats,
       sound,
+      terrain: terrain.terrainMesh,
+      maps: { buildingsData, roadsData, parksData },
     });
 
     initQAHarness({

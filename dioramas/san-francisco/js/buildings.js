@@ -595,6 +595,9 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     }
   }
 
+  // Ground and roof heights by map index, for picking a building with a click
+  const extents = new Map(records.filter((rec) => !rec.skip).map((rec) => [rec.rawIdx, { bottom: rec.baseElev, top: rec.yRim }]));
+
   // Phase 3: Build merged wall, parapet, and roof geometry for non-skipped buildings
   for (const rec of records) {
     if (rec.skip) continue;
@@ -1365,7 +1368,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
 
   mergeStatic(group);
 
-  return { group, builtCount, updateNightLights, setAppearance };
+  return { group, builtCount, extents, updateNightLights, setAppearance };
 }
 
 function seeded(a, b, c = 0) {

@@ -2238,6 +2238,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
         isSplitMkt: splitMarketIndices.has(ri),
         width: getRoadWidth(r),
         tier: r.t,
+        title: r.n,
       });
     }
 
@@ -2348,6 +2349,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
             if (path && path.length >= 40) {
               corridors.push({
                 name,
+                title: segs[0].title,
                 curve: path,
                 length: path.length,
                 roadWidth: roadW,
@@ -2373,6 +2375,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
           if (path.length >= 40) {
             corridors.push({
               name,
+              title: segs[0].title,
               curve: path,
               length: path.length,
               roadWidth: Math.min(roadW, chainWidth),
@@ -2421,6 +2424,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   // Assign evenly spaced vehicles per corridor-direction with matching platoon speeds
   const carMeta = [];
   const roofAccIndices = [];
+  const domeCars = [];
   const sedanColors = [0xf2f4f7, 0xcad2da, 0x3b444f, 0x264b73, 0xb83c35, 0x5c736b, 0x8a939e, 0xe8e2d5];
   const vanColors = [0xf4f6f8, 0x2a5482, 0x5e422f];
   const carSpecs = [];
@@ -2450,6 +2454,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
         speed: rObj.tier === 3 ? 9 : 13.5 + ((rIdx * 3 + (dir > 0 ? 0 : 1) + lIdx * 2) % 5) * 0.8,
         lift: rObj.asphaltLift,
         isMarket: rObj.name === 'market street',
+        name: rObj.title,
       }));
     }
   }
@@ -2497,19 +2502,24 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     let sx = 1.0, sy = 0.94, sz = 1.0;
     let hex = sedanColors[(i * 5 + (i >> 3) * 3) % sedanColors.length];
     let roofHex = null;
+    let kind = 'car';
 
-    if (mod >= 10 && mod < 15) {
+    if (i % 14 === 6) {
+      sx = 1.06; sy = 1.12; sz = 1.04;
+      hex = 0xf7f9fc;
+      roofHex = 0x1b2228; // the sensors on top
+      kind = 'robotaxi';
+    } else if (mod >= 10 && mod < 15) {
       sx = 1.08; sy = 1.16; sz = 1.06;
+      kind = 'suv';
     } else if (mod >= 15 && mod < 17) {
       sx = 1.0; sy = 0.96; sz = 1.02;
       hex = 0xf2bc2e; // SF Yellow Cab
       roofHex = 0xffe066;
-    } else if (mod === 17) {
-      sx = 1.06; sy = 1.12; sz = 1.04;
-      hex = 0xf7f9fc; // White SF Autonomous SUV
-      roofHex = 0x202830;
-    } else if (mod >= 18) {
+      kind = 'taxi';
+    } else if (mod >= 17) {
       sx = 1.10; sy = 1.38; sz = 1.24;
+      kind = 'van';
       hex = vanColors[i % vanColors.length];
     }
 
@@ -2517,10 +2527,12 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     carMeta.push({
       ...spec,
       vehicle: traffic.addVehicle(spec.lane, spec.at, { speed: spec.speed, half: 2.36 * sz, car: true }),
-      sx, sy, sz,
-      roofSlot: roofHex !== null ? roofAccIndices.length : -1,
+      sx, sy, sz, kind,
+      object: { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }, // what a rider's camera follows
+      roofSlot: roofHex !== null && kind !== 'robotaxi' ? roofAccIndices.length : -1,
+      domeSlot: kind === 'robotaxi' ? domeCars.push(i) - 1 : -1,
     });
-    if (roofHex !== null) {
+    if (roofHex !== null && kind !== 'robotaxi') {
       roofAccIndices.push({ carIdx: i, hex: roofHex });
     }
   }
@@ -2533,7 +2545,11 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     });
   }
 
+  // Robotaxis carry their sensors on the roof and over the front wheels
+  const domeInst = new THREE.InstancedMesh(createSensorGeometry(), new THREE.MeshStandardMaterial({ color: 0x1b2228, roughness: 0.3, metalness: 0.4 }), Math.max(1, domeCars.length));
+
   if (carCount > 0) {
+    group.add(domeInst);
     group.add(shadowInst, bodyInst, cabinInst, wheelInst, headlightInst, taillightInst);
     if (roofAccInst) group.add(roofAccInst);
   }
@@ -2740,10 +2756,14 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
         }
       }
 
+      m.hidden = edgeScale < 0.5;
       dummy.position.set(cx, yMid, cz);
       dummy.scale.set(m.sx * edgeScale, m.sy * edgeScale, m.sz * edgeScale);
       dummy.lookAt(fx, yFront, fz);
       dummy.updateMatrix();
+      m.object.position.copy(dummy.position);
+      m.object.quaternion.copy(dummy.quaternion);
+      if (m.domeSlot >= 0) domeInst.setMatrixAt(m.domeSlot, dummy.matrix);
 
       bodyInst.setMatrixAt(i, dummy.matrix);
       cabinInst.setMatrixAt(i, dummy.matrix);
@@ -2764,6 +2784,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       taillightInst.instanceMatrix.needsUpdate = true;
       shadowInst.instanceMatrix.needsUpdate = true;
       if (roofAccInst) roofAccInst.instanceMatrix.needsUpdate = true;
+      domeInst.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -2778,7 +2799,44 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   movers.forEach((mover) => mergeStatic(mover));
   group.add(traffic.group);
 
-  return { group, cableCar, ferry, updateTransit, setAppearance, traffic, signals: signalPlacements, islandAnchors: fMarketIslandAnchors };
+  // Everything a visitor can click and ride along with
+  const KINDS = {
+    car: ['Car', 'Following the car'],
+    suv: ['SUV', 'Following the SUV'],
+    van: ['Delivery van', 'Following the van'],
+    taxi: ['Taxi', 'Riding the taxi'],
+    robotaxi: ['Robotaxi', 'Riding the robotaxi'],
+  };
+  const compass = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+  const vehicles = carMeta.map((m) => {
+    const { vehicle } = m;
+    return {
+      label: KINDS[m.kind][0],
+      banner: KINDS[m.kind][1],
+      get note() {
+        const lane = vehicle.lane.isLink ? vehicle.turn.to : vehicle.lane;
+        const heading = compass[Math.round(Math.atan2(vehicle.ux, -vehicle.uz) / (Math.PI / 4) + 8) % 8];
+        return `${m.kind === 'robotaxi' ? 'Nobody at the wheel. ' : ''}Heading ${heading} on ${lane.name}.`;
+      },
+      object: m.object,
+      middle: 0.8,
+      offset: [0, 8, -18],
+      isOut: () => vehicle.on && !vehicle.leaving && traffic.sizeAt(vehicle) > 0.5 && !(paradeClosed && m.hidden),
+      keep: (on) => traffic.keep(vehicle, on),
+    };
+  });
+  const addRide = (object, label, note, banner, middle, offset, ride) => vehicles.push({
+    label, note, banner, object, middle, offset, isOut: () => object.visible && (!ride || traffic.sizeAt(ride) > 0.5),
+  });
+  addRide(cableCar, 'Cable car', 'Powell–Hyde line, between Powell Street and the waterfront.', 'Riding the Powell–Hyde cable car', 2, [0, 14, -30]);
+  addRide(caliCar, 'Cable car', 'California Street line, over Nob Hill.', 'Riding the California Street cable car', 2, [0, 14, -30]);
+  for (const [car, ride] of [[streetcar, streetcarRide], [streetcar2, streetcar2Ride]]) {
+    addRide(car, 'Historic streetcar', 'F line, along the waterfront.', 'Riding the F line streetcar', 2, [0, 13, -30], ride);
+  }
+  for (const b of muniBuses) addRide(b.mesh, 'Bus', 'One of the city buses.', 'Riding the bus', 2, [0, 13, -32], b.ride);
+  for (const boat of [ferry, ferry2]) addRide(boat, 'Bay ferry', 'On its way across the bay.', 'Following the bay ferry', 5, [18, 22, -56]);
+
+  return { group, cableCar, ferry, vehicles, updateTransit, setAppearance, traffic, signals: signalPlacements, islandAnchors: fMarketIslandAnchors };
 }
 
 /**
@@ -2858,6 +2916,14 @@ function createVehicleKitGeometries() {
   roofAccGeo.translate(0, 1.80, -0.05);
 
   return { bodyGeo, cabinGeo, wheelGeo, headlightGeo, taillightGeo, shadowGeo, roofAccGeo };
+}
+
+/** A robotaxi's sensors: a dome on the roof and a small one over each front wheel. */
+function createSensorGeometry() {
+  const dome = new THREE.CylinderGeometry(0.24, 0.4, 0.2, 14).translate(0, 1.76, 0.1);
+  const cap = new THREE.SphereGeometry(0.24, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.86, 0.1);
+  const sides = [-1, 1].map((side) => new THREE.CylinderGeometry(0.1, 0.1, 0.24, 8).translate(side * 0.98, 1.1, 1.5));
+  return mergeGeometries([dome, cap, ...sides]);
 }
 
 function createRoadTexture(kind) {
