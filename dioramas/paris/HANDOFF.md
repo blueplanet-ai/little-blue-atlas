@@ -50,3 +50,8 @@
 
 ## First-visit camera hint (2026-12-29)
 - `#view-hint` in `index.html`, `showViewHint()` in `js/ui.js`, called from `js/main.js`. It shows once the model is ready and goes at the first touch, scroll or key, or after 15 seconds. `localStorage` key `little-blue-atlas-view-hint` is shared by all cities, so it appears on the first visit only. It stays away when a theme note is open.
+
+## Simpler viewer (2026-12-29)
+- **Rides** are named buttons (`#ride-group`) under Tour and the ways to explore. The **Camera** panel starts closed and now also holds Turntable and Level view. On phones `placeTools()` in `js/ui.js` moves all four into the Menu panel.
+- **Icon names** appear at once on hover or keyboard focus (`js/tips.js`). Give a new icon button a `title` and one of the classes listed there.
+- **Tour on phones** opens as a short card. "All landmarks" unfolds the list.

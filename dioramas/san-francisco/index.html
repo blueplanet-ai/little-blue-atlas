@@ -55,6 +55,7 @@
   <link rel="modulepreload" href="js/themes.js" />
   <link rel="modulepreload" href="js/environment.js" />
   <link rel="modulepreload" href="js/controls.js" />
+  <link rel="modulepreload" href="js/tips.js" />
   <link rel="modulepreload" href="js/ui.js" />
   <link rel="modulepreload" href="js/qa.js" />
   <link rel="modulepreload" href="js/main.js" />
@@ -132,6 +133,11 @@
         <button class="seg-btn" id="btn-mode-jetpack" title="Fly over the city (J)">Jetpack</button>
       </div>
     </div>
+    <!-- ui.js moves the rides into the Menu panel on phones -->
+    <div class="pill-group ride-group" id="ride-group" role="group" aria-label="Rides">
+      <button class="rail-btn" id="btn-follow-ferry" data-group="more" title="Follow the bay ferry"><svg class="ico" aria-hidden="true"><use href="#i-ferry"/></svg><span class="btn-label">Ferry</span></button>
+      <button class="rail-btn" id="btn-follow-cablecar" data-group="more" title="Ride the cable car"><svg class="ico" aria-hidden="true"><use href="#i-cablecar"/></svg><span class="btn-label">Cable car</span></button>
+    </div>
   </header>
 
   <button class="pill-btn scene-toggle" id="btn-scene" aria-expanded="false" aria-controls="scene-panel"><svg class="ico" aria-hidden="true"><use href="#i-scene"/></svg>Menu</button>
@@ -184,14 +190,10 @@
       </div>
       <div class="rail-stack">
         <button class="rail-btn" id="btn-view-2d3d" data-group="camera" title="Look straight down"><span class="rail-text" id="view-2d3d-text">2D</span><span class="btn-label">From above</span></button>
-        <button class="rail-btn" id="btn-auto-orbit" data-group="camera" title="Turn slowly by itself"><svg class="ico" aria-hidden="true"><use href="#i-orbit"/></svg><span class="btn-label">Turntable</span></button>
-        <button class="rail-btn" id="btn-level-horizon" data-group="camera" title="Lower the camera to a level view"><svg class="ico" aria-hidden="true"><use href="#i-level"/></svg><span class="btn-label">Level view</span></button>
         <button class="rail-btn" id="btn-reset-view" data-group="camera" title="Show the whole model"><svg class="ico" aria-hidden="true"><use href="#i-fit"/></svg><span class="btn-label">Whole model</span></button>
       </div>
       <div class="rail-stack">
         <button class="rail-btn active" id="btn-labels-toggle" data-group="camera" title="Landmark labels"><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg><span class="btn-label">Labels</span></button>
-        <button class="rail-btn" id="btn-follow-ferry" data-group="more" title="Follow the bay ferry"><svg class="ico" aria-hidden="true"><use href="#i-ferry"/></svg><span class="btn-label">Follow ferry</span></button>
-        <button class="rail-btn" id="btn-follow-cablecar" data-group="more" title="Ride the cable car"><svg class="ico" aria-hidden="true"><use href="#i-cablecar"/></svg><span class="btn-label">Ride cable car</span></button>
         <button class="rail-btn" id="btn-snapshot" data-group="more" title="Save a picture (PNG)"><svg class="ico" aria-hidden="true"><use href="#i-camera"/></svg><span class="btn-label">Save picture</span></button>
       </div>
     </div>
@@ -209,6 +211,7 @@
       <button class="drawer-btn" id="btn-tour-next">Next</button>
       <button class="drawer-btn primary" id="btn-tour-auto">Play tour</button>
     </div>
+    <button class="tour-list-toggle" id="btn-tour-list" aria-expanded="false" aria-controls="tour-list">All landmarks<svg class="ico" aria-hidden="true"><use href="#i-up"/></svg></button>
     <div class="tour-list" id="tour-list"></div>
   </aside>
 
@@ -263,10 +266,9 @@
   <nav class="hud-bottom-bar" id="landmark-bar" aria-label="Landmarks"></nav>
 
   <!-- Bottom right: camera pad and saved views (mouse and keyboard screens) -->
-  <div class="hud-camera-pad" id="camera-pad" aria-label="Camera Controls">
+  <div class="hud-camera-pad collapsed" id="camera-pad" aria-label="Camera Controls">
     <div class="cam-pad-header">
-      <span class="cam-pad-title">Camera</span>
-      <button class="cam-pad-toggle" id="btn-cam-pad-toggle" title="Collapse / Expand Camera Pad"><svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+      <button class="cam-pad-toggle" id="btn-cam-pad-toggle" aria-expanded="false" aria-controls="cam-pad-body" title="Move, turn and tilt buttons, and saved views">Camera<svg class="ico" aria-hidden="true"><use href="#i-up"/></svg></button>
     </div>
     <div class="cam-pad-body" id="cam-pad-body">
       <div class="cam-pad-controls">
@@ -289,6 +291,11 @@
             <button class="pad-btn" id="btn-tilt-down" title="Tilt Down / Lower (Hold)"><svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></button>
           </div>
         </div>
+      </div>
+      <!-- ui.js moves these two into the Menu panel on phones -->
+      <div class="cam-pad-extra" id="cam-pad-extra">
+        <button class="rail-btn" id="btn-auto-orbit" data-group="camera" title="Turn slowly by itself"><svg class="ico" aria-hidden="true"><use href="#i-orbit"/></svg><span class="btn-label">Turntable</span></button>
+        <button class="rail-btn" id="btn-level-horizon" data-group="camera" title="Lower the camera to a level view"><svg class="ico" aria-hidden="true"><use href="#i-level"/></svg><span class="btn-label">Level view</span></button>
       </div>
       <div class="cam-bookmarks" role="group" aria-label="Camera View Bookmarks">
         <span class="bm-label" title="Click an empty number to keep the current view, a dark one to return to it. Shift-click replaces it, right-click clears it">Saved</span>
