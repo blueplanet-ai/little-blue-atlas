@@ -201,6 +201,7 @@ async function boot() {
 
     setProgress(100, 'Ready!');
     setTimeout(() => loadingOverlay.classList.add('fade-out'), 260);
+    if (!skipYield) setTimeout(ui.showViewHint, 1200);
 
     const clock = new THREE.Clock();
     const focusTarget = new THREE.Vector3();

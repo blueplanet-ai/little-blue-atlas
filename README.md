@@ -2,6 +2,10 @@
 
 Real cities and landscapes, rebuilt as 3D dioramas you can explore in your browser. Sister site to [Blueprint Museum](https://blueplanet-ai.github.io/blueprint-museum/).
 
+**[Open the live site](https://blueplanet-ai.github.io/little-blue-atlas/)**
+
+[![A globe with models of San Francisco and Paris standing on it, each on a red pin](images/share-home.jpg)](https://blueplanet-ai.github.io/little-blue-atlas/)
+
 ## Dioramas
 
 - [Paris](dioramas/paris/): central Paris and the Seine, 5.1 × 3.0 km
@@ -20,8 +24,8 @@ Then open http://localhost:8080.
 ## Add a diorama
 
 1. Put it in its own folder under `dioramas/`.
-2. Add its pictures under `images/`: one cover, a few close-ups, and the slab at 8 am, 1 pm, 6 pm and 8 pm on a transparent background (1616 × 804, with the front corner at the bottom).
-3. Add an entry to the top of the list in `dioramas.js`. The first entry opens the page, and each one gets a pin on the globe.
+2. Add its pictures under `images/`: one cover and a few close-ups as WebP, and the slab at 8 am, 1 pm, 6 pm and 8 pm on a transparent background (1616 × 804, with the front corner at the bottom).
+3. Add an entry to the top of the list in `dioramas.js`. The first entry opens the page, and each one gets a pin on the globe. Add its plain link to `#entries` in `index.html` too.
 
 ## Data
 
