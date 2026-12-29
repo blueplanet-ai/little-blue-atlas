@@ -470,6 +470,7 @@ export function buildLandmarks(getElevation, roadsData = null, buildingIndex = n
       }
     }
     fb.add(gfRectInst, gfArchInst, gfMulVInst, gfMulHInst, pilasterInst, pairColInst, sfWinInst);
+    addFerryEndArches(fb, { archGlassMat, trimMat, shadowRecessMat });
 
     // Grand central entrance portico with coffered recess, bronze canopy & "FERRY BUILDING" sign
     const grandArch = new THREE.Mesh(new THREE.BoxGeometry(1.4, 13.8, 13.6), archGlassMat);
@@ -7521,6 +7522,33 @@ function createSandstoneTexture() {
   bumpMap.anisotropy = 4;
 
   return { map, bumpMap };
+}
+
+/** The two short ends of the Ferry Building: three arches and pilasters each, like the long sides. */
+function addFerryEndArches(fb, { archGlassMat, trimMat, shadowRecessMat }) {
+  const add = (geo, mat, x, y, z) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    fb.add(m);
+  };
+  const arch = new THREE.CylinderGeometry(2.7, 2.7, 0.7, 16, 1, false, 0, Math.PI);
+  arch.rotateZ(Math.PI / 2);
+  arch.rotateY(Math.PI / 2);
+  const ring = new THREE.TorusGeometry(2.95, 0.3, 6, 16, Math.PI);
+  for (const s of [-1, 1]) {
+    const z = s * 80.1;
+    for (const x of [-8, 0, 8]) {
+      add(new THREE.BoxGeometry(5.4, 6.6, 0.7), archGlassMat, x, 4.5, z);
+      add(arch, archGlassMat, x, 7.8, z);
+      add(ring, trimMat, x, 7.8, z + s * 0.3);
+      add(new THREE.BoxGeometry(0.3, 8.8, 0.9), trimMat, x, 5.7, z);
+      add(new THREE.BoxGeometry(5.4, 0.3, 0.9), trimMat, x, 7.8, z);
+      for (const o of [-1.8, 1.8]) add(new THREE.BoxGeometry(2.2, 4.2, 0.6), archGlassMat, x + o, 14.2, z);
+    }
+    for (const x of [-12, -4, 4, 12]) add(new THREE.BoxGeometry(1.5, 17, 1.2), trimMat, x, 8.7, z);
+    add(new THREE.BoxGeometry(25, 0.8, 1.3), trimMat, 0, 11.4, z);
+    add(new THREE.BoxGeometry(25, 0.5, 0.75), shadowRecessMat, 0, 10.8, z);
+  }
 }
 
 function createClockFaceTexture() {

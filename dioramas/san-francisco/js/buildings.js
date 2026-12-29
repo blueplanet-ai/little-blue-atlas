@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { QUALITY } from './device.js';
+import { QUALITY, isLite } from './device.js';
 import { mergeStatic } from './batch.js';
 import { LANDMARKS, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
@@ -69,6 +69,12 @@ function pickHighRiseStyle(b, cx, cz, idx) {
   const hash = Math.abs(Math.floor(cx / 45) * 7 + Math.floor(cz / 45) * 13 + idx);
   return HIGH_RISE_STYLES[hash % HIGH_RISE_STYLES.length];
 }
+
+// The wall colour of each painted sheet, so cornices and shopfronts match the wall above them
+const WALL_TONES = [
+  [0.80, 0.76, 0.66], [0.42, 0.50, 0.57], [0.47, 0.21, 0.13], [0.70, 0.67, 0.56], [0.62, 0.61, 0.55],
+  [0.72, 0.56, 0.32], [0.30, 0.13, 0.10], [0.68, 0.59, 0.43], [0.60, 0.67, 0.72], [0.66, 0.54, 0.38],
+].map((c) => new THREE.Vector3(...c));
 
 function loadImageOptional(url) {
   return new Promise((resolve) => {
@@ -273,16 +279,16 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
   const maritimeRecords = [];
 
   const wallBuckets = {
-    0: { pos: [], uv: [], col: [], height: [] },
-    1: { pos: [], uv: [], col: [], height: [] },
-    2: { pos: [], uv: [], col: [], height: [] },
-    3: { pos: [], uv: [], col: [], height: [] },
-    4: { pos: [], uv: [], col: [], height: [] },
-    5: { pos: [], uv: [], col: [], height: [] },
-    6: { pos: [], uv: [], col: [], height: [] },
-    7: { pos: [], uv: [], col: [], height: [] },
-    8: { pos: [], uv: [], col: [], height: [] },
-    9: { pos: [], uv: [], col: [], height: [] },
+    0: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    1: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    2: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    3: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    4: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    5: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    6: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    7: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    8: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
+    9: { pos: [], uv: [], col: [], height: [], facade: [], kind: [] },
   };
   const membraneRoofs = { pos: [], uv: [], col: [] };
   const tileRoofs = { pos: [], uv: [], col: [] };
@@ -291,6 +297,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
   const autoPierGeoms = [];
   const autoPilingGeoms = [];
   const rooftopCandidates = [];
+  const roofKit = [];
 
   const palettes = {
     // 0: SF Victorian / Edwardian Painted Ladies pastel palette
@@ -332,6 +339,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
   const hasStyleImg = (s) => Boolean(illustratedAssets?.styles?.[s]);
   const hasTileImg = Boolean(illustratedAssets?.roofTile);
 
+  const flatRoofPalette = [0x6f7377, 0xa9a59c, 0x8b8a86, 0xc2bdb2, 0x7d776f, 0x9a9c9d];
   const roofPalettes = [0x5b6168, 0x9b9992, 0xb8745c, 0xaba9a3, 0x686b70, 0xbab0a2];
 
   const list = buildingsData?.buildings || [];
@@ -720,6 +728,10 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const vTopUV = isKiosk ? 0.25 : vOff + vTop;
     const hBot = yBot - effectiveBase;
     const hTop = yRim - effectiveBase;
+    const seed = Math.floor(seeded(i, 71, 83) * 1000) / 1000;
+    const pattern = isHR ? pickFacadePattern(b, style, seed) : 0;
+    // Shops and lobbies at street level, except on houses, piers and booths
+    const streetFront = isKiosk || style === 0 || style === 4 ? 0 : (height >= 42 ? 6.2 : 4.2);
 
     for (let j = 0; j < ordered.length; j++) {
       const [x1, z1] = ordered[j];
@@ -755,6 +767,16 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
         rBot, gBot, bBot,  rTop, gTop, bTop,  rTop, gTop, bTop
       );
       bucket.height.push(hBot, hBot, hTop, hBot, hTop, hTop);
+      // On a hill the shopfront starts at the higher end of the wall, so it never sinks into the street
+      const street = needsAutoPier || rec.onPier ? effectiveBase : Math.max(getElevation(x1, z1), getElevation(x2, z2));
+      const gBotS = yBot - street;
+      const gTopS = yRim - street;
+      const dBot = yRim - yBot;
+      bucket.facade.push(
+        0, gBotS, dBot,  edgeLen, gBotS, dBot,  edgeLen, gTopS, 0,
+        0, gBotS, dBot,  edgeLen, gTopS, 0,     0, gTopS, 0
+      );
+      for (let q = 0; q < 6; q++) bucket.kind.push(edgeLen, streetFront, pattern, seed);
 
       // 3D raised perimeter parapet coping + inner parapet drop around recessed roof
       if (maxX - minX > 5.0 && maxZ - minZ > 5.0 && edgeLen > 1.2) {
@@ -846,7 +868,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
         const uvDiv = useTileRoof ? 12.0 : 22.0;
         const roofHex = useTileRoof
           ? (hasTileImg ? illustratedTileRoofs[i % illustratedTileRoofs.length] : (i % 3 === 0 ? roofPalettes[5] : roofPalettes[2]))
-          : roofPalettes[i % 6];
+          : flatRoofPalette[i % flatRoofPalette.length];
         const rc = new THREE.Color(roofHex);
         const ry = yTop + 0.05;
 
@@ -877,10 +899,12 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       style !== 4 &&
       ordered.length >= 4 &&
       ordered.length <= 16 &&
-      seeded(i, 41, 53) < 0.72
+      (style === 9 ? seeded(i, 41, 53) < 0.72 : ordered.length <= 10)
     ) {
-      const crownScale = 0.66 + seeded(i, 43, 59) * 0.12;
-      const crownH = 6.0 + seeded(i, 47, 61) * 8.5;
+      // Art Deco towers step back; the others carry a low plant room, as the real ones do
+      const stepped = style === 9;
+      const crownScale = (stepped ? 0.66 : 0.52) + seeded(i, 43, 59) * 0.12;
+      const crownH = stepped ? 6.0 + seeded(i, 47, 61) * 8.5 : 3.6 + seeded(i, 47, 61) * 2.4;
       const cPts = new Array(ordered.length);
       let cMinX = Infinity, cMaxX = -Infinity, cMinZ = Infinity, cMaxZ = -Infinity;
       for (let j = 0; j < ordered.length; j++) {
@@ -929,6 +953,12 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
             cr, cg, cb,  cr, cg, cb,  cr, cg, cb
           );
           bucket.height.push(chBotAttr, chBotAttr, chTopAttr, chBotAttr, chTopAttr, chTopAttr);
+          const cd = crownRim - crownBot;
+          bucket.facade.push(
+            0, chBotAttr, cd,  edgeLen, chBotAttr, cd,  edgeLen, chTopAttr, 0,
+            0, chBotAttr, cd,  edgeLen, chTopAttr, 0,   0, chTopAttr, 0
+          );
+          for (let q = 0; q < 6; q++) bucket.kind.push(edgeLen, 0, stepped ? pattern : 4, seed);
 
           if (edgeLen > 1.2) {
             const rimW = Math.min(0.45, Math.min(cSpanX, cSpanZ) * 0.1);
@@ -990,8 +1020,12 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       maritimeRecords.push({ ordered, yBot: effectiveBase, yRim });
     }
 
+    if (!addPitchedHippedRoof && !isKiosk && style !== 4 && (area > 420 || height >= 42) && height > 9) {
+      addRoofKit(roofKit, rec, detailTopY > yTop + 1 ? Math.min(detailSpanX, detailSpanZ) * 0.5 : 0, i);
+    }
+
     // Collect rooftop mechanical detail candidates (skip pitched roofs so HVAC never pokes through!)
-    if (!addPitchedHippedRoof && detailSpanX > 10 && detailSpanZ > 10 && height > 9 && i % 3 === 0) {
+    if (!addPitchedHippedRoof && area <= 420 && height < 42 && detailSpanX > 10 && detailSpanZ > 10 && height > 9 && i % 3 === 0) {
       rooftopCandidates.push({ cx, yTop: detailTopY, cz, spanX: detailSpanX, spanZ: detailSpanZ, seed: i, style, height });
     }
 
@@ -1139,6 +1173,8 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     merged.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
     merged.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
     merged.setAttribute('aHeightAboveBase', new THREE.Float32BufferAttribute(bucket.height, 1));
+    merged.setAttribute('aFacade', new THREE.Float32BufferAttribute(bucket.facade, 3));
+    merged.setAttribute('aKind', new THREE.Float32BufferAttribute(bucket.kind, 4));
     merged.computeVertexNormals();
 
     const illImg = illustratedAssets?.styles?.[s] || null;
@@ -1162,7 +1198,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
       emissiveMap: emissiveTex,
       emissiveIntensity: 0.0,
     });
-    enhanceFacadeMaterial(mat, gridBays, gridFloors, p.aoMin);
+    enhanceFacadeMaterial(mat, gridBays, gridFloors, p.aoMin, WALL_TONES[s]);
     wallMaterials.push({ mat, max: p.nightMax });
 
     const mesh = new THREE.Mesh(merged, mat);
@@ -1234,6 +1270,30 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     pMesh.receiveShadow = true;
     pMesh.name = 'BuildingParapetRims';
     group.add(pMesh);
+  }
+
+  if (roofKit.length > 0) {
+    const kitMat = new THREE.MeshStandardMaterial({ map: createRoofKitTexture(), roughness: 0.8, metalness: 0.1 });
+    const kitGeo = new THREE.BoxGeometry(1, 1, 1);
+    kitGeo.setIndex([...kitGeo.index.array].filter((_, n) => n < 18 || n >= 24)); // no underside
+    // The top face shows the fans, the sides show the louvres
+    const uv = kitGeo.attributes.uv;
+    for (let v = 0; v < uv.count; v++) uv.setX(v, (v >= 8 && v < 12 ? 0.5 : 0) + uv.getX(v) * 0.5);
+    const kit = new THREE.InstancedMesh(kitGeo, kitMat, roofKit.length);
+    const kd = new THREE.Object3D();
+    const kc = new THREE.Color();
+    roofKit.forEach((k, idx) => {
+      kd.position.set(k.x, k.y + k.h / 2 - 0.05, k.z);
+      kd.scale.set(k.w, k.h, k.d);
+      kd.rotation.y = k.ry;
+      kd.updateMatrix();
+      kit.setMatrixAt(idx, kd.matrix);
+      kit.setColorAt(idx, kc.setHex(k.c));
+    });
+    kit.receiveShadow = true;
+    kit.castShadow = !isLite;
+    kit.name = 'RoofKit';
+    group.add(kit);
   }
 
   // 3. Instanced Rooftop Mechanical & Architectural Details (penthouses, solar, tanks, skylights, chimneys, cedar towers)
@@ -1368,6 +1428,84 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
   return { group, builtCount, updateNightLights, setAppearance };
 }
 
+/** 0 keeps the painted facade, 1 tall piers, 2 ribbon windows, 3 dark curtain wall, 4 louvred plant room. */
+function pickFacadePattern(b, style, seed) {
+  const n = (b.n || '').toLowerCase();
+  if (n.includes('embarcadero center')) return 1;
+  if (style === 9 || style === 6) return seed < 0.5 ? 1 : 0;
+  if (style === 7) return seed < 0.36 ? 1 : seed < 0.68 ? 2 : 0;
+  if (style === 8) return seed < 0.4 ? 0 : seed < 0.7 ? 3 : 1;
+  return seed < 0.4 ? 3 : seed < 0.65 ? 2 : 0;
+}
+
+/** Plant, ducts, vents and stair huts, each placed wholly on the roof and square to its longest wall. */
+function addRoofKit(out, rec, keepClear, i) {
+  const { ordered, edges, cx, cz, minX, maxX, minZ, maxZ, yTop, area } = rec;
+  const long = edges.reduce((a, e) => (e.L > a.L ? e : a), edges[0]);
+  if (!long) return;
+  const { ux, uz } = long;
+  const ry = -Math.atan2(uz, ux);
+  const want = Math.min(8, 2 + Math.floor(area / 420));
+  const placed = [];
+  for (let t = 0; t < 26 && placed.length < want; t++) {
+    const r1 = seeded(i, t * 3 + 1, 7);
+    const r2 = seeded(i, t * 3 + 2, 7);
+    const r3 = seeded(i, t * 3 + 3, 7);
+    const kind = placed.length === 0 ? 0 : r3 < 0.5 ? 1 : r3 < 0.72 ? 2 : 3;
+    const [w, h, d, c] = [
+      [5.5 + r3 * 3, 3.1, 4.2, 0xa8a296],     // stair and lift hut
+      [3.4, 1.7, 2.4, 0xaab0b1],              // cooling unit
+      [7 + r1 * 5, 0.8, 0.9, 0x8f9598],       // duct
+      [1.5, 1.2, 1.5, 0x767d82],              // vent
+    ][kind];
+    const x = minX + (maxX - minX) * r1;
+    const z = minZ + (maxZ - minZ) * r2;
+    const rad = Math.hypot(w, d) / 2;
+    if (keepClear && Math.hypot(x - cx, z - cz) < keepClear * 1.42 + rad) continue;
+    if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.rad + rad + 0.4)) continue;
+    let ok = true;
+    for (const [a, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
+      const lx = a * (w / 2 + 1);
+      const lz = q * (d / 2 + 1);
+      if (!pointInPoly2D(x + lx * ux - lz * uz, z + lx * uz + lz * ux, ordered)) { ok = false; break; }
+    }
+    if (!ok) continue;
+    placed.push({ x, z, rad });
+    out.push({ x, y: yTop, z, w, h, d, c, ry });
+  }
+}
+
+/** Left half: louvred side. Right half: two fans, seen from above. */
+function createRoofKitTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f2f2f0';
+  g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#8d9296';
+  for (let y = 22; y < 108; y += 12) g.fillRect(12, y, 104, 6);
+  for (const x of [160, 224]) {
+    g.fillStyle = '#6b7176';
+    g.beginPath();
+    g.arc(x, 64, 24, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#c9cdcf';
+    g.lineWidth = 5;
+    for (let a = 0; a < 3; a++) {
+      const t = (a / 3) * Math.PI;
+      g.beginPath();
+      g.moveTo(x - Math.cos(t) * 22, 64 - Math.sin(t) * 22);
+      g.lineTo(x + Math.cos(t) * 22, 64 + Math.sin(t) * 22);
+      g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function seeded(a, b, c = 0) {
   const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453123;
   return s - Math.floor(s);
@@ -1442,18 +1580,23 @@ function readImagePixels(img, size) {
  * and subtle Fresnel sky glint onto a building MeshStandardMaterial.
  * Window mask is read from roughnessMap.b (1.0 strictly inside glass panes).
  */
-function enhanceFacadeMaterial(mat, bays, floors, streetAoMin) {
-  mat.customProgramCacheKey = () => `sf-facade-pbr-${bays}x${floors}-${streetAoMin.toFixed(2)}`;
+function enhanceFacadeMaterial(mat, bays, floors, streetAoMin, wallTone) {
+  mat.customProgramCacheKey = () => `sf-facade-pbr2-${bays}x${floors}-${streetAoMin.toFixed(2)}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uBays = { value: bays };
     shader.uniforms.uFloors = { value: floors };
     shader.uniforms.uStreetAoMin = { value: streetAoMin };
+    shader.uniforms.uWallTone = { value: wallTone };
 
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 attribute float aHeightAboveBase;
+attribute vec3 aFacade;
+attribute vec4 aKind;
+varying vec3 vFacade;
+varying vec4 vKind;
 varying float vHeightAboveBase;
 varying vec3 vWallPos;
 varying vec3 vWallNorm;`
@@ -1462,6 +1605,8 @@ varying vec3 vWallNorm;`
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vHeightAboveBase = aHeightAboveBase;
+vFacade = aFacade;
+vKind = aKind;
 vWallPos = position;
 vWallNorm = normal;`
       );
@@ -1473,9 +1618,24 @@ vWallNorm = normal;`
 uniform float uBays;
 uniform float uFloors;
 uniform float uStreetAoMin;
+uniform vec3 uWallTone;
 varying float vHeightAboveBase;
 varying vec3 vWallPos;
-varying vec3 vWallNorm;`
+varying vec3 vWallNorm;
+varying vec3 vFacade; // metres along the wall, above the street, below the rim
+varying vec4 vKind;   // wall length, shopfront height, pattern, building seed
+float facadeGlow = 0.0;
+float facadeLit = 1.0;
+float facadeKeep = 1.0;
+float facadeSmooth = 0.0;
+vec3 facadeRooms = vec3( 0.0 );
+// A soft-edged stripe from a to b. Once a stripe is thinner than a pixel it settles on its average, so it can't shimmer
+float stripe( float x, float a, float b, float w ) {
+  float s = smoothstep( a - w, a + w, x ) - smoothstep( b - w, b + w, x );
+  return mix( clamp( s, 0.0, 1.0 ), b - a, smoothstep( 0.2, 0.7, w ) );
+}
+float step1( float a, float x, float w ) { return smoothstep( a - w, a + w, x ); }
+float hash2( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }`
       )
       .replace(
         '#include <map_fragment>',
@@ -1483,11 +1643,110 @@ varying vec3 vWallNorm;`
 float plinthMask = 1.0 - smoothstep( -1.4, -0.35, vHeightAboveBase );
 vec3 plinthStone = vec3( 0.58, 0.56, 0.52 ) * ( 0.90 + 0.10 * clamp( vWallNorm.y + 0.5, 0.0, 1.0 ) );
 diffuseColor.rgb = mix( diffuseColor.rgb, plinthStone, plinthMask * 0.92 );
+// Rounded, because the tiniest drift between pixels would turn the random picks below into speckle
+float bSeed = floor( vKind.w * 1000.0 + 0.5 ) / 1000.0;
+vec2 grid = vMapUv * vec2( uBays, uFloors );
+vec2 gridW = fwidth( grid ) * 1.1 + 1e-4;
+vec2 cellF = fract( grid );
+vec2 cellId = floor( grid );
+float near1 = 1.0 - smoothstep( 0.16, 0.5, max( gridW.x, gridW.y ) );
+float room = hash2( cellId + bSeed * 97.0 );
+float mW = fwidth( vFacade.y ) * 1.1 + 1e-3;
+float paneMask = 0.0;
+#ifdef USE_ROUGHNESSMAP
+  paneMask = texture2D( roughnessMap, vRoughnessMapUv ).b;
+#endif
+float pat = floor( vKind.z + 0.5 );
+vec3 wallTone = vColor * uWallTone;
+// Stone, concrete and metal seen downtown: white, sand, grey, buff, bronze
+if ( pat > 0.5 ) {
+  float tone = fract( bSeed * 7.31 );
+  vec3 stone = tone < 0.26 ? vec3( 0.70, 0.68, 0.63 ) : tone < 0.48 ? vec3( 0.56, 0.49, 0.38 ) : tone < 0.70 ? vec3( 0.47, 0.48, 0.48 ) : tone < 0.86 ? vec3( 0.61, 0.55, 0.45 ) : vec3( 0.20, 0.155, 0.125 );
+  wallTone = mix( stone, wallTone, 0.25 );
+}
+if ( pat > 0.5 ) {
+  float hue = fract( bSeed * 13.7 );
+  vec3 glassTone = hue < 0.35 ? vec3( 0.045, 0.085, 0.125 ) : hue < 0.65 ? vec3( 0.05, 0.10, 0.105 ) : hue < 0.85 ? vec3( 0.10, 0.17, 0.22 ) : vec3( 0.085, 0.07, 0.055 );
+  glassTone *= mix( 1.0, 0.72 + 0.6 * room, near1 );
+  float glass;
+  vec3 solid = wallTone;
+  if ( pat < 1.5 ) {        // tall piers with dark spandrels between them
+    float pier = stripe( cellF.x, 0.0, 0.17, gridW.x ) + stripe( cellF.x, 0.83, 1.0, gridW.x ) + stripe( cellF.x, 0.455, 0.545, gridW.x );
+    glass = 1.0 - clamp( pier, 0.0, 1.0 );
+    glassTone = mix( glassTone, wallTone * 0.52, stripe( cellF.y, 0.0, 0.27, gridW.y ) );
+  } else if ( pat < 2.5 ) { // ribbon windows
+    glass = 1.0 - stripe( cellF.y, 0.0, 0.46, gridW.y );
+    glassTone = mix( glassTone, glassTone * 1.9, stripe( fract( cellF.x * 2.0 ), 0.0, 0.07, gridW.x * 2.0 ) );
+  } else if ( pat < 3.5 ) { // dark curtain wall
+    glass = 1.0 - 0.75 * max( stripe( cellF.y, 0.0, 0.06, gridW.y ), stripe( fract( cellF.x * 2.0 ), 0.0, 0.07, gridW.x * 2.0 ) );
+    solid = mix( vec3( 0.20, 0.23, 0.25 ), vec3( 0.42, 0.45, 0.46 ), bSeed );
+    glassTone = mix( glassTone * 1.15, glassTone * 0.72, stripe( cellF.y, 0.06, 0.30, gridW.y ) );
+  } else {                  // louvred plant room
+    glass = 0.0;
+    float lW = fwidth( vFacade.y * 1.6 ) * 0.75 + 1e-3;
+    solid = wallTone * mix( 0.62, 0.40, stripe( fract( vFacade.y * 1.6 ), 0.0, 0.5, lW ) );
+  }
+  diffuseColor.rgb = mix( solid, glassTone, glass );
+  facadeSmooth = glass;
+  // Lit offices, drawn cleanly instead of read from the painted sheet. Far away they settle on the average
+  float litRow = 0.16 + 0.34 * hash2( vec2( cellId.y, bSeed * 19.0 ) );
+  float lit = mix( litRow, 1.0 - step( litRow, hash2( cellId * 1.7 + bSeed * 31.0 ) ), near1 );
+  float above = pat < 1.5 ? 1.0 - stripe( cellF.y, 0.0, 0.29, gridW.y ) : pat < 2.5 ? 1.0 : 1.0 - stripe( cellF.y, 0.0, 0.32, gridW.y );
+  facadeRooms = mix( vec3( 1.0, 0.74, 0.42 ), vec3( 0.84, 0.92, 1.0 ), step( 0.6, room ) * near1 + 0.4 * ( 1.0 - near1 ) ) * lit * glass * above * stripe( cellF.x, 0.05, 0.95, gridW.x ) * ( 0.35 + 0.45 * room );
+  facadeKeep = 0.0;
+  paneMask = 0.0;
+} else {
+  // Blinds and curtains: no two windows of the painted sheet read the same
+  diffuseColor.rgb *= mix( 1.0, 0.68 + 0.62 * room, paneMask * near1 );
+}
+facadeLit = mix( 1.0, step( 0.42, hash2( cellId * 1.7 + bSeed * 31.0 ) ) * 1.35, near1 );
+
+// Plant floor or cornice under the rim
+if ( pat < 3.5 ) {
+  float tall = step( 42.0, vFacade.y + vFacade.z );
+  float bandH = mix( 1.1, 5.2, tall );
+  float band = 1.0 - step1( bandH, vFacade.z, mW );
+  float slat = stripe( fract( vFacade.x / 1.2 ), 0.0, 0.42, fwidth( vFacade.x / 1.2 ) * 1.1 + 1e-3 );
+  vec3 louvre = mix( wallTone * 0.50, wallTone * 0.92, slat );
+  vec3 bandCol = mix( wallTone * 1.16, louvre, tall );
+  bandCol = mix( bandCol, wallTone * 1.12, tall * ( 1.0 - step1( 1.3, vFacade.z, mW ) ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, bandCol, band );
+  // Shadow the rim drops on the wall below
+  diffuseColor.rgb *= 1.0 - 0.34 * ( 1.0 - band ) * ( 1.0 - smoothstep( bandH, bandH + 1.3, vFacade.z ) );
+  facadeKeep *= 1.0 - band;
+  facadeRooms *= 1.0 - band;
+  facadeSmooth *= 1.0 - band;
+}
+
+// Shopfronts and lobbies
+if ( vKind.y > 0.5 && vFacade.y < vKind.y + 1.6 && vFacade.y > -1.0 ) {
+  float n = max( 1.0, floor( vKind.x / 5.4 + 0.5 ) );
+  float sx = vFacade.x / vKind.x * n;
+  float sw = fwidth( sx ) * 1.1 + 1e-3;
+  float fx = fract( sx );
+  float shop = hash2( vec2( floor( sx ), bSeed * 53.0 ) );
+  float open = stripe( fx, 0.09, 0.91, sw ) * stripe( vFacade.y / vKind.y, 0.09, 0.76, mW / vKind.y );
+  float mull = stripe( fract( fx * 3.0 ), 0.0, 0.08, sw * 3.0 );
+  vec3 pane = mix( vec3( 0.07, 0.10, 0.12 ), vec3( 0.20, 0.19, 0.16 ), shop );
+  pane = mix( pane, vec3( 0.30, 0.31, 0.31 ), mull );
+  vec3 sign = shop < 0.3 ? vec3( 0.10, 0.22, 0.20 ) : shop < 0.55 ? vec3( 0.36, 0.11, 0.08 ) : shop < 0.75 ? vec3( 0.08, 0.13, 0.22 ) : wallTone * 0.7;
+  if ( vKind.y > 5.0 ) sign = wallTone * 0.62;
+  vec3 front = mix( wallTone * 0.9, pane, open );
+  front = mix( front, sign, stripe( fx, 0.09, 0.91, sw ) * stripe( vFacade.y / vKind.y, 0.79, 0.93, mW / vKind.y ) );
+  float inFront = 1.0 - step1( vKind.y, vFacade.y, mW );
+  diffuseColor.rgb = mix( diffuseColor.rgb, front, inFront );
+  diffuseColor.rgb = mix( diffuseColor.rgb, wallTone * 1.18, stripe( vFacade.y - vKind.y, 0.0, 0.55, mW ) );
+  facadeKeep *= 1.0 - inFront;
+  facadeRooms *= 1.0 - inFront;
+  facadeSmooth *= 1.0 - inFront;
+  facadeGlow = open * inFront * ( 1.0 - mull ) * ( 0.18 + 0.82 * shop * shop );
+  paneMask *= 1.0 - inFront;
+}
 float groundAo = mix( uStreetAoMin * 0.84, 1.0, smoothstep( 0.0, 10.5, vHeightAboveBase ) );
 float skyLift = mix( 0.94, 1.08, smoothstep( 6.0, 85.0, vHeightAboveBase ) );
 diffuseColor.rgb *= groundAo * skyLift;
 #ifdef USE_ROUGHNESSMAP
-  float winMask = texture2D( roughnessMap, vRoughnessMapUv ).b;
+  float winMask = paneMask * step( 0.5, facadeKeep );
   if ( winMask > 0.5 && plinthMask < 0.25 ) {
     vec3 wNorm = normalize( vWallNorm );
     vec3 viewDir = normalize( cameraPosition - vWallPos );
@@ -1506,10 +1765,17 @@ diffuseColor.rgb *= groundAo * skyLift;
 #endif`
       )
       .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor *= max( facadeKeep, facadeSmooth );
+roughnessFactor = facadeSmooth > 0.0 ? mix( 0.82, 0.24, facadeSmooth ) : mix( 0.82, roughnessFactor, facadeKeep );`
+      )
+      .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 float plinthEmissiveMask = 1.0 - smoothstep( -1.4, -0.35, vHeightAboveBase );
-totalEmissiveRadiance *= ( 1.0 - plinthEmissiveMask );`
+totalEmissiveRadiance *= ( 1.0 - plinthEmissiveMask ) * facadeKeep * facadeLit;
+totalEmissiveRadiance += emissive * vec3( 1.0, 0.80, 0.52 ) * facadeGlow * 0.7 + emissive * facadeRooms;`
       );
   };
 }
