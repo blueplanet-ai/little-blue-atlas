@@ -467,7 +467,7 @@ export function createTraffic() {
     const all = [];
     heads.forEach((h) => LAMPS.forEach((lamp) => (h.lamps[lamp] || []).forEach((p) => all.push({ h, lamp, p }))));
     if (!all.length) return;
-    lensInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.27, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), all.length);
+    lensInst = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.29, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), all.length);
     lensInst.name = 'TrafficLightLenses';
     const m = new THREE.Matrix4();
     all.forEach((l, i) => {

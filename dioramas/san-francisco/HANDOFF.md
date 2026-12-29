@@ -165,3 +165,37 @@ The call and triangle limits were already exceeded before this change.
 | --- | --- | --- |
 | Desktop 1440 x 900 | 1,044 calls, 2,674,939 tris | 1,042 calls, 2,650,429 tris |
 | Lite 390 x 844 | 1,044 calls, 2,091,739 tris | 1,042 calls, 2,067,229 tris |
+
+## Traffic network, search, riding along, fog (Claude, 2026-12-29)
+
+The ideas came from looking at smallsf.com. No code, picture or model was copied.
+
+### What changed
+- **Traffic (`js/traffic.js`):** cars used to drive one fixed street and vanish at its end, and only about 15 long streets had any. Now every named street has lanes and cars turn into the next street (`findTurns`, `plan`). They come and go only at the slab's edge, except when the hour changes how many are out (`DEMAND`). Lights have green, yellow and red. Cars queue at the painted line and keep out of a full junction. A car that stands still for 80 seconds fades out (`STUCK`), as a last resort. Buses and streetcars turn round where their line ends inside the model.
+- **Finding things (`js/explore.js`):** click a building or vehicle for a card, ride along with any vehicle, and search. `data/building_info.json` loads on the first click or search. It is stored by building index, so rerun `scripts/build_building_info.py` after a data refresh.
+- **Fog (`js/fog.js`):** a stack of noise sheets (12, or 6 in lite), driven by the hour in Everyday and by live weather. It replaces the old sprites and `karlOpacity`.
+- **Small surprises:** New Year fireworks (Christmas theme, 23:30 to 0:30), parrots and a whale (`js/living.js`).
+
+### Checked (Chromium with software WebGL)
+- `node --check` on every file; `qa_geometry.py`: 0 failures. No console errors.
+- Traffic, simulated at 8:00, 14:30, 17:24 and 22:00: no jumps and no red lights run. Pride's closure of Market Street and its end.
+- 1,500 camera steps with labels, all six themes, walk, jetpack, tour, share link, at 1440 x 900 and 390 x 844. Every kind of vehicle ridden for four simulated minutes. Dark, Reduce Motion, lite. The home page and Paris load.
+
+### Not checked
+- Safari, a real phone, a real graphics card, frame rates. Live weather with real fog. Riding from outside.
+
+### Weak or simplified
+- The map download does not say which streets are one-way, so many one-way streets have traffic both ways.
+- Alleys, unnamed roads and the crooked block of Lombard Street have no cars.
+- City records match 9,593 of 11,456 buildings. The assessor's year can differ from the opening year in other sources (the Hobart Building shows 1922).
+- Cable cars and buses still brush past oncoming cars on narrow streets.
+- The fog has hard edges where a sheet meets a hillside.
+
+### Metrics
+| Opening view | Before | After |
+| --- | --- | --- |
+| Desktop 1440 x 900 | 1,042 calls, 2,650,429 tris | 1,009 calls, 2,741,818 tris |
+| Lite 390 x 844 | 1,042 calls, 2,067,229 tris | 1,009 calls, 2,158,618 tris |
+| Download, gzipped | 3.72 MB | 3.81 MB |
+
+The call and triangle limits were already exceeded before this change.
