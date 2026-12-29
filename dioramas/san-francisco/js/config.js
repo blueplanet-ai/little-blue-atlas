@@ -411,10 +411,11 @@ export const SEASONS = {
   },
 };
 
+// `view` is where the camera goes when the season is picked (`width`: meters that must fit across a phone). Everyday has none and goes back to the overview
 export const APPEARANCES = {
   normal: {
     name: 'SF Day',
-    defaultHour: null,
+    defaultHour: 14.5,
     fogDensity: 0.00012,
     parkColor: 0x6ba654,
     treePalette: [0x589b44, 0x6db04d, 0x3d7d43, 0x7cb856, 0xeca0ba],
@@ -469,6 +470,7 @@ export const APPEARANCES = {
   lunar: {
     name: 'Lunar NY',
     defaultHour: 18.75,
+    view: { target: [84, 40, 223], position: [96, 72, 328] }, // Lanterns over Grant Avenue
     fogDensity: 0.00015,
     parkColor: 0x5c8b4e,
     treePalette: [0x4c8542, 0x5c9649, 0x346438, 0xd8463e, 0xf2b844],
@@ -524,6 +526,7 @@ export const APPEARANCES = {
     name: 'Pride',
     note: "San Francisco's Pride parade fills Market Street on the last Sunday of June. The rainbow flag was first flown at the city's 1978 parade; Gilbert Baker designed it.",
     defaultHour: 11.0,
+    view: { target: [-20, 26, 1028], position: [105, 84, 903] }, // The parade on Market Street
     fogDensity: 0.00011,
     parkColor: 0x62a34c,
     treePalette: [0x4f943e, 0x64aa48, 0x38783c, 0x74b550, 0x569c46],
@@ -578,6 +581,7 @@ export const APPEARANCES = {
   july4: {
     name: 'July 4',
     defaultHour: 21.25,
+    view: { target: [-560, 150, -1880], position: [-140, 161, -980], width: 1050 }, // Fireworks over the bay
     fogDensity: 0.00012,
     parkColor: 0x548b48,
     treePalette: [0x4c8a42, 0x5ea04c, 0x386d3e, 0x6ba852, 0xe8a0b2],
@@ -633,6 +637,7 @@ export const APPEARANCES = {
     name: 'Fleet Week',
     note: "Every October, Navy ships sail into the bay and jets perform above it. Mayor Dianne Feinstein started San Francisco's Fleet Week in 1981.",
     defaultHour: 14.0,
+    view: { target: [230, 71, -1720], position: [790, 191, -960] }, // The visiting ship at Pier 27, the ship parade and the jets
     fogDensity: 0.00010,
     parkColor: 0x869a4a,
     treePalette: [0x5d8c42, 0x769a44, 0x45753e, 0x8ea246, 0xc29e44],
@@ -687,6 +692,7 @@ export const APPEARANCES = {
   christmas: {
     name: 'Christmas',
     defaultHour: 20.5,
+    view: { target: [-307, 21, -1747], position: [-212, 78, -1532] }, // The tree at Pier 39
     fogDensity: 0.00018,
     parkColor: 0x416e48,
     treePalette: [0x2d5e3b, 0x3b6f47, 0x244c32, 0x4b7b52, 0x35643c],

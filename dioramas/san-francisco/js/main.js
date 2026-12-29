@@ -45,11 +45,12 @@ async function fetchJSON(path) {
 async function boot() {
   try {
     setProgress(25, 'Unpacking the map…');
-    const [terrainData, buildingsData, roadsData, parksData, illustratedAssets] = await Promise.all([
+    const [terrainData, buildingsData, roadsData, parksData, freewayData, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/osm_buildings.json'),
       fetchJSON('./data/osm_roads.json'),
       fetchJSON('./data/osm_parks.json'),
+      fetchJSON('./data/freeway.json'),
       preloadIllustratedTextures(),
     ]);
 
@@ -76,6 +77,8 @@ async function boot() {
     // Build shared spatial indices once for pedestrians, street details & trees
     const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
     const roadIndex = createRoadIndex(roadsData, inBounds);
+    // The freeway is raised (freeway.js), so it is no longer a street. The index above still keeps trees and people off its line
+    for (const road of roadsData.roads) if (road.f) road.p = [];
     const buildingIndex = createBuildingIndex(buildingsData, inBounds);
     const pierIndex = createPierIndex(roadsData, inBounds);
 
@@ -98,7 +101,7 @@ async function boot() {
     // 4. Multi-Mode SF Transit (Cable Cars, F-Market Streetcar, Muni Buses, Ferry, Sailboats & Traffic)
     setProgress(86, 'Painting the crosswalks…');
     await yieldFrame();
-    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex);
+    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, { freewayData, buildingIndex });
     scene.add(transit.group);
 
     // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any

@@ -1886,18 +1886,23 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Detailed Stepped Art Deco Rincon Hill Concrete Cable Anchorage (z = 14)
     const ancGroup = new THREE.Group();
-    const ancBase = new THREE.Mesh(new THREE.BoxGeometry(34, 52, 36), concreteMat);
-    ancBase.position.set(0, 24, 14);
+    // Both decks run on through it to the raised freeway, so it is a solid block up to the lower deck and two walls beside the road
+    const ancTop = BAY_BRIDGE.lowerDeckY - 1.4;
+    const ancBase = new THREE.Mesh(new THREE.BoxGeometry(34, ancTop + 2, 36), concreteMat);
+    ancBase.position.set(0, ancTop / 2 - 1, 14);
     ancBase.castShadow = true;
     ancBase.receiveShadow = true;
-    const ancUpper = new THREE.Mesh(new THREE.BoxGeometry(31, 14, 28), concreteMat);
-    ancUpper.position.set(0, 56, 12);
-    ancUpper.castShadow = true;
-    ancGroup.add(ancBase, ancUpper);
+    ancGroup.add(ancBase);
+    for (const sx of [-14.9, 14.9]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(4.2, 62 - ancTop, 30), concreteMat);
+      wall.position.set(sx, (62 + ancTop) / 2, 13);
+      wall.castShadow = true;
+      ancGroup.add(wall);
+    }
     // Fluted Art Deco vertical concrete pilasters + twin cable-splay saddle housings
     for (const px of [-15.8, -8, 0, 8, 15.8]) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.8, 56, 37.2), steelAccentMat);
-      pil.position.set(px, 26, 14);
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(1.8, ancTop, 37.2), steelAccentMat);
+      pil.position.set(px, ancTop / 2 - 1, 14);
       ancGroup.add(pil);
     }
     for (const sx of [-14.2, 14.2]) {
@@ -4153,8 +4158,8 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
 
     // Terrain-draped 118 x 80 m outer dark curb & 114 x 76 m warm granite plaza (zero clipping across slope!)
     const [plazaWX, plazaWZ] = uLocalToWorldXZ(usqCenter.x, usqCenter.z, 2.0, 0.5);
-    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 118, 80, 0.28, 14, 10, darkGraniteMat));
-    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 114, 76, 0.38, 14, 10, graniteMat));
+    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 118, 80, 0.22, 14, 10, darkGraniteMat));
+    usq.add(uCreateDrapedSurface(plazaWX, plazaWZ, 114, 76, 0.46, 14, 10, graniteMat));
 
     // Level concentric Dewey Monument terrace seated at footprint maxElev (zero diagonal clipping!)
     const deweyBounds = uGetFootprintBounds(usqCenter.x, usqCenter.z, 34, 34);
@@ -4170,7 +4175,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       new THREE.CylinderGeometry(11.6, 11.6, 3.06, 32),
       new THREE.MeshStandardMaterial({ color: 0xe0d9cb, roughness: 0.84 })
     );
-    innerRing.position.y = deweyTop - 1.48;
+    innerRing.position.y = deweyTop - 1.33;
     innerRing.receiveShadow = true;
     const dPlinth = new THREE.Mesh(new THREE.BoxGeometry(5.8, 3.4, 5.8), darkGraniteMat);
     dPlinth.position.y = deweyTop + 1.7;
@@ -4201,7 +4206,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       const curb = new THREE.Mesh(new THREE.BoxGeometry(21.4, 3.2, 17.4), darkGraniteMat);
       curb.position.y = bedTop - 1.65;
       const bed = new THREE.Mesh(new THREE.BoxGeometry(20.0, 3.2, 16.0), lawnMat);
-      bed.position.y = bedTop - 1.56;
+      bed.position.y = bedTop - 1.46;
       bed.receiveShadow = true;
       bg.add(curb, bed);
       for (const [px, pz] of [[-4.5, -2.5], [4.5, 2.5]]) {
@@ -5925,7 +5930,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       libRoof.position.y = 27.9;
       // Dramatic glass notched corner atrium (Larkin & Fulton corner) + cylindrical rooftop skylight drum
       const libAtrium = new THREE.Mesh(new THREE.BoxGeometry(24, 24.5, 18), skylightGlassMat);
-      libAtrium.position.set(-37, 13.6, -17.5);
+      libAtrium.position.set(-37.35, 13.6, -17.5);
       const libDrum = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 11.5, 5.2, 20), skylightGlassMat);
       libDrum.position.set(-6, 30.8, 0);
       const libDrumCap = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.2, 0.9, 20), bronzeRoofMat);

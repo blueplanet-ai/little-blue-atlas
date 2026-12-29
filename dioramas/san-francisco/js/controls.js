@@ -334,6 +334,17 @@ export function createCameraController(camera, domElement, getElevation, raycast
     flyTo(DEFAULT_TARGET.clone(), DEFAULT_CAM.clone(), 1.0);
   }
 
+  /** Flies to a fixed view, leaving the flat map view if that is on. On narrow screens it backs off until `width` meters fit. */
+  function showView({ target, position, width = 0 }) {
+    is2DMode = false;
+    if (on2DChangeCb) on2DChangeCb(false);
+    const tgt = new THREE.Vector3(...target);
+    const offset = new THREE.Vector3(...position).sub(tgt);
+    const fits = width / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    offset.setLength(Math.max(offset.length(), fits));
+    flyTo(tgt, tgt.clone().add(offset), 1.6);
+  }
+
   function levelHorizon() {
     if (mode !== 'model') setMode('model');
     is2DMode = false;
@@ -582,8 +593,14 @@ export function createCameraController(camera, domElement, getElevation, raycast
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   function update(dt) {
-    // High above the city nothing is close, so push the near plane out: it keeps roads from flickering
-    const near = THREE.MathUtils.clamp((camera.position.y - 900) * 0.4, 1.5, 1200);
+    // Push the near plane out as far as nothing can be that close: it keeps surfaces that almost touch from flickering.
+    // The tallest tower is 331 m, so above that the room below the camera counts. Walkers and riders pass close to things
+    let near = (camera.position.y - 900) * 0.4;
+    if (mode === 'model') {
+      const byDistance = THREE.MathUtils.clamp(camera.position.distanceTo(orbit.target) * 0.02, 1.5, 5);
+      near = Math.max(near, (camera.position.y - 345) * 0.15, byDistance);
+    }
+    near = THREE.MathUtils.clamp(near, 1.5, 1200);
     if (Math.abs(near - camera.near) > camera.near * 0.1) {
       camera.near = near;
       camera.updateProjectionMatrix();
@@ -767,6 +784,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
     teleportFP,
     resetNorth,
     resetOverview,
+    showView,
     playIntro,
     resize,
     levelHorizon,

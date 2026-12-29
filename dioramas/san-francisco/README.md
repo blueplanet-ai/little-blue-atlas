@@ -42,3 +42,9 @@ Then open `http://localhost:8080` in your browser.
 ```bash
 python3 scripts/fetch_sf_data.py
 ```
+
+The raised I-80 and its ramps (`data/freeway.json`) come from OpenStreetMap motorway ways, which the main download flattens. Run this after a data refresh, with map files saved from `api.openstreetmap.org/api/0.6/map`:
+```bash
+python3 scripts/build_freeway.py map1.osm map2.osm
+```
+It also marks the flat copies of those roads in `osm_roads.json` and lowers or empties buildings in `osm_buildings.json` that would poke through the deck.
