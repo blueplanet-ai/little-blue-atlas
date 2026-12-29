@@ -4690,7 +4690,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
         const trim = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.16, 0.25), goldMat);
         trim.position.set(ax, maxE + 4.2, 21.15);
         const win = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.6, 0.4), warmWindowMat);
-        win.position.set(ax, maxE + 2.4, 19.4);
+        win.position.set(ax, maxE + 2.4, 19.52);
         sk.add(awn, trim, win);
       }
       const skSign = new THREE.Mesh(
@@ -4766,7 +4766,7 @@ totalEmissiveRadiance += ledCol * (0.12 + uNight * (0.85 + 1.85 * spark)) + vec3
       ws.name = 'WilliamsSonomaPost';
       ws.position.set(wsPt.x, 0, wsPt.z);
       ws.rotation.y = USQ_ROT_Y;
-      const wsMat = makeBoxFacadeMat(stFrancisGridPair, 1.0, 1.2, 0.72, 0.08, 0.75);
+      const wsMat = makeBoxFacadeMat(makeWindowGridTex('#d1bfa0', '#2b3c4f', '#ffd88e', 5, 4, 0.42, 0.58, false), 1.0, 1.2, 0.72, 0.08, 0.75);
       ws.add(makeGroundedBox(11.5, 17.0, 38, 0, maxE, 8, wsMat, roofConcreteMat));
       const wsAwn = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.55, 2.0), new THREE.MeshStandardMaterial({ color: 0x1e4a38, roughness: 0.65 }));
       wsAwn.position.set(0, maxE + 4.3, 19.9);
