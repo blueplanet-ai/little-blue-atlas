@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
-import { clipToSlab } from './spatial.js';
+import { inMap } from './config.js';
+import { clipToBox, clipToSlab } from './spatial.js';
 import { isLite } from './device.js';
 
 /**
@@ -85,8 +85,6 @@ function createVehicle(boxes) {
 export function buildLots(lotsData, getElevation, { roadIndex, buildingIndex, pierIndex }) {
   const group = new THREE.Group();
   group.name = 'WaterfrontLots';
-  const maxX = WORLD_WIDTH / 2 - 0.5;
-  const maxZ = WORLD_DEPTH / 2 - 0.5;
 
   const surfaceY = (x, z) => {
     const ground = getElevation(x, z);
@@ -106,7 +104,7 @@ export function buildLots(lotsData, getElevation, { roadIndex, buildingIndex, pi
       for (let z = Math.floor(Math.min(...zs) / CELL) * CELL; z < Math.max(...zs); z += CELL) {
         const cx = x + CELL / 2;
         const cz = z + CELL / 2;
-        const piece = clipToSlab(pts.map(([px, pz]) => [px - cx, pz - cz]), CELL / 2, CELL / 2);
+        const piece = clipToBox(pts.map(([px, pz]) => [px - cx, pz - cz]), -CELL / 2, CELL / 2, -CELL / 2, CELL / 2);
         if (piece.length < 3) continue;
         const tris = THREE.ShapeUtils.triangulateShape(piece.map(([px, pz]) => new THREE.Vector2(px, -pz)), []);
         for (const tri of tris) {
@@ -134,7 +132,7 @@ export function buildLots(lotsData, getElevation, { roadIndex, buildingIndex, pi
     const across = pts.map(([x, z]) => -x * uz + z * ux);
     const at = (s, t) => [s * ux - t * uz, s * uz + t * ux];
     const fits = ([x, z]) =>
-      Math.abs(x) < maxX - 1 && Math.abs(z) < maxZ - 1 && inside(x, z, pts) && isDry(x, z) &&
+      inMap(x, z, 1.5) && inside(x, z, pts) && isDry(x, z) &&
       !roadIndex.isOnRoadAsphalt(x, z, 3) && !buildingIndex.isInsideBuilding(x, z, 0.8);
 
     const module = 2 * depth + aisle;
@@ -162,7 +160,7 @@ export function buildLots(lotsData, getElevation, { roadIndex, buildingIndex, pi
   }
 
   (lotsData?.lots || []).forEach((lot, i) => {
-    const pts = clipToSlab(lot.p, maxX, maxZ);
+    const pts = clipToSlab(lot.p, 0.5);
     if (pts.length < 3) return;
     pave(lot.k === 'plaza' ? paving.stone : paving.asphalt, pts);
     if (lot.k === 'parking') {

@@ -9,7 +9,7 @@ Real cities and landscapes, rebuilt as 3D dioramas you can explore in your brows
 ## Dioramas
 
 - [Paris](dioramas/paris/): central Paris and the Seine, 5.1 × 3.0 km
-- [San Francisco](dioramas/san-francisco/): downtown and the bay, 3.6 × 4.2 km
+- [San Francisco](dioramas/san-francisco/): downtown and the bay, 4.5 × 5.1 km
 
 ## Run it locally
 

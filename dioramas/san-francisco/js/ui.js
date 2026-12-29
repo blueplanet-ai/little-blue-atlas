@@ -78,7 +78,7 @@ export function initUI(ctx) {
 
   if (helpStatsEl && stats) {
     helpStatsEl.textContent =
-      `3.6 × 4.2 km of San Francisco. ${stats.buildingsBuilt.toLocaleString()} OpenStreetMap buildings stand around the hand-made landmarks, ` +
+      `4.5 × 5.1 km of San Francisco. ${stats.buildingsBuilt.toLocaleString()} OpenStreetMap buildings stand around the hand-made landmarks, ` +
       `with ${stats.roads.toLocaleString()} roads, ${stats.piers.toLocaleString()} piers and ${stats.parks.toLocaleString()} parks laid over real elevation.`;
   }
 

@@ -4,7 +4,7 @@ import { createBridgeTraffic } from './living.js';
 import { buildFreeway } from './freeway.js';
 import { mergeStatic } from './batch.js';
 import { prefersCalm } from './device.js';
-import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, clampX, clampZ, inMap, getRoadWidth, latLonToXZ } from './config.js';
 import { clipToSlab, createPolylinePath } from './spatial.js';
 
 /**
@@ -19,9 +19,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   const group = new THREE.Group();
   group.name = 'RoadsTransitGroup';
 
-  const maxX = WORLD_WIDTH / 2 - 2.0;
-  const maxZ = WORLD_DEPTH / 2 - 2.0;
-  const inBounds = (x, z) => Math.abs(x) <= maxX && Math.abs(z) <= maxZ;
+  const inBounds = (x, z) => inMap(x, z, 2);
 
   // Buckets: 0 = Muni Transit Boulevards (Embarcadero, Market St), 1 = Primary/Secondary Arterials, 2 = Local Streets, 3 = Unified Van Ness BRT, 4 = Unified Split Mid-Market, 5 = Unified Split Arterial Half
   const asphaltBuckets = { 0: [], 1: [], 2: [], 3: [], 4: [], 5: [] };
@@ -1671,7 +1669,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     const pArea = Math.abs(sa) * 0.5;
     if (pArea < 12.0 && !(pier.n && pArea >= 4.0)) continue;
 
-    const clamped = clipToSlab(pts, maxX, maxZ);
+    const clamped = clipToSlab(pts, 2);
     if (clamped.length < 3) continue;
     const shape = new THREE.Shape();
     shape.moveTo(clamped[0][0], -clamped[0][1]);
@@ -2090,7 +2088,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     [37.80066, -122.39081],
   ].map(([lat, lon]) => {
     const { x, z } = latLonToXZ(lat, lon);
-    return new THREE.Vector3(THREE.MathUtils.clamp(x, -maxX + 35, maxX - 35), 1.35, THREE.MathUtils.clamp(z, -maxZ + 35, maxZ - 35));
+    return new THREE.Vector3(clampX(x, 37), 1.35, clampZ(z, 37));
   });
   const ferryCurve2 = new THREE.CatmullRomCurve3(ferry2Pts, true, 'catmullrom', 0.35);
   const ferry2 = createFerryMesh(transitNightMats);
@@ -2107,17 +2105,23 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     [37.80317, -122.39172],
   ].map(([lat, lon]) => {
     const { x, z } = latLonToXZ(lat, lon);
-    return new THREE.Vector3(THREE.MathUtils.clamp(x, -maxX + 35, maxX - 35), 1.1, THREE.MathUtils.clamp(z, -maxZ + 35, maxZ - 35));
+    return new THREE.Vector3(clampX(x, 37), 1.1, clampZ(z, 37));
   });
   const sailboatCurve = new THREE.CatmullRomCurve3(sailboatPts, true, 'catmullrom', 0.35);
+  // A wider loop over the open bay, north of the piers and short of the Bay Bridge
+  const baySailCurve = new THREE.CatmullRomCurve3([
+    [-1300, -2480], [-300, -2740], [900, -2690], [2000, -2300], [2350, -1350],
+    [1920, -930], [1520, -1700], [300, -2260], [-900, -2180],
+  ].map(([x, z]) => new THREE.Vector3(x, 1.1, z)), true, 'catmullrom', 0.35);
 
   const sailAccents = [0xfffaf0, 0xeb8060, 0x4b9aa6, 0xf2e4c4];
   const sailWakeMat = new THREE.MeshBasicMaterial({ map: createFerryWakeTexture(), transparent: true, opacity: 0.6, depthWrite: false });
   const sailboats = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 7; i++) {
     const sb = createCruisingSailboat(sailAccents[i % sailAccents.length], sailWakeMat);
     group.add(sb);
-    sailboats.push({ mesh: sb, t: (i * 0.25 + 0.08) % 1 });
+    if (i < 4) sailboats.push({ mesh: sb, curve: sailboatCurve, pace: 1, t: (i * 0.25 + 0.08) % 1 });
+    else sailboats.push({ mesh: sb, curve: baySailCurve, pace: sailboatCurve.getLength() / baySailCurve.getLength(), t: ((i - 4) * 0.3 + 0.12) % 1 });
   }
 
   // 7b. Four Custom Miniature Moored Historic Ships at their Real SF Piers (waterY = 0.65)
@@ -2707,9 +2711,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     jet.scale.setScalar(jetFade);
 
     for (const sb of sailboats) {
-      if (playing) sb.t = (sb.t + dt * 0.0065) % 1;
-      sailboatCurve.getPointAt(sb.t, tmpPos);
-      sailboatCurve.getPointAt((sb.t + 0.01) % 1, tmpNext);
+      if (playing) sb.t = (sb.t + dt * 0.0065 * sb.pace) % 1;
+      sb.curve.getPointAt(sb.t, tmpPos);
+      sb.curve.getPointAt((sb.t + 0.01) % 1, tmpNext);
       sb.mesh.position.set(tmpPos.x, 1.1, tmpPos.z);
       sb.mesh.lookAt(tmpNext.x, 1.1, tmpNext.z);
     }

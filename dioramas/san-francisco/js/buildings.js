@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY } from './device.js';
 import { mergeStatic } from './batch.js';
-import { LANDMARKS, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { LANDMARKS, clampX, clampZ, inMap, latLonToXZ } from './config.js';
 
 const ILLUSTRATED_STYLE_FILES = {
   0: './assets/textures/facade_victorian.webp',
@@ -340,8 +340,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
 
   const list = buildingsData?.buildings || [];
   let builtCount = 0;
-  const maxBoundX = WORLD_WIDTH / 2 - 2.5;
-  const maxBoundZ = WORLD_DEPTH / 2 - 2.5;
+  const EDGE = 2.5; // metres kept clear along the slab edge
 
   // Phase 1: Collect valid OSM building records with normalized CCW orientation & edge tuples
   const records = [];
@@ -370,7 +369,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const holes = (b.i || []).map((ring) => (polygonSignedAreaXZ(ring) > 0 ? ring : ring.slice().reverse()));
 
     // Exclude buildings that overhang the cut diorama slab perimeter
-    if (minX < -maxBoundX || maxX > maxBoundX || minZ < -maxBoundZ || maxZ > maxBoundZ) {
+    if (!inMap(minX, minZ, EDGE) || !inMap(maxX, maxZ, EDGE)) {
       continue;
     }
 
@@ -619,8 +618,8 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     // Auto-generate timber pier apron + pilings under any partially or fully water-straddling building lacking a pier deck
     if (needsAutoPier) {
       const apronPts = outsetPolygonCCW(ordered, 3.0).map(([ax, az]) => [
-        THREE.MathUtils.clamp(ax, -maxBoundX, maxBoundX),
-        THREE.MathUtils.clamp(az, -maxBoundZ, maxBoundZ),
+        clampX(ax, EDGE),
+        clampZ(az, EDGE),
       ]);
       const shape = new THREE.Shape();
       shape.moveTo(apronPts[0][0], -apronPts[0][1]);

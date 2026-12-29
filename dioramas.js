@@ -49,7 +49,7 @@ const DIORAMAS = [
     id: "san-francisco",
     name: "San Francisco",
     region: "California, United States",
-    size: "3.6 × 4.2 km",
+    size: "4.5 × 5.1 km",
     url: "dioramas/san-francisco/",
     lat: 37.794,
     lon: -122.407,
