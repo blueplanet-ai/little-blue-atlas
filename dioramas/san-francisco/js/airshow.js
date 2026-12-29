@@ -208,7 +208,10 @@ export function createAirShow(paint, material) {
   /** `show` is the number of seconds since the theme was picked. */
   function update(show, daylight) {
     group.visible = daylight > 0.5;
-    if (!group.visible) return;
+    if (!group.visible) {
+      for (const f of FLIGHTS) f.on = false;
+      return;
+    }
     smoke.uniforms.uTime.value = show;
     smoke.uniforms.uLight.value = 0.35 + 0.65 * daylight;
     FLIGHTS.forEach((f, i) => {
@@ -217,6 +220,8 @@ export function createAirShow(paint, material) {
       if (t > CYCLE + f.start) t -= CYCLE;
       const on = t >= f.start + (f.back * GAP) / SPEED && t <= f.end;
       if (on) fly(f, t, pos);
+      f.on = on; // for the sound
+      if (on) (f.at ??= new THREE.Vector3()).copy(pos);
       const fade = on ? Math.min(1, (t - f.start) * 1.5, (f.end - t) * 1.2) : 0;
       basis.makeBasis(side, top, ahead).setPosition(pos).scale(size.setScalar(Math.max(fade, 0.0001)));
       if (!on) basis.makeScale(0, 0, 0);
@@ -224,5 +229,5 @@ export function createAirShow(paint, material) {
     });
     jets.instanceMatrix.needsUpdate = true;
   }
-  return { group, update };
+  return { group, update, flights: FLIGHTS };
 }
