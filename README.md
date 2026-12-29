@@ -21,6 +21,19 @@ python3 -m http.server 8080
 
 Then open http://localhost:8080.
 
+## What is where
+
+| Path | What it does |
+|---|---|
+| `index.html`, `styles.css` | The home page |
+| `dioramas.js` | The list of cities: names, positions, texts and pictures. Most edits happen here |
+| `globe.js` | Draws the globe, the pins and the collection from that list |
+| `dioramas/<city>/` | One complete 3D city: its page, `js/` that builds the model, and `data/` with the saved map data |
+| `dioramas/<city>/scripts/` | Python scripts that download the map data and check the model |
+| `images/` | Pictures for the home page and link previews |
+
+[AGENTS.md](AGENTS.md) explains how a city fits together, the faults to avoid and the checks to run before a pull request.
+
 ## Add a diorama
 
 1. Put it in its own folder under `dioramas/`.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js';
 import { isTouch, prefersCalm } from './device.js';
+import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
@@ -112,11 +113,18 @@ export function initUI(ctx) {
     if (topRightObs) new ResizeObserver(() => refreshHudRects()).observe(topRightObs);
   }
 
-  if (window.innerHeight < 700) {
-    cameraPad.classList.add('collapsed');
-    setIcon(btnCamPadToggle, 'up');
+  // Phones keep every tool in the Menu panel. Larger screens have the rides beside the ways to explore,
+  // and the less used camera tools in the Camera panel.
+  function placeTools() {
+    const rail = document.querySelector('.hud-right-rail');
+    const put = (home, ...ids) => (compact.matches ? rail : document.getElementById(home)).append(...ids.map((id) => document.getElementById(id)));
+    put('ride-group', 'btn-follow-boat', 'btn-follow-metro');
+    put('cam-pad-extra', 'btn-auto-orbit', 'btn-level-horizon');
+    refreshHudRects();
   }
-  btnCamPadToggle.setAttribute('aria-expanded', String(!cameraPad.classList.contains('collapsed')));
+  placeTools();
+  compact.addEventListener('change', placeTools);
+  initTips();
   btnLabelsToggle.setAttribute('aria-pressed', String(state.showLabels));
   btnView2D3D.setAttribute('aria-pressed', 'false');
   btnAutoOrbit.setAttribute('aria-pressed', 'false');
@@ -202,6 +210,7 @@ export function initUI(ctx) {
     item.addEventListener('click', () => {
       stopAutoTour();
       goToLandmark(idx);
+      showTourList(false);
     });
     tourList.appendChild(item);
   });
@@ -296,7 +305,18 @@ export function initUI(ctx) {
     stopAutoTour();
     goToLandmark(activeLandmarkIdx + 1);
   });
+  // On phones the drawer opens as a short card, so the model stays in view. The full list is one tap away.
+  const btnTourList = document.getElementById('btn-tour-list');
+  function showTourList(open) {
+    tourDrawer.classList.toggle('show-list', open);
+    btnTourList.setAttribute('aria-expanded', String(open));
+    setIcon(btnTourList, open ? 'down' : 'up');
+    refreshHudRects();
+  }
+  btnTourList.addEventListener('click', () => showTourList(!tourDrawer.classList.contains('show-list')));
+
   btnTourToggle.addEventListener('click', () => {
+    showTourList(false);
     const isHidden = tourDrawer.classList.toggle('hidden');
     btnTourToggle.setAttribute('aria-expanded', String(!isHidden));
     if (!isHidden && activeLandmarkIdx < 0) {

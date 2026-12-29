@@ -165,9 +165,14 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 .seg-btn:hover { color: var(--ink); }
 .seg-btn.active { background: var(--ink); color: var(--on-ink); }
 
+.ride-group .rail-btn { gap: 7px; width: auto; padding: 0 14px 0 11px; border-radius: 99px; color: var(--soft); }
+.ride-group .rail-btn:hover { color: var(--ink); }
+.ride-group .rail-btn.active { color: var(--on-ink); }
+
 /* Season, time and weather */
 .scene-panel { display: contents; }
 .scene-head, .btn-label { display: none; }
+.ride-group .btn-label, .cam-pad-extra .btn-label { display: inline; }
 
 .hud-top-right {
   position: fixed;
@@ -281,17 +286,19 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
   scrollbar-width: none;
 }
 .hud-bottom-bar::-webkit-scrollbar { display: none; }
+@media (min-width: 901px) and (min-height: 561px) {
+  body:has(.hud-camera-pad.collapsed) .hud-bottom-bar { right: 138px; max-width: calc(100vw - 276px); }
+}
 .lm-bar-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 99px; white-space: nowrap; }
 .lm-bar-btn:hover { background: var(--tint); }
 .lm-bar-btn.active { background: var(--ink); color: var(--on-ink); }
 
 /* Camera pad */
 .hud-camera-pad { position: fixed; right: var(--edge); bottom: 18px; z-index: 21; width: 204px; padding: 9px 11px; border-radius: 16px; }
-.hud-camera-pad.collapsed { width: auto; }
+.hud-camera-pad.collapsed { width: auto; padding: 4px; border-radius: 99px; }
+.hud-camera-pad.collapsed .cam-pad-toggle { min-height: 36px; padding: 0 12px 0 15px; }
 .hud-camera-pad.collapsed .cam-pad-body { display: none; }
-.cam-pad-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.cam-pad-title { font-size: 13px; }
-.cam-pad-toggle { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
+.cam-pad-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 28px; padding: 0 6px; border-radius: 99px; }
 .cam-pad-toggle:hover { background: var(--tint); }
 .cam-pad-toggle .ico { width: 15px; height: 15px; }
 .cam-pad-controls { display: flex; gap: 12px; margin-top: 6px; }
@@ -308,6 +315,11 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 .pad-btn .ico { width: 15px; height: 15px; }
 .pad-btn:hover { background: var(--tint-strong); }
 .pad-btn:active, .pad-btn.holding { background: var(--ink); color: var(--on-ink); }
+.cam-pad-extra { display: flex; gap: 4px; margin-top: 8px; }
+.cam-pad-extra .rail-btn { flex: 1; width: auto; height: 28px; border-radius: 8px; background: var(--tint); font-size: 12px; white-space: nowrap; }
+.cam-pad-extra .rail-btn:hover { background: var(--tint-strong); }
+.cam-pad-extra .rail-btn.active { background: var(--ink); }
+.cam-pad-extra .ico { display: none; }
 .cam-bookmarks { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
 .bm-label { margin-right: 4px; color: var(--soft); font-size: 12px; }
 .bm-btn { flex: 1; height: 26px; border-radius: 99px; background: var(--tint); font-size: 13px; }
@@ -317,11 +329,11 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 /* Landmark stories */
 .tour-drawer {
   position: fixed;
-  top: 134px;
+  top: 182px;
   left: var(--edge);
   z-index: 25;
   width: 320px;
-  max-height: calc(100vh - 270px);
+  max-height: calc(100vh - 318px);
   display: flex;
   flex-direction: column;
   padding: 18px;
@@ -339,6 +351,7 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 .drawer-btn:hover { border-color: var(--ink); }
 .drawer-btn.primary { border-color: transparent; background: var(--accent); color: #fff; }
 .drawer-btn.primary:hover { background: var(--accent-dark); }
+.tour-list-toggle { display: none; }
 .tour-list { min-height: 0; margin: 0 -8px -8px; overflow-y: auto; }
 .tour-item { display: block; width: 100%; padding: 8px 10px; border-radius: 10px; text-align: left; }
 .tour-item:hover { background: var(--tint); }
@@ -385,6 +398,10 @@ body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 .toast { z-index: 70; bottom: 84px; background: var(--ink); color: var(--on-ink); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
 .toast.on { opacity: 1; visibility: visible; }
 
+/* Names of the icon buttons (tips.js) */
+.tip { position: fixed; top: 0; left: 0; z-index: 50; max-width: 280px; padding: 5px 11px 6px; border-radius: 10px; background: var(--ink); color: var(--on-ink); font-size: 13px; visibility: hidden; pointer-events: none; }
+.tip.on { visibility: visible; }
+
 /* Labels over the model */
 .landmark-pin { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; pointer-events: auto; cursor: pointer; }
 .landmark-pin-tag { padding: 3px 10px 4px; border-radius: 99px; background: var(--panel); box-shadow: 0 2px 8px rgba(21, 36, 46, 0.2); font-size: 13px; white-space: nowrap; }
@@ -427,7 +444,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .scene-toggle { display: inline-flex; position: fixed; top: var(--edge); right: var(--edge); z-index: 21; min-height: 44px; }
   .hud-tools .pill-btn, .pill-group { min-height: 44px; }
   .seg-btn { min-height: 38px; }
-  .hud-camera-pad { display: none; }
+  .hud-camera-pad, .ride-group { display: none; }
 
   .hud-bottom-bar { left: 0; right: 0; bottom: 0; width: auto; max-width: none; padding: 6px 10px calc(6px + var(--safe-bottom)); border-radius: 0; }
   .lm-bar-btn { min-height: 42px; }
@@ -503,7 +520,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   .weather-pill-btn:not(.active) { background: var(--tint); }
 
   /* Whole views first, then small adjustments. Rides first, then keeping and sharing */
-  #btn-reset-view, #btn-follow-ferry, #btn-follow-cablecar { order: 1; }
+  #btn-reset-view, #btn-follow-boat, #btn-follow-metro { order: 1; }
   #btn-view-2d3d { order: 2; }
   #btn-level-horizon { order: 3; }
   #btn-snapshot, #compass-widget { order: 4; }
@@ -512,12 +529,15 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   #btn-help, #btn-zoom-out { order: 7; }
   #btn-zoom-in { order: 8; }
   .scene-panel #btn-zoom-out, .scene-panel #btn-zoom-in,
-  .scene-panel #btn-follow-ferry, .scene-panel #btn-follow-cablecar,
+  .scene-panel #btn-follow-boat, .scene-panel #btn-follow-metro,
   .scene-panel #btn-snapshot, .scene-panel #btn-share,
   .scene-panel #btn-sound, .scene-panel #btn-help { grid-column: span 3; }
 
   .tour-drawer { inset: auto 0 0; z-index: 40; width: auto; max-height: 52vh; padding: 18px 18px calc(12px + var(--safe-bottom)); border-radius: 20px 20px 0 0; }
   .drawer-btn { min-height: 44px; }
+  .tour-actions { margin-bottom: 4px; }
+  .tour-list-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 99px; }
+  .tour-drawer:not(.show-list) .tour-list { display: none; }
   .follow-banner, .fp-hint { bottom: calc(70px + var(--safe-bottom)); }
   .fp-hint, .view-hint { bottom: auto; top: 126px; }
   .theme-note { bottom: auto; top: 126px; }
