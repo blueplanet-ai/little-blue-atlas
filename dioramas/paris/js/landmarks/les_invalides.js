@@ -43,6 +43,7 @@ export function buildLesInvalides(getElevation) {
     metalness: 0.04,
   });
   const slateMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x424d58,
     roughness: 0.54,
     metalness: 0.28,
@@ -55,6 +56,7 @@ export function buildLesInvalides(getElevation) {
     emissiveIntensity: 0.0,
   });
   const darkLeadMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x303840,
     roughness: 0.50,
     metalness: 0.48,

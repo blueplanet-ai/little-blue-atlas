@@ -27,6 +27,13 @@ Little Blue Atlas is a static site of 3D city dioramas: plain ES modules and thr
 
 A Python script in `scripts/` downloads map data once and saves small files in `data/`. `js/main.js` loads them and builds terrain, buildings, landmarks, streets, transit, people and environment in turn. Coordinates are metres from the centre of the area: x is east, z is **south**, y is up. Read the city's `README.md`, and `HANDOFF.md` where there is one, before changing it.
 
+**Live weather is part of every city.** It changes the sky, light, ground and water, not only the label on the button. To add it to a new city:
+
+- Copy `js/weather.js` from Paris unchanged. It is the same file in every city, so a fix goes into all of them.
+- Copy the parts of `environment.js`, `main.js`, `terrain.js` (`updateWater`), `ui.js` and `sound.js` that Paris's `HANDOFF.md` lists under "Live weather you can see".
+- Write the city's own `SOAKS` list in `environment.js`: the names of its street, pavement, roof, lawn and tree meshes. A surface that is not listed stays dry in the rain and dark in the snow.
+- Check drizzle, rain, storm, fog and snow, by day and at night, from the opening view and from low in the streets. Also check that everything goes back to normal when the button is off.
+
 ## Faults that have happened here. Don't repeat them.
 
 **Freezes**

@@ -6,6 +6,8 @@ import { buildShareLink } from './share.js';
 import { initExplore } from './explore.js';
 import { readWeather } from './weather.js';
 
+const MPH = 0.44704; // in m/s
+
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
 /**
@@ -678,9 +680,9 @@ export function initUI(ctx) {
       const data = await res.json();
       const cur = data?.current || {};
       if (!liveWeatherActive) return; // turned off while the report was on its way
-      const weather = readWeather(cur);
+      const weather = readWeather(cur, MPH);
       environment.setLiveWeather(weather);
-      const now = `${weather.tempF}°F, ${weather.label.toLowerCase()}`;
+      const now = `${weather.temperature}°F, ${weather.label.toLowerCase()}`;
 
       const sfHour = getSFDecimalHour();
       state.timePlaying = false;
@@ -690,7 +692,7 @@ export function initUI(ctx) {
       setIcon(weatherIco, weather.ico);
       if (weatherLabel) weatherLabel.textContent = now;
       if (btnLiveWeather) {
-        btnLiveWeather.title = `San Francisco now: ${now}, wind ${Math.round(weather.windSpeedMph)} mph`;
+        btnLiveWeather.title = `San Francisco now: ${now}, wind ${Math.round(weather.windMs / MPH)} mph`;
       }
       refreshHudRects();
     } catch {

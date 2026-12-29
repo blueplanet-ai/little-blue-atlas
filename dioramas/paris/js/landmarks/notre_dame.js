@@ -53,6 +53,7 @@ export function buildNotreDame(getElevation) {
   });
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x5a3524, roughness: 0.8 });
   const leadRoofMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x56606a,
     roughness: 0.56,
     metalness: 0.32,

@@ -47,6 +47,7 @@ export function buildLouvre(getElevation) {
     roughness: 0.92,
   });
   const slateRoofMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x3f4a56,
     roughness: 0.52,
     metalness: 0.28,

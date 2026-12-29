@@ -1,14 +1,28 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY, isLite } from './device.js';
+import { createLightning, createPrecipitation, createWetGround } from './weather.js';
 import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
 import { buildThemes } from './themes.js';
 import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
+// What gets wet or white in live weather: [mesh or material names, how much darker, how much it mirrors the sky, how white in snow]
+const SOAKS = [
+  [/^Paris(Asphalt|Cobbles)/, 0.42, 1],
+  [/^ParisPavements|^SeineBridgePavements/, 0.34, 0.75],
+  [/^ParisRoadMarkings/, 0.2, 0.6],
+  [/^ParisRoofDecks/, 0.26, 0.45],
+  [/^LandmarkRoof/, 0.24, 0.2, 0.8],
+  [/^ParisMansardRoofs/, 0.24, 0.2, 0.6], // too steep to hold much snow
+  [/^TerrainMesh|^ParisGardenPaths/, 0.26, 0.3],
+  [/^OSMParkLawns/, 0.34, 0],
+  [/^ParisTreeCrowns/, 0.22, 0],
+];
+
 /**
  * Paris daylight rig, OSM park & garden lawns (preserving holes), real OSM boulevard & park trees,
- * drifting morning mist, winter snow/rain, autumn falling leaves, and 14 July fireworks by the Eiffel Tower.
+ * live weather, drifting river mist, winter snow, autumn falling leaves, and 14 July fireworks by the Eiffel Tower.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
   const { roadIndex = null, pathIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
@@ -41,6 +55,8 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
   scene.fog = fog;
   scene.background = new THREE.Color(0xd6e5ec);
 
+  const lightningDir = new THREE.Vector3(0, 0.2, -1);
+
   // Camera-locked Atmospheric Sky Dome
   const skyUniforms = {
     uZenithColor: { value: new THREE.Color(0x3d80c6) },
@@ -53,6 +69,9 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
     uTwilight: { value: 0.0 },
     uNight: { value: 0.0 },
     uCloudDensity: { value: 0.40 },
+    uOvercast: { value: 0.0 },
+    uFlash: { value: 0.0 },
+    uFlashDir: { value: lightningDir },
     uTime: { value: 0.0 },
   };
   const skyMat = new THREE.ShaderMaterial({
@@ -77,6 +96,9 @@ uniform vec3 uSunColor;
 uniform float uTwilight;
 uniform float uNight;
 uniform float uCloudDensity;
+uniform float uOvercast;
+uniform float uFlash;
+uniform vec3 uFlashDir;
 uniform float uTime;
 varying vec3 vSkyDir;
 
@@ -111,7 +133,8 @@ void main() {
 
   vec3 sunDir = normalize(uSunDir);
   float sunCos = max(dot(d, sunDir), 0.0);
-  float dayVis = 1.0 - smoothstep(0.65, 0.96, uNight);
+  float clearSky = 1.0 - uOvercast; // no sun, moon or stars through a closed cloud cover
+  float dayVis = (1.0 - smoothstep(0.65, 0.96, uNight)) * clearSky;
   float horizonBand = pow(1.0 - skyH, 2.6);
   float mieGlow = pow(sunCos, 5.0) * (0.3 + uTwilight * 0.62) * (0.45 + 0.55 * horizonBand);
   float sunDisc = smoothstep(0.9968, 0.9988, sunCos);
@@ -120,7 +143,7 @@ void main() {
 
   vec3 moonDir = normalize(vec3(-sunDir.x, max(0.24, -sunDir.y + 0.52), -sunDir.z));
   float moonCos = max(dot(d, moonDir), 0.0);
-  col += vec3(0.76, 0.85, 1.0) * (pow(moonCos, 16.0) * 0.16 + smoothstep(0.9978, 0.9991, moonCos) * 0.85) * smoothstep(0.25, 0.85, uNight);
+  col += vec3(0.76, 0.85, 1.0) * (pow(moonCos, 16.0) * 0.16 + smoothstep(0.9978, 0.9991, moonCos) * 0.85) * smoothstep(0.25, 0.85, uNight) * clearSky;
 
   if (d.y > -0.10) {
     float cElev = max(0.03, d.y + 0.14);
@@ -128,21 +151,26 @@ void main() {
     float n = fbm(cloudUv);
     float nShadow = fbm(cloudUv + vec2(0.08, -0.05));
     float thresh = mix(0.62, 0.30, clamp(uCloudDensity, 0.0, 1.0));
-    float cloudMask = smoothstep(thresh, thresh + 0.22, n) * smoothstep(-0.10, 0.04, d.y) * (1.0 - smoothstep(0.88, 1.0, d.y) * 0.2);
+    float cloudMask = smoothstep(thresh, thresh + 0.22, n);
+    cloudMask = mix(cloudMask, 0.6 + 0.4 * cloudMask, uOvercast);
+    cloudMask *= smoothstep(-0.10, 0.04, d.y) * (1.0 - smoothstep(0.88, 1.0, d.y) * 0.2);
     vec3 cloudBase = mix(uCloudShadowColor, uCloudLightColor, clamp(0.55 + (n - nShadow) * 2.4, 0.0, 1.0));
     vec3 cloudCol = mix(cloudBase, vec3(1.0, 0.74, 0.54), clamp(uTwilight * 0.55 + pow(sunCos, 3.0) * 0.18 * uTwilight, 0.0, 0.75));
     cloudCol = mix(cloudCol, vec3(0.11, 0.16, 0.24), uNight * 0.88);
     col = mix(col, cloudCol, cloudMask * mix(0.78, 0.26, uNight));
   }
 
-  if (uNight > 0.15 && d.y > -0.04) {
+  if (uNight > 0.15 && d.y > -0.04 && clearSky > 0.01) {
     vec2 starCell = floor((d.xz / (max(0.05, d.y + 0.22) + 0.25)) * 185.0);
     float r = hash21(starCell);
     if (r > 0.992) {
       float twinkle = 0.55 + 0.45 * sin(uTime * (2.0 + fract(r * 91.7) * 3.0) + r * 40.0);
-      col += vec3(0.9, 0.94, 1.0) * twinkle * smoothstep(-0.04, 0.22, d.y) * smoothstep(0.15, 0.85, uNight) * 0.8;
+      col += vec3(0.9, 0.94, 1.0) * twinkle * smoothstep(-0.04, 0.22, d.y) * smoothstep(0.15, 0.85, uNight) * 0.8 * clearSky;
     }
   }
+
+  // Lightning glows inside the clouds
+  if (uFlash > 0.0) col += vec3(0.72, 0.8, 1.0) * uFlash * (0.1 + 0.5 * pow(max(dot(d, uFlashDir), 0.0), 4.0));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
@@ -273,6 +301,7 @@ void main() {
 
   const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.02 });
   const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, treeCount));
+  canopyInst.name = 'ParisTreeCrowns';
   canopyInst.castShadow = !isLite;
   canopyInst.receiveShadow = true;
 
@@ -345,25 +374,12 @@ void main() {
   }
   group.add(mistGroup);
 
-  // 5. Rain streaks
-  const rainCount = 1800;
-  const rainHalfW = WORLD_WIDTH * 0.5;
-  const rainHalfD = WORLD_DEPTH * 0.5;
-  const rainPos = new Float32Array(rainCount * 6);
-  for (let i = 0; i < rainCount; i++) {
-    const rx = (Math.random() - 0.5) * WORLD_WIDTH;
-    const ry = Math.random() * 540;
-    const rz = (Math.random() - 0.5) * WORLD_DEPTH;
-    const b = i * 6;
-    rainPos[b] = rx; rainPos[b + 1] = ry; rainPos[b + 2] = rz;
-    rainPos[b + 3] = rx - 0.8; rainPos[b + 4] = ry + 7.5; rainPos[b + 5] = rz;
-  }
-  const rainGeo = new THREE.BufferGeometry();
-  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-  const rainMat = new THREE.LineBasicMaterial({ color: 0xa8cceb, transparent: true, opacity: 0.0, depthWrite: false });
-  group.add(new THREE.LineSegments(rainGeo, rainMat));
+  // 5. Live rain and snow around the camera, and lightning (weather.js)
+  const precipitation = createPrecipitation();
+  group.add(precipitation.mesh);
+  const lightning = createLightning();
 
-  // 6. Winter Snowflakes (Christmas)
+  // 6. Christmas snowflakes over the whole city
   const snowCount = 1100;
   const snowPos = new Float32Array(snowCount * 3);
   for (let i = 0; i < snowCount; i++) {
@@ -502,9 +518,15 @@ void main() {
     dotTexture: softDotTex,
   });
   group.add(themes.group);
+  const wetGround = createWetGround(scene, SOAKS);
 
   let currentAppearance = 'normal';
-  let liveWeather = null;
+  let liveWeather = null; // from readWeather() in weather.js
+  const falls = { kind: 'rain', strength: 0, amount: 0, wind: { x: 1, z: 0 } };
+  const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0 }; // eases towards the live weather
+  const FAIR = { ...look };
+  let mist = 0;
+  const soundCues = { rain: 0, strike: lightning.strike };
 
   function setAppearance(themeId) {
     if (!APPEARANCES[themeId]) return;
@@ -524,6 +546,8 @@ void main() {
 
   function setLiveWeather(weather) {
     liveWeather = weather || null;
+    // What falls keeps its kind while it fades out
+    if (liveWeather?.strength) Object.assign(falls, { kind: liveWeather.kind, strength: liveWeather.strength, wind: liveWeather.wind });
   }
 
   const cZenithTwilight = new THREE.Color(0x2a3f6e);
@@ -538,6 +562,15 @@ void main() {
   const cMoon = new THREE.Color(0x88a8d8);
   const cCloudPeach = new THREE.Color(0xffccb0);
   const cCloudNight = new THREE.Color(0x222d40);
+  // Closed cloud cover, from a bright overcast day to a storm
+  const cGrayZenith = [new THREE.Color(0xa9b5bf), new THREE.Color(0x4a5561)];
+  const cGrayHorizon = [new THREE.Color(0xd3d9dd), new THREE.Color(0x7d8892)];
+  const cGrayHemi = new THREE.Color(0xdde4ea);
+  const cWhite = new THREE.Color(0xffffff);
+  const cMist = mistMat.color.clone();
+  const grayZenith = new THREE.Color();
+  const grayHorizon = new THREE.Color();
+  const grayCloud = new THREE.Color();
   const tmpZenith = new THREE.Color();
   const tmpHorizon = new THREE.Color();
   const tmpNadir = new THREE.Color();
@@ -579,52 +612,69 @@ void main() {
 
     const activeTheme = APPEARANCES[currentAppearance];
     const skyCfg = APPEARANCES[currentAppearance]?.sky || APPEARANCES.normal.sky;
-    const isOvercast = liveWeather ? liveWeather.isOvercast : (currentAppearance === 'christmas');
-    const twilightAtten = isOvercast ? 0.38 : 1.0;
+
+    // The weather comes in over about two seconds
+    const ease = (from, to) => (Math.abs(to - from) < 0.002 ? to : THREE.MathUtils.damp(from, to, 2, dt));
+    const goal = liveWeather ? { ...liveWeather, snow: liveWeather.kind === 'snow' ? liveWeather.strength : 0 } : FAIR;
+    for (const key in look) look[key] = ease(look[key], goal[key]);
+    const { gloom, cover } = look;
+    grayZenith.lerpColors(cGrayZenith[0], cGrayZenith[1], gloom);
+    grayHorizon.lerpColors(cGrayHorizon[0], cGrayHorizon[1], gloom);
+    grayCloud.lerpColors(grayHorizon, cWhite, 0.12);
+    lightningDir.copy(lightning.dir);
+    const flash = lightning.update(liveWeather?.kind === 'storm', dt);
+
+    const isOvercast = liveWeather ? cover > 0.5 : currentAppearance === 'christmas';
+    const twilightAtten = (isOvercast ? 0.38 : 1.0) * (1 - cover * 0.6);
 
     if (dayFactor > 0.05) {
-      const warmMix = Math.max(skyCfg.sunWarmBias * dayFactor, twilight * 0.8);
+      const warmMix = Math.max(skyCfg.sunWarmBias * (1 - cover) * dayFactor, twilight * 0.8);
       sunLight.color.copy(cSunDay).lerp(cSunWarm, warmMix);
-      sunLight.intensity = (0.45 + dayFactor * 2.05) * activeTheme.sunIntensityMul * (liveWeather?.isOvercast ? 0.72 : 1.0);
+      sunLight.intensity = (0.45 + dayFactor * 2.05) * activeTheme.sunIntensityMul * THREE.MathUtils.lerp(1, 0.24 - gloom * 0.14, cover);
     } else {
       sunLight.color.copy(cMoon);
-      sunLight.intensity = 0.35;
+      sunLight.intensity = 0.35 * (1 - cover * 0.6);
     }
 
-    hemiLight.color.setHex(skyCfg.hemiSky);
+    hemiLight.color.setHex(skyCfg.hemiSky).lerp(cGrayHemi, cover);
     hemiLight.intensity = 0.32 + dayFactor * (isOvercast ? 0.74 : 0.82);
-    scene.environmentIntensity = 0.16 + dayFactor * 0.84;
+    // Under clouds the light comes from the whole sky instead of the sun. A flash lifts it for a moment
+    hemiLight.intensity = hemiLight.intensity * (1 + cover * dayFactor * (0.48 - gloom * 0.3)) + flash * 0.8;
+    fillLight.intensity = 0.48 * (1 - cover * (0.3 + gloom * 0.4));
+    scene.environmentIntensity = (0.16 + dayFactor * 0.84) * (1 - cover * (0.14 + gloom * 0.16));
 
-    const effectiveTwilight = Math.max(twilight * twilightAtten, skyCfg.twilightFloor * dayFactor);
-    tmpZenith.setHex(skyCfg.zenith).lerp(cZenithTwilight, twilight * twilightAtten).lerp(cZenithNight, nightFactor * 0.96);
-    tmpHorizon.setHex(skyCfg.horizon).lerp(cHorizonTwilight, twilight * twilightAtten).lerp(cHorizonNight, nightFactor * 0.95);
-    tmpNadir.setHex(skyCfg.nadir).lerp(cNadirNight, nightFactor * 0.95);
+    const effectiveTwilight = Math.max(twilight * twilightAtten, skyCfg.twilightFloor * (1 - cover) * dayFactor);
+    tmpZenith.setHex(skyCfg.zenith).lerp(grayZenith, cover).lerp(cZenithTwilight, twilight * twilightAtten).lerp(cZenithNight, nightFactor * 0.96);
+    tmpHorizon.setHex(skyCfg.horizon).lerp(grayHorizon, cover).lerp(cHorizonTwilight, twilight * twilightAtten).lerp(cHorizonNight, nightFactor * 0.95);
+    tmpNadir.setHex(skyCfg.nadir).lerp(grayHorizon, cover).lerp(cNadirNight, nightFactor * 0.95);
 
     const cloudDens = liveWeather
       ? THREE.MathUtils.clamp(0.12 + liveWeather.cloudCover * 0.85, 0.1, 0.97)
       : skyCfg.cloudDensity;
     const windFactor = liveWeather
-      ? THREE.MathUtils.clamp((liveWeather.windSpeedKmh ?? 14) / 16.0, 0.4, 3.2)
+      ? THREE.MathUtils.clamp(liveWeather.windMs / 4.47, 0.4, 3.2)
       : 1.0;
 
     tmpSunDir.set(sx, Math.sin(sunAngle) * radius, sz).normalize();
     skyUniforms.uZenithColor.value.copy(tmpZenith);
     skyUniforms.uHorizonColor.value.copy(tmpHorizon);
     skyUniforms.uNadirColor.value.copy(tmpNadir);
-    skyUniforms.uCloudLightColor.value.setHex(skyCfg.cloudLight);
-    skyUniforms.uCloudShadowColor.value.setHex(skyCfg.cloudShadow);
+    skyUniforms.uCloudLightColor.value.setHex(skyCfg.cloudLight).lerp(grayCloud, cover);
+    skyUniforms.uCloudShadowColor.value.setHex(skyCfg.cloudShadow).lerp(grayZenith, cover);
     skyUniforms.uSunDir.value.copy(tmpSunDir);
     skyUniforms.uSunColor.value.copy(cSunGlowDay).lerp(cSunGlowWarm, effectiveTwilight);
     skyUniforms.uTwilight.value = effectiveTwilight;
     skyUniforms.uNight.value = nightFactor;
     skyUniforms.uCloudDensity.value = cloudDens;
+    skyUniforms.uOvercast.value = cover;
+    skyUniforms.uFlash.value = flash;
     skyUniforms.uTime.value = elapsed * (0.6 + windFactor * 0.4);
 
     if (cameraPos) skyDome.position.copy(cameraPos);
 
-    cumulusMat.color.setHex(skyCfg.cumulus).lerp(cCloudPeach, twilight * twilightAtten * 0.65).lerp(cCloudNight, nightFactor * 0.85);
+    cumulusMat.color.setHex(skyCfg.cumulus).lerp(grayHorizon, cover).lerp(cCloudPeach, twilight * twilightAtten * 0.65).lerp(cCloudNight, nightFactor * 0.85);
     const liveCumulusOp = liveWeather ? Math.max(0.18, liveWeather.cloudCover * 0.88) : skyCfg.cumulusOpacity;
-    cumulusMat.opacity = (0.35 + dayFactor * (liveCumulusOp - 0.35)) * (1 - nightFactor * 0.55);
+    cumulusMat.opacity = (0.35 + dayFactor * (liveCumulusOp - 0.35)) * (1 - nightFactor * 0.55) * (1 - cover);
     for (const item of cumulusClusters) {
       item.cluster.position.x += item.speed * windFactor * dt;
       if (item.cluster.position.x > 2900) item.cluster.position.x = -2900;
@@ -634,14 +684,16 @@ void main() {
     if (scene.fog) {
       fog.color.copy(tmpHorizon);
       const effFogDensity = liveWeather
-        ? Math.max(activeTheme.fogDensity, 0.00011 + liveWeather.fogOpacity * 0.00034)
+        ? Math.max(activeTheme.fogDensity, 0.00011 + liveWeather.fog * 0.0002)
         : activeTheme.fogDensity;
       const farEase = Math.min(1, 3000 / Math.max(1, cameraDist));
-      fog.density = effFogDensity * (0.78 + nightFactor * 0.24) * farEase;
+      fog.density = effFogDensity * (1 + (look.haze - 1) * farEase * (1 - nightFactor * 0.4)) * (0.78 + nightFactor * 0.24) * farEase;
     }
 
-    const effMist = liveWeather ? liveWeather.fogOpacity : (activeTheme.mistOpacity || 0);
-    mistMat.opacity = effMist * (0.45 + 0.55 * dayFactor);
+    // Live weather lays mist along the river when it is foggy outside
+    mist = ease(mist, liveWeather ? THREE.MathUtils.clamp((liveWeather.fog - 0.15) / 0.4, 0, 1) * 0.55 : activeTheme.mistOpacity || 0);
+    mistMat.color.copy(cMist).lerp(tmpHorizon, cover);
+    mistMat.opacity = mist * (0.45 + 0.55 * dayFactor);
     if (mistMat.opacity > 0.01) {
       for (const item of mistSprites) {
         item.sp.position.x += item.speed * windFactor * dt;
@@ -649,25 +701,13 @@ void main() {
       }
     }
 
-    const effRain = liveWeather ? liveWeather.rainIntensity : 0;
-    rainMat.opacity = effRain * 0.55;
-    if (effRain > 0.01) {
-      const arr = rainGeo.attributes.position.array;
-      const windDx = (liveWeather ? (liveWeather.windSpeedKmh ?? 14) * 1.3 : 8.0) * dt;
-      const dy = 260 * dt;
-      for (let i = 0; i < arr.length; i += 6) {
-        let rx = arr[i] + windDx;
-        let ry = arr[i + 1] - dy;
-        const rz = arr[i + 2];
-        if (rx > rainHalfW) rx = -rainHalfW;
-        if (ry < 0) ry = 540;
-        arr[i] = rx; arr[i + 1] = ry; arr[i + 2] = rz;
-        arr[i + 3] = rx - 0.8; arr[i + 4] = ry + 7.5; arr[i + 5] = rz;
-      }
-      rainGeo.attributes.position.needsUpdate = true;
-    }
+    falls.amount = ease(falls.amount, liveWeather?.strength ? 1 : 0);
+    precipitation.update(falls.kind, falls.strength, falls.amount, falls.wind, dayFactor, dt, elapsed);
+    soundCues.rain = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength : 0;
+    wetGround.update(look.wet, look.snow, tmpHorizon);
 
-    const effSnow = liveWeather?.snowIntensity || activeTheme.snowIntensity || 0;
+    // Christmas has its own snow. Live weather shows only what really falls
+    const effSnow = liveWeather ? 0 : activeTheme.snowIntensity || 0;
     snowMat.opacity = effSnow * 0.78;
     if (effSnow > 0.01) {
       const arr = snowGeo.attributes.position.array;
@@ -718,10 +758,14 @@ void main() {
       droneMat.opacity = 0.78 + 0.18 * Math.sin(elapsed * 2.4);
     }
 
-    return { dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
+    // How gray the river is, and how bright headlights and lit windows are: a dark day turns some on
+    return { gray: cover * (0.55 + gloom * 0.45), lamps: Math.max(nightFactor, look.lamps), dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
-  return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment };
+  /** What can be heard right now, for sound.js */
+  const getSoundCues = () => soundCues;
+
+  return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment, getSoundCues };
 }
 
 function createCrispSparkTexture() {

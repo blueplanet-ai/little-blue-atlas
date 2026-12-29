@@ -57,6 +57,7 @@ export function buildPalaisGarnier(getElevation) {
     emissiveIntensity: 0.0,
   });
   const slateMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x3e4954,
     roughness: 0.54,
     metalness: 0.30,

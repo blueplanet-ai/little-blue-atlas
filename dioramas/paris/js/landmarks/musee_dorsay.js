@@ -64,6 +64,7 @@ export function buildMuseeDOrsay(getElevation) {
     metalness: 0.62,
   });
   const slateMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x404b56,
     roughness: 0.55,
     metalness: 0.30,

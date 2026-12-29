@@ -464,6 +464,8 @@ export function buildTerrain(terrainData, context = {}) {
   const cShallowNight = new THREE.Color(0x183844);
   const cDeepDay = new THREE.Color(0x1f5369);
   const cDeepNight = new THREE.Color(0x0c1e30);
+  const cShallowGray = new THREE.Color(0x5f6a5c);
+  const cDeepGray = new THREE.Color(0x2f3b38);
   const cFloorDay = new THREE.Color(0xd4dad8);
   const cFloorNight = new THREE.Color(0x101824);
 
@@ -618,15 +620,16 @@ diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
     }
   }
 
-  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null) {
+  /** `gray` 0 to 1 takes the blue out of the Seine under a closed cloud cover. */
+  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null, gray = 0) {
     waterUniforms.uTime.value = elapsed;
     waterUniforms.uDayFactor.value = dayFactor;
-    waterUniforms.uShallowColor.value.copy(cShallowNight).lerp(cShallowDay, dayFactor);
-    waterUniforms.uDeepColor.value.copy(cDeepNight).lerp(cDeepDay, dayFactor);
+    waterUniforms.uShallowColor.value.copy(cShallowDay).lerp(cShallowGray, gray).lerp(cShallowNight, 1 - dayFactor);
+    waterUniforms.uDeepColor.value.copy(cDeepDay).lerp(cDeepGray, gray).lerp(cDeepNight, 1 - dayFactor);
     if (horizonColor) waterUniforms.uSkyColor.value.copy(horizonColor);
     if (sunDir) waterUniforms.uSunDir.value.copy(sunDir);
-    if (sunColor) waterUniforms.uSunColor.value.copy(sunColor);
-    waterEdgeMat.color.copy(cDeepNight).lerp(cDeepDay, dayFactor).multiplyScalar(0.9);
+    if (sunColor) waterUniforms.uSunColor.value.copy(sunColor).multiplyScalar(1 - gray * 0.85);
+    waterEdgeMat.color.copy(waterUniforms.uDeepColor.value).multiplyScalar(0.9);
     floorMat.color.copy(cFloorNight).lerp(cFloorDay, dayFactor);
     if (horizonColor) floorMat.color.lerp(horizonColor, 0.45);
   }
