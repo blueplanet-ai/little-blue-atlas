@@ -17,7 +17,7 @@ export const EXTRA_QA_SHOTS = [
   { id: 'the_rocks', label: 'The Rocks', latLon: [-33.85820, 151.20900], camOffset: [195, 95, -140], targetYOffset: 14 },
   { id: 'luna_park', label: 'Luna Park', latLon: [-33.84770, 151.20980], camOffset: [-155, 85, 130], targetYOffset: 16 },
   { id: 'barangaroo', label: 'Barangaroo & Crown', latLon: [-33.86060, 151.20130], camOffset: [-260, 195, -240], targetYOffset: 80 },
-  { id: 'qvb', label: 'Queen Victoria Building', latLon: [-33.87180, 151.20670], camOffset: [165, 110, -145], targetYOffset: 24 },
+  { id: 'qvb', label: 'Queen Victoria Building', latLon: [-33.87180, 151.20670], camOffset: [-45, 92, -170], targetYOffset: 24 },
   { id: 'st_marys', label: "St Mary's Cathedral", latLon: [-33.87120, 151.21330], camOffset: [165, 115, 165], targetYOffset: 30 },
   { id: 'botanic_garden', label: 'Royal Botanic Garden', latLon: [-33.86400, 151.21690], camOffset: [240, 145, -230], targetYOffset: 14 },
   { id: 'fort_denison', label: 'Fort Denison / Muddawahnyuh', latLon: [-33.85490, 151.22550], camOffset: [145, 78, -135], targetYOffset: 12 },

@@ -539,7 +539,7 @@ float wFoamMask = (1.0 - smoothstep(0.2, 5.5, wFoamD)) * (0.45 + 0.55 * wFoamNoi
 wBase = mix(wBase, vec3(0.88, 0.94, 0.96) * (0.35 + 0.65 * uDayFactor), wFoamMask * 0.36);
 vec3 wHalfV = normalize(normalize(uSunDir) + wViewDir);
 float wSpec = pow(max(dot(wN, wHalfV), 0.0), 120.0) * 0.72 + pow(max(dot(wN, wHalfV), 0.0), 24.0) * 0.10;
-wBase += uSunColor * wSpec * (0.04 + 0.96 * uDayFactor);
+wBase += uSunColor * wSpec * (0.02 + 0.98 * uDayFactor);
 float wNight = 1.0 - uDayFactor;
 float wQuayGlow = (1.0 - smoothstep(2.0, 38.0, wFoamD)) * wNight;
 float wGlint = pow(clamp(0.5 + 0.5 * (wRN1.x * 0.7 + wRN2.y * 0.7), 0.0, 1.0), 3.0);
@@ -611,8 +611,11 @@ diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
   }
 
   function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null) {
-    waterUniforms.uTime.value = elapsed;
+    const calm = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    waterUniforms.uTime.value = calm ? 0.0 : elapsed;
     waterUniforms.uDayFactor.value = dayFactor;
+    waterMat.roughness = THREE.MathUtils.lerp(0.68, 0.28, dayFactor);
+    waterMat.metalness = THREE.MathUtils.lerp(0.01, 0.12, dayFactor);
     waterUniforms.uShallowColor.value.copy(cShallowNight).lerp(cShallowDay, dayFactor);
     waterUniforms.uDeepColor.value.copy(cDeepNight).lerp(cDeepDay, dayFactor);
     if (horizonColor) waterUniforms.uSkyColor.value.copy(horizonColor);

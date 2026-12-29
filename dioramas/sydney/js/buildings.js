@@ -68,7 +68,7 @@ function makeFacadeTexture(style) {
   ectx.fillRect(0, 0, w, h);
 
   const hash = (a, b) => {
-    const v = Math.sin(a * 12.9898 + b * 78.233 + style * 37.7) * 43758.5453;
+    const v = Math.sin(a * 12.9898 + b * 78.233 + style * 37.13) * 43758.5453;
     return v - Math.floor(v);
   };
 

@@ -345,7 +345,7 @@ void main() {
       p.setZ(k, -Math.pow(ly / 4.4, 1.8) * 1.8);
       p.setY(k, ly * 0.55);
     }
-    frond.rotateX(Math.PI * 0.38);
+    frond.rotateX(Math.PI * 0.48);
     frond.rotateY(a);
     frond.translate(0, 8.2, 0);
     frond.computeVertexNormals();
@@ -537,16 +537,19 @@ void main() {
     skyUniforms.uTwilight.value = effectiveTwilight;
     skyUniforms.uNight.value = nightFactor;
     skyUniforms.uCloudDensity.value = cloudDens;
-    skyUniforms.uTime.value = elapsed * (0.6 + windFactor * 0.4);
+    const calm = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    skyUniforms.uTime.value = calm ? 0.0 : elapsed * (0.6 + windFactor * 0.4);
 
     if (cameraPos) skyDome.position.copy(cameraPos);
 
     cumulusMat.color.setHex(skyCfg.cumulus).lerp(cCloudPeach, twilight * twilightAtten * 0.65).lerp(cCloudNight, nightFactor * 0.85);
     const liveCumulusOp = liveWeather ? Math.max(0.18, liveWeather.cloudCover * 0.88) : skyCfg.cumulusOpacity;
     cumulusMat.opacity = (0.35 + dayFactor * (liveCumulusOp - 0.35)) * (1 - nightFactor * 0.55);
-    for (const item of cumulusClusters) {
-      item.cluster.position.x += item.speed * windFactor * dt;
-      if (item.cluster.position.x > 2200) item.cluster.position.x = -2200;
+    if (!calm) {
+      for (const item of cumulusClusters) {
+        item.cluster.position.x += item.speed * windFactor * dt;
+        if (item.cluster.position.x > 2200) item.cluster.position.x = -2200;
+      }
     }
 
     if (scene.background && scene.background.isColor) scene.background.copy(tmpHorizon);
@@ -561,7 +564,7 @@ void main() {
 
     const effMist = liveWeather ? liveWeather.fogOpacity : (activeTheme.mistOpacity || 0);
     mistMat.opacity = effMist * (0.45 + 0.55 * dayFactor);
-    if (mistMat.opacity > 0.01) {
+    if (mistMat.opacity > 0.01 && !calm) {
       for (const item of mistSprites) {
         item.sp.position.x += item.speed * windFactor * dt;
         if (item.sp.position.x > 1600) item.sp.position.x = -1600;
@@ -570,7 +573,7 @@ void main() {
 
     const effRain = liveWeather ? liveWeather.rainIntensity : 0;
     rainMat.opacity = effRain * 0.55;
-    if (effRain > 0.01) {
+    if (effRain > 0.01 && !calm) {
       const arr = rainGeo.attributes.position.array;
       const windDx = (liveWeather ? (liveWeather.windSpeedKmh ?? 14) * 1.2 : 8.0) * dt;
       const dy = 260 * dt;

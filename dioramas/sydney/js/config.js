@@ -146,7 +146,7 @@ export const LANDMARKS = [
     lon: 151.20670,
     labelHeight: 68,
     aimHeight: 28,
-    camOffset: [165, 110, -145],
+    camOffset: [-45, 92, -170],
     desc: 'Romanesque Revival sandstone arcade designed by George McRae and opened in 1898, spanning 190 × 30 m along George Street under a 19 m-diameter, 60 m-high central copper dome and 20 smaller domes.',
   },
   {

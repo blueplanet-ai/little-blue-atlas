@@ -1,16 +1,18 @@
 /**
  * Procedural Web Audio soundscape for Sydney Harbour:
  * gentle harbour water wash, coastal breeze, occasional ferry horn, silver gulls,
- * and Harbour Bridge train rumble. No fog horn, cable car bell or church bells.
+ * and reactive steel-deck Harbour Bridge train rumble.
  */
 export function createSound({ camera, transit, getElevation }) {
   let ctx = null;
   let master = null;
   let windGain = null;
   let waterGain = null;
+  let trainGain = null;
   let on = false;
   let nextGull = 4.0;
   let nextHorn = 18.0;
+  let hornLatch = false;
 
   function init() {
     if (ctx) return;
@@ -21,7 +23,7 @@ export function createSound({ camera, transit, getElevation }) {
     master.gain.value = 0.0;
     master.connect(ctx.destination);
 
-    // Filtered noise buffer for harbour water wash & breeze
+    // Filtered noise buffer for harbour water wash, coastal breeze, and bridge train rumble
     const sr = ctx.sampleRate;
     const len = sr * 2;
     const buf = ctx.createBuffer(1, len, sr);
@@ -43,6 +45,14 @@ export function createSound({ camera, transit, getElevation }) {
     waterGain = ctx.createGain(); waterGain.gain.value = 0.09;
     waterSrc.connect(waterFilter).connect(waterGain).connect(master);
     waterSrc.start();
+
+    const trainSrc = ctx.createBufferSource();
+    trainSrc.buffer = buf; trainSrc.loop = true;
+    const trainFilter = ctx.createBiquadFilter();
+    trainFilter.type = 'bandpass'; trainFilter.frequency.value = 95; trainFilter.Q.value = 1.4;
+    trainGain = ctx.createGain(); trainGain.gain.value = 0.0;
+    trainSrc.connect(trainFilter).connect(trainGain).connect(master);
+    trainSrc.start();
   }
 
   function playGull() {
@@ -99,9 +109,27 @@ export function createSound({ camera, transit, getElevation }) {
       if (alt < 420) playGull();
     }
     const bs = transit?.getBoatState?.();
-    if (now > nextHorn || (bs?.horn > 0.5)) {
-      nextHorn = now + 28 + Math.random() * 24;
+    if (bs?.horn > 0.5 && !hornLatch) {
+      hornLatch = true;
+      nextHorn = now + 26 + Math.random() * 22;
       playFerryHorn();
+    } else if (!bs || bs.horn <= 0.5) {
+      hornLatch = false;
+      if (now > nextHorn) {
+        nextHorn = now + 28 + Math.random() * 24;
+        playFerryHorn();
+      }
+    }
+    if (trainGain) {
+      const ts = transit?.getTrainState?.();
+      let rumble = 0;
+      if (ts?.active && ts.pos && ts.speed > 1) {
+        const dist = camera.position.distanceTo(ts.pos);
+        const prox = Math.max(0, 1 - dist / 620);
+        const onSteel = ts.onBridge ? 1.0 : 0.45;
+        rumble = prox * prox * onSteel * 0.24;
+      }
+      trainGain.gain.setTargetAtTime(rumble, now, 0.18);
     }
   }
 

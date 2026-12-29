@@ -311,7 +311,7 @@ export function initUI(ctx) {
     refreshHudRects();
   });
 
-  // Follow Seine River Boat & Métro Line 6
+  // Follow Sydney Harbour Ferry & Bridge Train
   let activeFollow = null; // null | 'boat' | 'metro'
   btnFollowBoat.setAttribute('aria-pressed', 'false');
   btnFollowMetro.setAttribute('aria-pressed', 'false');
@@ -329,7 +329,7 @@ export function initUI(ctx) {
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.boat,
-      offset: new THREE.Vector3(6, 4.5, -34),
+      offset: new THREE.Vector3(10, 14, -40),
     });
   });
 
@@ -346,7 +346,7 @@ export function initUI(ctx) {
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.metro,
-      offset: new THREE.Vector3(0, 15, -40),
+      offset: new THREE.Vector3(-18, 12, -46),
     });
   });
 
