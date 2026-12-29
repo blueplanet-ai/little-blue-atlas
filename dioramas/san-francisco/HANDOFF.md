@@ -261,3 +261,20 @@ The call and triangle limits were already exceeded before this change.
 ### Weak or simplified
 - Sea lions, jets and the crowd are imitations made from tones and noise, not recordings.
 - The lunar drums have no dancers to go with them in the model.
+
+## Live weather you can see (Claude, 2026-12-29)
+
+### What changed
+- **`js/weather.js` (new):** `readWeather()` turns an Open-Meteo report into a look (`KINDS`). It also makes the rain and snow, the wet ground and the lightning. `environment.js` eases towards that look in about two seconds and mixes it into the sky, sun, haze and sound cues.
+- **Sky and light:** overcast, fog, drizzle, rain, storm and snow close the sky with gray cloud. Sun, moon and stars go behind it. Live weather used to keep the theme's blue sky.
+- **Rain:** 9,000 streaks (4,500 in lite) in a box round the camera, falling the way the wind blows. It replaces 3,000 lines spread over the whole map. Drizzle and light, normal and heavy rain differ.
+- **Wet ground:** `createWetGround()` adds to the shaders of streets, sidewalks, piers, roofs, terrain and lawns, found by mesh name (`SOAKS`). A new ground mesh needs a name that matches. It runs after `scene.add(group)` and before the shaders compile.
+- **Bay and windows:** `updateWater()` takes `gray`; `lamps` lights some windows and headlights on dark days.
+- **Storm:** one soft flash every 14 to 34 seconds, then thunder if Sound is on. No flash with Reduce Motion, and the rain hangs still.
+- **Labels:** snow codes said "Clear"; now light, normal and heavy snow and rain have names. Rain in the past hour with a dry sky now means wet streets, not falling rain.
+
+### Watch out
+- The near plane is far out in the overview, which cut the rain off. The rain's shader holds it just inside.
+
+### Not checked
+- Safari, a real phone, a real graphics card, frame rates. A real rainy report: the reports were made up. How the thunder sounds to an ear.

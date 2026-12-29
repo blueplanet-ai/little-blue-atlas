@@ -4,6 +4,7 @@ import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
 import { initExplore } from './explore.js';
+import { readWeather } from './weather.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -653,19 +654,6 @@ export function initUI(ctx) {
     });
   });
 
-  function mapWMOCode(code, visibilityM) {
-    if (code >= 95) return { ico: 'storm', cond: 'Thunderstorm', rain: 1.0, fog: 0.35, overcast: true };
-    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { ico: 'rain', cond: 'Rain', rain: 0.85, fog: 0.25, overcast: true };
-    if (code >= 51 && code <= 57) return { ico: 'rain', cond: 'Drizzle', rain: 0.42, fog: 0.22, overcast: true };
-    if (code === 45 || code === 48 || (typeof visibilityM === 'number' && visibilityM < 2500)) {
-      return { ico: 'fog', cond: 'Fog', rain: 0.0, fog: 0.65, overcast: true };
-    }
-    if (code === 3) return { ico: 'cloud', cond: 'Overcast', rain: 0.0, fog: 0.12, overcast: true };
-    if (code === 2) return { ico: 'partly', cond: 'Partly Cloudy', rain: 0.0, fog: 0.04, overcast: false };
-    if (code === 1) return { ico: 'partly', cond: 'Mostly Clear', rain: 0.0, fog: 0.0, overcast: false };
-    return { ico: 'sun', cond: 'Clear', rain: 0.0, fog: 0.0, overcast: false };
-  }
-
   function getSFDecimalHour() {
     try {
       const parts = new Intl.DateTimeFormat('en-US', {
@@ -689,33 +677,24 @@ export function initUI(ctx) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const cur = data?.current || {};
-      const tempF = Math.round(cur.temperature_2m ?? 60);
-      const cloudCover = THREE.MathUtils.clamp((cur.cloud_cover ?? 25) / 100, 0, 1);
-      const windSpeedMph = cur.wind_speed_10m ?? 10;
-      const info = mapWMOCode(cur.weather_code ?? 0, cur.visibility);
-
-      environment.setLiveWeather({
-        cloudCover,
-        rainIntensity: info.rain || ((cur.precipitation ?? 0) > 0 ? 0.55 : 0),
-        fogOpacity: info.fog,
-        windSpeedMph,
-        isOvercast: info.overcast || cloudCover > 0.78,
-        tempF,
-        condition: info.cond,
-      });
+      if (!liveWeatherActive) return; // turned off while the report was on its way
+      const weather = readWeather(cur);
+      environment.setLiveWeather(weather);
+      const now = `${weather.tempF}°F, ${weather.label.toLowerCase()}`;
 
       const sfHour = getSFDecimalHour();
       state.timePlaying = false;
       setIcon(btnTimePlay, 'play');
       setHour(sfHour);
 
-      setIcon(weatherIco, info.ico);
-      if (weatherLabel) weatherLabel.textContent = `${tempF}°F, ${info.cond.toLowerCase()}`;
+      setIcon(weatherIco, weather.ico);
+      if (weatherLabel) weatherLabel.textContent = now;
       if (btnLiveWeather) {
-        btnLiveWeather.title = `San Francisco now: ${tempF}°F, ${info.cond.toLowerCase()}, wind ${Math.round(windSpeedMph)} mph`;
+        btnLiveWeather.title = `San Francisco now: ${now}, wind ${Math.round(weather.windSpeedMph)} mph`;
       }
       refreshHudRects();
     } catch {
+      if (!liveWeatherActive) return;
       setIcon(weatherIco, 'partly');
       if (weatherLabel) weatherLabel.textContent = 'Weather unavailable';
       refreshHudRects();
