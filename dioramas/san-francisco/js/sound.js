@@ -3,13 +3,14 @@ import { MAP, PIER39_DECK, latLonToXZ } from './config.js';
 import { FLOCKS, PARROTS } from './living.js';
 
 /**
- * City sounds, made in the browser rather than downloaded. Off until someone turns them on, and silent while
- * the tab is hidden. Each sound comes from a place in the model, so it has a side and fades with distance.
+ * City sounds, made in the browser except for fireworks and firecrackers, which are CC0 recordings (sources in
+ * README.md) loaded the first time sound is turned on. Off until someone turns them on, and silent while the tab is hidden. Each sound comes from a place in the model, so it has a side and fades with distance.
  *
  * Beds play all the time and only change volume: surf, wind, streets, rain, jets, crowd and the vehicle being ridden.
  * Calls are short and start on their own: fireworks, gulls, horns, bells, sea lions and the holiday sounds.
  */
 
+const RECORDINGS = ['firework-1', 'firework-2', 'firework-3', 'firework-4', 'rocket', 'firecrackers'];
 const TICK = 0.12; // seconds between updates of the beds
 const at = ({ lat, lon }, y) => { const { x, z } = latLonToXZ(lat, lon); return new THREE.Vector3(x, y, z); };
 const GULL_SPOTS = FLOCKS.map((f) => at(f, f.height));
@@ -45,7 +46,7 @@ export function createSound({ camera, controller, environment, transit, state, g
   let ctx = null;
   let master = null;
   let noise = null;
-  let crackle = null;
+  const samples = {};
   let beds = null;
   let on = false;
   let wait = 0;
@@ -120,16 +121,6 @@ export function createSound({ camera, controller, environment, transit, state, g
     master.connect(limit);
 
     noise = buffer(5, (d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
-    // Sparks and firecrackers: sharp clicks that die away within a few milliseconds
-    crackle = buffer(3, (d) => {
-      const fade = 1 - 1 / (ctx.sampleRate * 0.0025);
-      for (let i = 0, level = 0; i < d.length; i++) {
-        if (Math.random() < 55 / ctx.sampleRate) level = between(0.3, 1);
-        d[i] = (Math.random() * 2 - 1) * level;
-        level *= fade;
-      }
-    });
-
     beds = {
       surf: bed('lowpass', 520),
       wind: bed('bandpass', 340),
@@ -209,10 +200,10 @@ export function createSound({ camera, controller, environment, transit, state, g
     osc.stop(start + length + 0.05);
   }
 
-  function hiss(out, { type = 'lowpass', from, to = from, q = 0.7, delay = 0, length, level, attack = 0.005, hold = 0, source = noise }) {
+  function hiss(out, { type = 'lowpass', from, to = from, q = 0.7, delay = 0, length, level, attack = 0.005, hold = 0 }) {
     const start = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
-    src.buffer = source;
+    src.buffer = noise;
     src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = type;
@@ -220,8 +211,32 @@ export function createSound({ camera, controller, environment, transit, state, g
     f.frequency.setValueAtTime(from, start);
     f.frequency.exponentialRampToValueAtTime(to, start + length);
     src.connect(f).connect(envelope(out, start, length, level, attack, hold));
-    src.start(start, Math.random() * (source.duration - 0.1));
+    src.start(start, Math.random() * (noise.duration - 0.1));
     src.stop(start + length + 0.05);
+  }
+
+  /** Fetches the recordings that are still missing. Until one arrives, or if it can't, its sound stays out. */
+  function loadRecordings() {
+    for (const name of RECORDINGS) {
+      if (samples[name]) continue;
+      fetch(new URL(`../assets/sounds/${name}.mp3`, import.meta.url))
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+        .then((data) => ctx.decodeAudioData(data))
+        .then((decoded) => { samples[name] = decoded; })
+        .catch((e) => console.warn(`Sound ${name} did not load:`, e.message));
+    }
+  }
+
+  /** `rate` changes speed and pitch together, so one recording can pass for several. */
+  function play(out, name, { delay = 0, rate = 1, level = 1 } = {}) {
+    if (!samples[name]) return;
+    const src = ctx.createBufferSource();
+    src.buffer = samples[name];
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    src.connect(gain).connect(out);
+    src.start(ctx.currentTime + delay);
   }
 
   // ---- Calls ----
@@ -286,22 +301,21 @@ export function createSound({ camera, controller, environment, transit, state, g
     }
   }
 
-  const launch = (pos) => tone(voice(pos, loudness(pos, 900), 1), { from: 750, to: 2100, length: 0.75, level: 0.028, attack: 0.3, hold: 0.7 });
-
-  function boom(pos) {
-    const near = loudness(pos, 1000);
-    const size = between(0.7, 1);
-    const out = voice(pos, near * size, 3);
-    // Sound trails the light. The true gap, near 3 s from the July 4 view, would tie each boom to the wrong burst
-    const delay = Math.min(0.35, pos.distanceTo(camera.position) / 3430);
-    tone(out, { from: 95 / size, to: 32, delay, length: 0.9, level: 1.1, attack: 0.008 });
-    hiss(out, { from: 1500, to: 90, delay, length: 1.5, level: 1.3 });
-    if (Math.random() < 0.55) hiss(out, { type: 'highpass', from: 1800, delay: delay + 0.35, length: 1.7, level: 0.55, attack: 0.25, hold: 0.45, source: crackle });
+  /** Now and then a rocket whistles on its way up. */
+  function launch(pos) {
+    if (Math.random() < 0.35) play(voice(pos, loudness(pos, 900), 1.5), 'rocket', { rate: between(0.9, 1.2), level: 0.16 });
   }
 
-  /** Lion dance drum with cymbals, then sometimes a string of firecrackers. */
+  function boom(pos) {
+    const out = voice(pos, loudness(pos, 1000) * between(0.7, 1), 5);
+    // Sound trails the light. The true gap, near 3 s from the July 4 view, would tie each boom to the wrong burst
+    const delay = Math.min(0.35, pos.distanceTo(camera.position) / 3430);
+    play(out, `firework-${1 + Math.floor(Math.random() * 4)}`, { delay, rate: between(0.72, 1.02), level: 1.6 });
+  }
+
+  /** Lion dance drum with cymbals, then a string of firecrackers. */
   function lunarDrums() {
-    const out = voice(CHINATOWN, loudness(CHINATOWN, 260) * 1.6, 9);
+    const out = voice(CHINATOWN, loudness(CHINATOWN, 260) * 1.6, 13);
     const beat = 0.21;
     const rhythm = 'D..dD.d.D.ddD...D..dD.d.DdDdD...';
     [...rhythm].forEach((hit, i) => {
@@ -310,7 +324,7 @@ export function createSound({ camera, controller, environment, transit, state, g
       tone(out, { from: hard ? 150 : 210, to: hard ? 62 : 120, delay: i * beat, length: 0.34, level: hard ? 0.6 : 0.28, attack: 0.004 });
       if (hard) hiss(out, { type: 'highpass', from: 4200, delay: i * beat, length: 0.32, level: 0.09 });
     });
-    if (Math.random() < 0.6) hiss(out, { type: 'highpass', from: 900, delay: 32 * beat, length: 2.2, level: 0.6, attack: 0.1, hold: 0.8, source: crackle });
+    play(out, 'firecrackers', { delay: 32 * beat, level: 0.55 });
   }
 
   function jingleBells() {
@@ -472,13 +486,14 @@ export function createSound({ camera, controller, environment, transit, state, g
       const out = ships.filter((s) => s.visible);
       if (out.length) shipHorn(out[Math.floor(Math.random() * out.length)].position, between(78, 118), Math.random() < 0.3 ? 3 : 1);
     }
-    if (theme === 'lunar' && CHINATOWN.distanceTo(camera.position) < 1500 && isDue('drums', 10, 20)) lunarDrums();
+    if (theme === 'lunar' && CHINATOWN.distanceTo(camera.position) < 1500 && isDue('drums', 15, 25)) lunarDrums();
     if (theme === 'christmas' && !bursts.length && TREE.distanceTo(camera.position) < 1200 && isDue('jingle', 18, 34)) jingleBells();
   }
 
   function toggle() {
     on = !on;
     if (on && !ctx) build();
+    if (on) loadRecordings();
     clearTimeout(sleepTimer);
     if (on) ctx.resume();
     else sleepTimer = setTimeout(() => ctx.suspend(), 1200); // after the fade

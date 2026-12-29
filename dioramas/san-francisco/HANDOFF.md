@@ -246,9 +246,9 @@ The call and triangle limits were already exceeded before this change.
 ## Sound upgrade (Claude, 2026-12-29)
 
 ### What changed
-- **`js/sound.js`** is still made in the browser, with no audio files. `beds` play all the time and only change volume (surf, wind, streets, rain, jets, crowd, the ridden vehicle). Calls are short and start on their own (fireworks, gulls, parrots, horns, bells, sea lions, holiday sounds). `loudness()` and `sideOf()` give each one its distance and side.
+- **`js/sound.js`** is made in the browser, except for fireworks and firecrackers. Those are CC0 recordings in `assets/sounds/` (142 KB, sources in `README.md`), loaded the first time sound is turned on. `beds` play all the time and only change volume (surf, wind, streets, rain, jets, crowd, the ridden vehicle). Calls are short and start on their own (fireworks, gulls, parrots, horns, bells, sea lions, holiday sounds). `loudness()` and `sideOf()` give each one its distance and side.
 - **What it follows:** `environment.getSoundCues()` gives the theme, night, rain, fog, wind, firework bursts, jets and parade ships. A theme adds its own moving sounds in the `sounds` field it returns from `themes.js`.
-- **Fireworks:** a launch whistle, a boom and often a crackle for each drawn burst. The boom comes at most 0.35 s after the light. The true gap, near 3 s from the July 4 view, would tie it to the wrong burst.
+- **Fireworks:** a boom for each drawn burst, and a rocket whistle before some. If a recording fails to load, its sound stays out. The boom comes at most 0.35 s after the light. The true gap, near 3 s from the July 4 view, would tie it to the wrong burst.
 - **Fixed:** the July 4 view had no waves; gulls called at night after the birds had gone; the foghorn sounded on clear days (now only in fog); the California Street cable car had no bell.
 
 ### Checked (Chromium)
