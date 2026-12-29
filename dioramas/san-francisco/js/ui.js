@@ -777,6 +777,27 @@ export function initUI(ctx) {
     toastTimer = setTimeout(() => toast.classList.remove('on'), 2600);
   }
 
+  // First visit to any city: how to move the camera. It goes at the first touch, scroll or key, or after a while.
+  const VIEW_HINT_KEY = 'little-blue-atlas-view-hint';
+  function showViewHint() {
+    try { if (localStorage.getItem(VIEW_HINT_KEY)) return; } catch { /* storage blocked: show it anyway */ }
+    if (controller.getMode() !== 'model' || !themeNote.classList.contains('hidden')) return; // that note sits in the same spot
+    const viewHint = document.getElementById('view-hint');
+    const events = ['pointerdown', 'wheel', 'keydown'];
+    const hide = () => {
+      viewHint.classList.remove('on');
+      clearTimeout(timer);
+      events.forEach((type) => window.removeEventListener(type, dismiss, true));
+    };
+    const dismiss = () => {
+      hide();
+      try { localStorage.setItem(VIEW_HINT_KEY, 'seen'); } catch { /* ignore */ }
+    };
+    const timer = setTimeout(hide, 15000);
+    events.forEach((type) => window.addEventListener(type, dismiss, { capture: true, passive: true }));
+    viewHint.classList.add('on');
+  }
+
   document.getElementById('btn-share').addEventListener('click', async () => {
     const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance });
     window.history.replaceState(null, '', url);
@@ -946,5 +967,5 @@ export function initUI(ctx) {
     }
   }
 
-  return { updateHUD, applySharedView };
+  return { updateHUD, applySharedView, showViewHint };
 }

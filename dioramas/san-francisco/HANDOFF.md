@@ -142,3 +142,6 @@ Resolves the pre-existing Bay Bridge collision noted above by moving the West Sp
 | Download, gzipped | 3.71 MB | 3.72 MB |
 
 The call and triangle limits were already exceeded before this change.
+
+## First-visit camera hint (2026-12-29)
+- `#view-hint` in `index.html`, `showViewHint()` in `js/ui.js`, called from `js/main.js`. It shows once the model is ready and goes at the first touch, scroll or key, or after 15 seconds. `localStorage` key `little-blue-atlas-view-hint` is shared by all cities, so it appears on the first visit only. It stays away when a theme note is open.
