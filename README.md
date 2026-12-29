@@ -4,7 +4,7 @@ Real cities and landscapes, rebuilt as 3D dioramas you can explore in your brows
 
 **[Open the live site](https://blueplanet-ai.github.io/little-blue-atlas/)**
 
-[![A globe with models of San Francisco and Paris standing on it, each on a red pin](images/share-home.jpg)](https://blueplanet-ai.github.io/little-blue-atlas/)
+[![A globe with models of San Francisco, Paris and Sydney standing on it, each on a red pin](images/share-home.jpg)](https://blueplanet-ai.github.io/little-blue-atlas/)
 
 ## Dioramas
 
