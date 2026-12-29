@@ -49,6 +49,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
   }
 
   function setTransparentSlab(on) {
+    const halosObj = scene.getObjectByName('SydneyNightHalos');
     if (on) {
       // Lift maxDistance so the long-lens cutout camera (~2.4x diagonal) is not clamped
       controller.orbit.maxDistance = 25000;
@@ -57,6 +58,8 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
       if (environment?.skyDome) environment.skyDome.visible = false;
       if (environment?.cloudGroup) environment.cloudGroup.visible = false;
       if (terrain?.studioFloor) terrain.studioFloor.visible = false;
+      if (halosObj) halosObj.userData._hiddenForTransparent = true;
+      if (halosObj) halosObj.visible = false;
       renderer.setClearColor(0x000000, 0);
       renderer.setClearAlpha(0);
       document.documentElement.style.background = 'transparent';
@@ -66,6 +69,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
       if (environment?.skyDome) environment.skyDome.visible = true;
       if (environment?.cloudGroup) environment.cloudGroup.visible = true;
       if (terrain?.studioFloor) terrain.studioFloor.visible = true;
+      if (halosObj) delete halosObj.userData._hiddenForTransparent;
     }
   }
   if (transparentMode) setTransparentSlab(true);

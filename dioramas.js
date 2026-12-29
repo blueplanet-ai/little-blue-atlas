@@ -17,6 +17,33 @@ const SITE = {
 // - Scaled so the slab spans x = 4 to 1609, with its lowest corner at y = 798.
 const DIORAMAS = [
   {
+    id: "sydney",
+    name: "Sydney",
+    region: "New South Wales, Australia",
+    size: "3.1 × 3.4 km",
+    url: "dioramas/sydney/",
+    lat: -33.8593,
+    lon: 151.2125,
+    summary: "Sydney Harbour from the Opera House and Harbour Bridge to Circular Quay and Fort Denison. Ride a harbour ferry, cross the bridge by train, or fly between the towers.",
+    cover: "images/sydney/cover.jpg",
+    // The slab at each hour, on a transparent background. Keep the four labels:
+    // the sky and globe colours in globe.js are matched to them.
+    startHour: "1 pm",
+    hours: [
+      { label: "8 am", cutout: "images/sydney/cutout-8.webp", sky: "light" },
+      { label: "1 pm", cutout: "images/sydney/cutout-13.webp", sky: "light" },
+      { label: "6 pm", cutout: "images/sydney/cutout-18.webp", sky: "light" },
+      { label: "8 pm", cutout: "images/sydney/cutout-20.webp", sky: "dark" },
+    ],
+    alt: "Model of Sydney Harbour on a golden sandstone slab, with the Opera House near the front, the Harbour Bridge to its right, and the city towers rising behind",
+    details: [
+      { name: "Opera House", image: "images/sydney/opera-house.jpg" },
+      { name: "Harbour Bridge", image: "images/sydney/harbour-bridge.jpg" },
+      { name: "Circular Quay", image: "images/sydney/circular-quay.jpg" },
+      { name: "Luna Park", image: "images/sydney/luna-park.jpg" },
+    ],
+  },
+  {
     id: "paris",
     name: "Paris",
     region: "Île-de-France, France",

@@ -140,7 +140,7 @@ void main() {
   }
 
   function update(elapsed, nightFactor) {
-    points.visible = nightFactor > 0.02;
+    points.visible = !points.userData._hiddenForTransparent && nightFactor > 0.02;
     uniforms.uNight.value = Math.pow(nightFactor, 1.15);
     uniforms.uTime.value = elapsed;
   }
