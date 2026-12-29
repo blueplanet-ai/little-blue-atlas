@@ -1,5 +1,14 @@
 # San Francisco Diorama — Handoff
 
+## Bigger map and longer Bay Bridge (2026-12-29)
+
+- **Map:** 0.9 km more bay to the north and to the east, now 4.5 × 5.1 km. `CENTER` stays where it was, so nothing moved and old share links still work, but the slab is no longer centred on 0. Use `MAP`, `inMap`, `clampX` and `clampZ` from `js/config.js`, never half the width. The same box is in `scripts/fetch_sf_data.py`; `qa_geometry.py` checks that `MAP` and `data/terrain.json` agree.
+- **Bay Bridge:** both towers of the first span stand at their mapped places, and the deck and cables run to the center anchorage at the edge of the map.
+- **South Beach Harbor:** `js/south_beach.js`. Docks and breakwater follow OpenStreetMap lines; the finger docks and boats are spaced evenly, not mapped one by one.
+- **Weak:** the new water is flat seabed, with no real depths. Three more sailboats cross it on an ordinary day.
+- **Home page:** cutouts, cover and both link previews are new. The model now fills less of the picture, because there is more water.
+- **Metrics:** opening view 1,085 calls and 2.80 M triangles (before: 1,059 and 2.71 M, already above the limits); lite 1,085 and 2.20 M (before 2.12 M). Download 3.76 MB (before 3.75 MB).
+
 ## Empty places filled (2026-12-29)
 
 - **Cause:** `fetch_sf_data.py` asked OpenStreetMap only for building ways. Buildings drawn as relations were left out, Oracle Park and the Palace Hotel among them. The script now asks for both.
@@ -179,3 +188,38 @@ The call and triangle limits were already exceeded before this change.
 - `keepAboveGround()` waits to follow the hills until the land is let go, then catches up over 0.8 s. New code that listens for clicks on the model must ignore presses that moved.
 - **Weak:** a drag that starts on a landmark label does nothing, as with turning. Near the horizon the land moves slower than the pointer, on purpose.
 - **Not checked:** Safari, a real trackpad and a real phone.
+
+## Traffic network, search, riding along, fog (Claude, 2026-12-29)
+
+The ideas came from looking at smallsf.com. No code, picture or model was copied.
+
+### What changed
+- **Traffic (`js/traffic.js`):** cars used to drive one fixed street and vanish at its end, and only about 15 long streets had any. Now every named street has lanes and cars turn into the next street (`findTurns`, `plan`). They come and go only at the slab's edge, except when the hour changes how many are out (`DEMAND`). Lights have green, yellow and red. Cars queue at the painted line and keep out of a full junction. A car that stands still for 80 seconds fades out (`STUCK`), as a last resort. Buses and streetcars turn round where their line ends inside the model.
+- **Finding things (`js/explore.js`):** click a building or vehicle for a card, ride along with any vehicle, and search. `data/building_info.json` loads on the first click or search. It is stored by building index, so rerun `scripts/build_building_info.py` after a data refresh.
+- **Fog (`js/fog.js`):** a stack of noise sheets (12, or 6 in lite), driven by the hour in Everyday and by live weather. It replaces the old sprites and `karlOpacity`.
+- **Overlap rule (`js/buildings.js`):** an L-shaped building whose middle falls on its neighbour is no longer dropped as a duplicate. Five came back, the Marriott Vacation Club among them.
+- **Small surprises:** New Year fireworks (Christmas theme, 23:30 to 0:30), parrots and a whale (`js/living.js`).
+
+### Checked (Chromium with software WebGL)
+- `node --check` on every file; `qa_geometry.py`: 0 failures. No console errors.
+- Traffic, simulated at 8:00, 14:30, 17:24 and 22:00: no jumps and no red lights run. Pride's closure of Market Street and its end.
+- 1,500 camera steps with labels, all six themes, walk, jetpack, tour, share link, at 1440 x 900 and 390 x 844. Every kind of vehicle ridden for four simulated minutes. Dark, Reduce Motion, lite. The home page and Paris load.
+
+### Not checked
+- Safari, a real phone, a real graphics card, frame rates. Live weather with real fog. Riding from outside.
+
+### Weak or simplified
+- The map download does not say which streets are one-way, so many one-way streets have traffic both ways.
+- Alleys, unnamed roads and the crooked block of Lombard Street have no cars.
+- City records match 9,706 of 11,618 buildings. The assessor's year can differ from the opening year in other sources (the Hobart Building shows 1922).
+- Cable cars and buses still brush past oncoming cars on narrow streets.
+- The fog has hard edges where a sheet meets a hillside.
+
+### Metrics
+| Opening view | Before | After |
+| --- | --- | --- |
+| Desktop 1440 x 900 | 1,059 calls, 2.71 M tris | 1,026 calls, 2,803,721 tris |
+| Lite 390 x 844 | 1,059 calls, 2.12 M tris | 1,026 calls, 2,210,081 tris |
+| Download, gzipped | 3.75 MB | 3.85 MB |
+
+The call and triangle limits were already exceeded before this change.

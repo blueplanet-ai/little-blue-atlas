@@ -54,9 +54,13 @@
   <link rel="modulepreload" href="js/pedestrians.js" />
   <link rel="modulepreload" href="js/themes.js" />
   <link rel="modulepreload" href="js/environment.js" />
+  <link rel="modulepreload" href="js/fog.js" />
+  <link rel="modulepreload" href="js/living.js" />
   <link rel="modulepreload" href="js/controls.js" />
   <link rel="modulepreload" href="js/grab.js" />
   <link rel="modulepreload" href="js/tips.js" />
+  <link rel="modulepreload" href="js/explore.js" />
+  <link rel="modulepreload" href="js/traffic.js" />
   <link rel="modulepreload" href="js/ui.js" />
   <link rel="modulepreload" href="js/qa.js" />
   <link rel="modulepreload" href="js/main.js" />
@@ -77,6 +81,7 @@
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5zM9 4.5v13M15 6.5v13"/></symbol>
     <symbol id="i-scene" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
     <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7.5 13.5V7a1.5 1.5 0 013 0v4.5M10.5 11V4.8a1.5 1.5 0 013 0V11M13.5 11V6a1.5 1.5 0 013 0v5.5M16.5 11.5V8.4a1.5 1.5 0 013 0v5.8c0 4-2.6 6.6-6.2 6.6-3 0-4.6-1.3-6-3.6l-2.8-4.6a1.5 1.5 0 012.5-1.6l1.5 2.3"/></symbol>
@@ -123,10 +128,13 @@
 
   <!-- Top left: way home, tour and modes -->
   <header class="hud-top-left">
-    <a class="brand-card" href="../../" title="Back to Little Blue Atlas">
-      <svg class="ico" aria-hidden="true"><use href="#i-back"/></svg>
-      <span><span class="brand-site">Little Blue Atlas</span><span class="brand-title">San Francisco</span></span>
-    </a>
+    <div class="brand-row">
+      <a class="brand-card" href="../../" title="Back to Little Blue Atlas">
+        <svg class="ico" aria-hidden="true"><use href="#i-back"/></svg>
+        <span><span class="brand-site">Little Blue Atlas</span><span class="brand-title">San Francisco</span></span>
+      </a>
+      <button class="circle-btn" id="btn-search" aria-expanded="false" aria-controls="search-panel" title="Search streets and buildings (/)"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg></button>
+    </div>
     <div class="hud-tools">
       <button class="pill-btn" id="btn-tour-toggle" aria-expanded="false" title="Open the guided landmark tour"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg>Tour</button>
       <div class="pill-group" role="group" aria-label="Ways to explore">
@@ -216,6 +224,22 @@
     </div>
     <button class="tour-list-toggle" id="btn-tour-list" aria-expanded="false" aria-controls="tour-list">All landmarks<svg class="ico" aria-hidden="true"><use href="#i-up"/></svg></button>
     <div class="tour-list" id="tour-list"></div>
+  </aside>
+
+  <!-- Search, and what a clicked building or vehicle is (explore.js) -->
+  <section id="search-panel" class="tour-drawer search-panel hidden" aria-label="Search">
+    <input type="search" id="search-input" placeholder="Street, building or address" aria-label="Street, building or address" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" />
+    <div class="tour-list" id="search-results" aria-live="polite"></div>
+  </section>
+  <aside id="place-card" class="tour-drawer place-card hidden" aria-label="Selected place">
+    <div class="drawer-header">
+      <h2 id="place-title"></h2>
+      <button class="close-btn" id="btn-place-close" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <p id="place-text" class="tour-desc"></p>
+    <dl id="place-facts" class="place-facts"></dl>
+    <p id="place-source" class="place-source"></p>
+    <button class="drawer-btn primary" id="btn-place-ride">Ride along</button>
   </aside>
 
   <div id="follow-banner" class="follow-banner hidden">
@@ -319,17 +343,22 @@
         <p class="keys-only">Drag to turn it, scroll to zoom, right-drag to slide. Double-click a spot to fly there. The hand button lets you grab the land and slide it, and right-drag then turns it.</p>
         <p class="touch-only">Drag with one finger to turn it, pinch to zoom, and drag with two fingers to slide. Slide map, in the Menu under Camera, swaps the two: one finger slides, two turn.</p>
         <p>The bar along the bottom jumps to 12 landmarks. Tour tells their stories.</p>
+        <h3>Look things up</h3>
+        <p><span class="keys-only">Click</span><span class="touch-only">Tap</span> a building to see its name, height and age. The magnifying glass finds streets, landmarks and addresses.</p>
         <h3>Get in closer</h3>
-        <p>Walk puts you on the street. Jetpack glides over the rooftops. You can also ride the cable car or follow the ferry.</p>
+        <p>Walk puts you on the street. Jetpack glides over the rooftops. <span class="keys-only">Click</span><span class="touch-only">Tap</span> any car, bus, streetcar or ferry to ride along.</p>
+        <h3>Through the day</h3>
+        <p>Streets fill up around 8:00 and 17:30 and are quiet at night. Early in the morning, fog rolls in from the west.</p>
         <h3>Keep or share a view</h3>
         <p>Share view makes a link to exactly what you see, with the same time of day and season.</p>
         <div class="keys-only">
           <h3>Keys</h3>
-          <p><strong>G</strong> walk, <strong>J</strong> jetpack, <strong>Esc</strong> back to the model. <strong>WASD</strong> moves, <strong>Shift</strong> goes faster, <strong>Space</strong> and <strong>Q</strong> go up and down with the jetpack. In the model, <strong>T</strong> plays a day, tapping <strong>Space</strong> pauses traffic, holding it lets you grab the land, <strong>+</strong> and <strong>−</strong> zoom.</p>
+          <p><strong>G</strong> walk, <strong>J</strong> jetpack, <strong>Esc</strong> back to the model. <strong>WASD</strong> moves, <strong>Shift</strong> goes faster, <strong>Space</strong> and <strong>Q</strong> go up and down with the jetpack. In the model, <strong>/</strong> searches, <strong>T</strong> plays a day, tapping <strong>Space</strong> pauses traffic, holding it lets you grab the land, <strong>+</strong> and <strong>−</strong> zoom.</p>
         </div>
         <h3>Where it comes from</h3>
-        <p id="help-stats">3.6 × 4.2 km of San Francisco, built from OpenStreetMap buildings, roads, piers and parks laid over real elevation.</p>
+        <p id="help-stats">4.5 × 5.1 km of San Francisco, built from OpenStreetMap buildings, roads, piers and parks laid over real elevation.</p>
         <p class="attribution">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0). Elevation from Mapzen and USGS SRTM. Live weather from <a href="https://open-meteo.com/">Open-Meteo</a>. Drawn with Three.js.</p>
+        <p class="attribution">Building years, addresses and uses from <a href="https://datasf.org/opendata/">DataSF</a>.</p>
       </div>
     </div>
   </div>

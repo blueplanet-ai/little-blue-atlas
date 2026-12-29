@@ -26,8 +26,8 @@ def load_terrain():
     heights = t["heights"]
 
     def get_elev(x, z):
-        u = (x / w + 0.5) * (gx - 1)
-        v = (z / d + 0.5) * (gz - 1)
+        u = (x - t["min_x"]) / w * (gx - 1)
+        v = (z - t["min_z"]) / d * (gz - 1)
         u = max(0.0, min(gx - 1.0001, u))
         v = max(0.0, min(gz - 1.0001, v))
         i0, j0 = int(u), int(v)
@@ -59,8 +59,17 @@ def run_qa():
     warnings = []
 
     terrain, get_elev = load_terrain()
-    max_x = terrain["width_m"] / 2.0
-    max_z = terrain["depth_m"] / 2.0
+    min_x, min_z = terrain["min_x"], terrain["min_z"]
+    max_x, max_z = min_x + terrain["width_m"], min_z + terrain["depth_m"]
+
+    def in_map(x, z, margin=0.0):
+        return min_x + margin <= x <= max_x - margin and min_z + margin <= z <= max_z - margin
+
+
+    with open(os.path.join(ROOT, "js", "config.js"), encoding="utf-8") as fh:
+        edges = re.search(r"MAP = \{ minX: ([-\d.]+), maxX: ([-\d.]+), minZ: ([-\d.]+), maxZ: ([-\d.]+) \}", fh.read())
+    if not edges or any(abs(float(a) - b) > 0.1 for a, b in zip(edges.groups(), (min_x, max_x, min_z, max_z))):
+        failures.append("MAP in config.js does not match the edges in data/terrain.json")
 
     with open(os.path.join(ROOT, "data", "osm_buildings.json"), encoding="utf-8") as fh:
         buildings = json.load(fh)["buildings"]
@@ -80,10 +89,10 @@ def run_qa():
         xs = [p[0] for p in pts]
         zs = [p[1] for p in pts]
         minx, maxx, minz, maxz = min(xs), max(xs), min(zs), max(zs)
-        if minx < -(max_x - 2.5) or maxx > (max_x - 2.5) or minz < -(max_z - 2.5) or maxz > (max_z - 2.5):
+        if not in_map(minx, minz, 2.5) or not in_map(maxx, maxz, 2.5):
             continue
         kept_buildings += 1
-        if minx < -max_x or maxx > max_x or minz < -max_z or maxz > max_z:
+        if not in_map(minx, minz) or not in_map(maxx, maxz):
             slab_overhangs += 1
         entry = (minx, maxx, minz, maxz, pts)
         for cx in range(int(math.floor(minx / cell_size)), int(math.floor(maxx / cell_size)) + 1):
@@ -105,7 +114,7 @@ def run_qa():
         for i in range(len(pts) - 1):
             ax, az = pts[i]
             bx, bz = pts[i + 1]
-            if abs(ax) > max_x - 2.0 or abs(bx) > max_x - 2.0 or abs(az) > max_z - 2.0 or abs(bz) > max_z - 2.0:
+            if not in_map(ax, az, 2.0) or not in_map(bx, bz, 2.0):
                 continue
             eA, eB = get_elev(ax, az), get_elev(bx, bz)
             if eA < 0.25 and eB < 0.25:

@@ -3,6 +3,7 @@ import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js
 import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
+import { initExplore } from './explore.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -24,6 +25,8 @@ export function initUI(ctx) {
     state,
     stats,
     sound,
+    terrain,
+    maps,
   } = ctx;
 
   // Phones, either way up, fold the scene and view tools into one panel
@@ -78,12 +81,13 @@ export function initUI(ctx) {
 
   if (helpStatsEl && stats) {
     helpStatsEl.textContent =
-      `3.6 × 4.2 km of San Francisco. ${stats.buildingsBuilt.toLocaleString()} OpenStreetMap buildings stand around the hand-made landmarks, ` +
+      `4.5 × 5.1 km of San Francisco. ${stats.buildingsBuilt.toLocaleString()} OpenStreetMap buildings stand around the hand-made landmarks, ` +
       `with ${stats.roads.toLocaleString()} roads, ${stats.piers.toLocaleString()} piers and ${stats.parks.toLocaleString()} parks laid over real elevation.`;
   }
 
   // Dynamic HUD occlusion rects & zero-overlap right-rail positioning
   let hudOcclusionRects = [];
+  let explore = null; // set at the end
   function refreshHudRects() {
     const topRightEl = document.querySelector('.hud-top-right');
     const railEl = document.querySelector('.hud-right-rail');
@@ -103,8 +107,8 @@ export function initUI(ctx) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
-    if (tourDrawer && !tourDrawer.classList.contains('hidden')) {
-      const r = tourDrawer.getBoundingClientRect();
+    for (const el of [tourDrawer, ...explore?.elements ?? []]) {
+      const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
     hudOcclusionRects = rects;
@@ -186,6 +190,7 @@ export function initUI(ctx) {
     pin.append(tag, stem, dot);
     pin.addEventListener('click', () => {
       goToLandmark(idx);
+      explore.close();
       tourDrawer.classList.remove('hidden');
       btnTourToggle.setAttribute('aria-expanded', 'true');
       refreshHudRects();
@@ -333,20 +338,22 @@ export function initUI(ctx) {
     showTourList(false);
     const isHidden = tourDrawer.classList.toggle('hidden');
     btnTourToggle.setAttribute('aria-expanded', String(!isHidden));
+    if (!isHidden) explore.close();
     if (!isHidden && activeLandmarkIdx < 0) {
       tourTitle.textContent = LANDMARKS[0].name;
       tourDesc.textContent = LANDMARKS[0].desc;
     }
     refreshHudRects();
   });
-  btnTourClose.addEventListener('click', () => {
+  function closeTour() {
     tourDrawer.classList.add('hidden');
     btnTourToggle.setAttribute('aria-expanded', 'false');
     refreshHudRects();
-  });
+  }
+  btnTourClose.addEventListener('click', closeTour);
 
   // Follow Cable Car & Bay Ferry (toggleable active state!)
-  let activeFollow = null; // null | 'cablecar' | 'ferry'
+  let activeFollow = null; // null | 'cablecar' | 'ferry' | 'vehicle'
   btnFollowCC.setAttribute('aria-pressed', 'false');
   btnFollowFerry.setAttribute('aria-pressed', 'false');
 
@@ -384,11 +391,21 @@ export function initUI(ctx) {
     });
   });
 
-  btnFollowStop.addEventListener('click', () => {
+  function endRide() {
     activeFollow = null;
     followBanner.classList.add('hidden');
     controller.setMode('model', { fromFP: true });
-  });
+  }
+  btnFollowStop.addEventListener('click', endRide);
+
+  /** Rides along with any vehicle picked in the model (explore.js). */
+  function startRide(vehicle) {
+    stopAutoTour();
+    activeFollow = 'vehicle';
+    followBannerText.textContent = vehicle.banner;
+    followBanner.classList.remove('hidden');
+    controller.setMode('follow', { target: vehicle.object, offset: new THREE.Vector3(...vehicle.offset) });
+  }
 
   // Mode buttons
   btnModel.addEventListener('click', () => {
@@ -432,6 +449,7 @@ export function initUI(ctx) {
     if (isFP && isTouch) hintTimer = setTimeout(() => fpHint.classList.add('hidden'), 6000);
     if (mode !== 'model') setScenePanel(false);
     if (mode !== 'model' && compact.matches) {
+      explore.close();
       tourDrawer.classList.add('hidden');
       btnTourToggle.setAttribute('aria-expanded', 'false');
     }
@@ -776,6 +794,7 @@ export function initUI(ctx) {
   const btnScene = document.getElementById('btn-scene');
   function setScenePanel(open) {
     scenePanel.classList.toggle('open', open);
+    if (open) explore.close();
     btnScene.setAttribute('aria-expanded', String(open));
     if (open) {
       tourDrawer.classList.add('hidden');
@@ -900,6 +919,9 @@ export function initUI(ctx) {
       controller.setMode('jetpack', { dropToTarget: controller.getMode() === 'model' });
     } else if (e.code === 'KeyT') {
       toggleTimePlay();
+    } else if (e.key === '/') {
+      e.preventDefault();
+      explore.openSearch();
     } else if (e.code === 'Space' && controller.getMode() !== 'jetpack' && !usesSpace(e.target)) {
       e.preventDefault();
       if (controller.getMode() !== 'model') toggleTraffic();
@@ -912,6 +934,7 @@ export function initUI(ctx) {
       helpModal.classList.add('hidden');
       themeNote.classList.add('hidden');
       setScenePanel(false);
+      explore.close();
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') {
         controller.setMode('model', { fromFP: true });
@@ -927,7 +950,17 @@ export function initUI(ctx) {
   const projVec = new THREE.Vector3();
   refreshHudRects();
 
+  explore = initExplore({
+    camera, scene, renderer, controller, transit, buildings, landmarks, terrain, ...maps, getElevation, goToLandmark, startRide, endRide, say,
+    beforeOpen() {
+      closeTour();
+      setScenePanel(false);
+    },
+    onLayout: refreshHudRects,
+  });
+
   function updateHUD() {
+    explore.update();
     if (state.timePlaying) {
       timeSlider.value = state.timeHours.toFixed(2);
       timeReadout.textContent = formatTime(state.timeHours);
