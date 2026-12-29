@@ -21,6 +21,8 @@ export const LANDMARK_EXCLUSIONS = [
   { x0: -295, x1: -180, z0: -1375, z1: -1185 },
   // 6. Barangaroo (Crown Sydney only; preserves One Sydney Harbour T1/T2)
   { x: -1055, z: 321, r: 36 },
+  // 7. Sydney Tower (Centrepoint + Westfield podium b[8])
+  { x: -328.6, z: 1252.0, r: 20 },
 ];
 
 function isExcluded(cx, cz) {
