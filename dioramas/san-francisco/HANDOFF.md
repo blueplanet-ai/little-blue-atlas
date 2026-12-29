@@ -1,5 +1,11 @@
 # San Francisco Diorama — Handoff
 
+## Hand button: grab and slide the land (2026-12-29)
+- `js/grab.js` (the same file in both cities) makes the grabbed spot stay under the pointer. On from the hand button under the zoom buttons, or while `Space` is held; right-drag or two fingers then turn. A short tap on `Space` still pauses traffic. Turning stays the starting mode.
+- `keepAboveGround()` waits to follow the hills until the land is let go, then catches up over 0.8 s. New code that listens for clicks on the model must ignore presses that moved.
+- **Weak:** a drag that starts on a landmark label does nothing, as with turning. Near the horizon the land moves slower than the pointer, on purpose.
+- **Not checked:** Safari, a real trackpad and a real phone.
+
 ## Pride & Fleet Week Theme Swap (`gemini/san-francisco-themes`)
 
 ### What Changed

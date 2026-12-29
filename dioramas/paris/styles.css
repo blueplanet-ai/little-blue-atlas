@@ -87,6 +87,8 @@ body.touch .keys-only, body:not(.touch) .touch-only { display: none; }
 body:not([data-mode="jetpack"]) .jetpack-only { display: none; }
 
 #canvas-container { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+canvas.can-grab { cursor: grab; }
+canvas.grabbing { cursor: grabbing; }
 #labels-layer { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
 
 /* Loading screen */
@@ -528,7 +530,7 @@ body[data-mode="walk"] .scale-card, body[data-mode="jetpack"] .scale-card, body[
   #btn-sound, #btn-labels-toggle { order: 6; }
   #btn-help, #btn-zoom-out { order: 7; }
   #btn-zoom-in { order: 8; }
-  .scene-panel #btn-zoom-out, .scene-panel #btn-zoom-in,
+  #btn-grab { order: 9; }
   .scene-panel #btn-follow-boat, .scene-panel #btn-follow-metro,
   .scene-panel #btn-snapshot, .scene-panel #btn-share,
   .scene-panel #btn-sound, .scene-panel #btn-help { grid-column: span 3; }
