@@ -145,3 +145,18 @@ The call and triangle limits were already exceeded before this change.
 
 ## First-visit camera hint (2026-12-29)
 - `#view-hint` in `index.html`, `showViewHint()` in `js/ui.js`, called from `js/main.js`. It shows once the model is ready and goes at the first touch, scroll or key, or after 15 seconds. `localStorage` key `little-blue-atlas-view-hint` is shared by all cities, so it appears on the first visit only. It stays away when a theme note is open.
+
+## Detailed people (Claude, 2026-12-29)
+- `js/people.js` draws the people; it is the same file in every city. `WARDROBE` in `js/pedestrians.js` sets the city's clothes, hats and mix of figures. Copy both for a new city.
+- Eight figures (casual, summer, dress, coat, backpacker, hat, dog walker, pram) and some children, each with their own skin, hair and clothes colours. Arms and legs swing in the vertex shader, at a pace that matches the walking speed.
+- Within 260 m of the camera people are detailed. Beyond that they are one simple shape, lighter than the old figures.
+- Prams and dogs only appear on nearly level paths, because they reach ahead of the person.
+- Civic Center Plaza's walkers were centred about 9 m from the plaza's own centre, so some stood in the pool. Both now use the same point.
+- **Checked** (Chromium, software WebGL): 1,550 moving frames with labels, every theme, day and night, walk, jetpack, tour, rides started, 390 x 844 with touch, dark mode with Reduce Motion. No console errors.
+- **Not checked:** Safari, a real phone, a real graphics card, frame rates.
+- People keep walking with Reduce Motion on, as before.
+
+| Opening view, no shadow pass | Before | After |
+| --- | --- | --- |
+| Desktop 1440 x 900 | 1,044 calls, 2,674,939 tris | 1,042 calls, 2,650,429 tris |
+| Lite 390 x 844 | 1,044 calls, 2,091,739 tris | 1,042 calls, 2,067,229 tris |

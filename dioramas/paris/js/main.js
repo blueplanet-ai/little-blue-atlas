@@ -114,7 +114,7 @@ async function boot() {
     // 6. Animated pedestrians on pavements, squares & quays
     setProgress(92, 'Strolling along the quays…');
     await yieldFrame();
-    const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex);
+    const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex, terrainData.basins);
     scene.add(pedestrians.group);
 
     // 7. Daylight rig, OSM parks & boulevard trees, mist, snow, leaves & 14 July fireworks
@@ -196,7 +196,7 @@ async function boot() {
       landmarks.updateLandmarks(elapsed, nightFactor);
       streetDetails.updateStreetDetails(elapsed, nightFactor);
       transit.updateTransit(dt, state.trafficPlaying, nightFactor);
-      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor);
+      pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();
 
