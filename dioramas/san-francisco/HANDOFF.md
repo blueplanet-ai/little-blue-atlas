@@ -1,11 +1,5 @@
 # San Francisco Diorama — Handoff
 
-## Hand button: grab and slide the land (2026-12-29)
-- `js/grab.js` (the same file in both cities) makes the grabbed spot stay under the pointer. On from the hand button under the zoom buttons, or while `Space` is held; right-drag or two fingers then turn. A short tap on `Space` still pauses traffic. Turning stays the starting mode.
-- `keepAboveGround()` waits to follow the hills until the land is let go, then catches up over 0.8 s. New code that listens for clicks on the model must ignore presses that moved.
-- **Weak:** a drag that starts on a landmark label does nothing, as with turning. Near the horizon the land moves slower than the pointer, on purpose.
-- **Not checked:** Safari, a real trackpad and a real phone.
-
 ## Empty places filled (2026-12-29)
 
 - **Cause:** `fetch_sf_data.py` asked OpenStreetMap only for building ways. Buildings drawn as relations were left out, Oracle Park and the Palace Hotel among them. The script now asks for both.
@@ -179,3 +173,9 @@ The call and triangle limits were already exceeded before this change.
 | --- | --- | --- |
 | Desktop 1440 x 900 | 1,044 calls, 2,674,939 tris | 1,042 calls, 2,650,429 tris |
 | Lite 390 x 844 | 1,044 calls, 2,091,739 tris | 1,042 calls, 2,067,229 tris |
+
+## Hand button: grab and slide the land (2026-12-29)
+- `js/grab.js` (the same file in both cities) makes the grabbed spot stay under the pointer. On from the hand button under the zoom buttons, or while `Space` is held; right-drag or two fingers then turn. A short tap on `Space` still pauses traffic. Turning stays the starting mode.
+- `keepAboveGround()` waits to follow the hills until the land is let go, then catches up over 0.8 s. New code that listens for clicks on the model must ignore presses that moved.
+- **Weak:** a drag that starts on a landmark label does nothing, as with turning. Near the horizon the land moves slower than the pointer, on purpose.
+- **Not checked:** Safari, a real trackpad and a real phone.
