@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY, prefersCalm } from './device.js';
+import { createFogBank, morningFog } from './fog.js';
 import { mergeStatic } from './batch.js';
 import { SEASONS, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 import { buildThemes } from './themes.js';
@@ -439,32 +440,12 @@ void main() {
   }
   applyTreePalette(APPEARANCES.normal);
 
-  // 3. Karl the Fog rolling low cloud layer
-  const karlGroup = new THREE.Group();
-  const karlTex = createFogPuffTexture();
-  const karlMat = new THREE.SpriteMaterial({
-    map: karlTex,
-    color: 0xf2f6fa,
-    transparent: true,
-    opacity: 0.0,
-    depthWrite: false,
-  });
-  const karlSprites = [];
-  for (let i = 0; i < 36; i++) {
-    const sp = new THREE.Sprite(karlMat);
-    const sx = ((i * 293) % 3000) - 1500;
-    const sz = ((i * 521) % 2600) - 1300;
-    const sy = 95 + (i % 6) * 28;
-    const scale = 420 + (i % 5) * 140;
-    sp.position.set(sx, sy, sz);
-    sp.scale.set(scale, scale * 0.42, 1);
-    karlGroup.add(sp);
-    karlSprites.push({ sp, speed: 12 + (i % 5) * 4 });
-  }
-  group.add(karlGroup);
+  // 3. The fog bank that rolls in from the west
+  const fogBank = createFogBank();
+  group.add(fogBank.mesh);
 
   // Shared soft radial glow sprite texture for rain & glowing July 4th fireworks
-  const softDotTex = createFogPuffTexture();
+  const softDotTex = createSoftDotTexture();
 
   // 4. SF Winter Rain streaks (slanted LineSegments — unmistakable rain, never round snow dots!)
   const rainCount = 2000;
@@ -494,64 +475,69 @@ void main() {
   const rainLines = new THREE.LineSegments(rainGeo, rainMat);
   group.add(rainLines);
 
-  // 5. July 4th Bayfront Fireworks (6 staggered bursts launched from Pier 39 & Aquatic Park barges)
-  const fireworksGroup = new THREE.Group();
-  fireworksGroup.name = 'July4FireworksGroup';
-  fireworksGroup.visible = false;
-  const fwBarge1 = latLonToXZ(37.8114, -122.4099);
-  const fwBarge2 = latLonToXZ(37.8111, -122.4185);
-  const bargeCoords = [[fwBarge1.x, fwBarge1.z], [fwBarge2.x, fwBarge2.z]];
+  // 5. Fireworks: six staggered bursts from two barges
+  const fireworkShows = [];
   const bargeMat = new THREE.MeshStandardMaterial({ color: 0x2c343c, roughness: 0.75 });
   const bargeLightMat = new THREE.MeshBasicMaterial({ color: 0xffc842 });
-  for (const [bx, bz] of bargeCoords) {
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(34, 4.5, 16), bargeMat);
-    hull.position.set(bx, 1.8, bz);
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 6), bargeLightMat);
-    beacon.position.set(bx, 5.2, bz);
-    fireworksGroup.add(hull, beacon);
-  }
-  const fwBursts = [];
-  const fwPalette = [0xff3b3b, 0xffffff, 0x3b8eff, 0xffd24c];
-  for (let b = 0; b < 6; b++) {
-    const pCount = 110;
-    const basePos = new Float32Array(pCount * 3);
-    const dirs = new Float32Array(pCount * 3);
-    for (let k = 0; k < pCount; k++) {
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      const spd = 75 + Math.random() * 55;
-      dirs[k * 3] = Math.sin(ph) * Math.cos(th) * spd;
-      dirs[k * 3 + 1] = Math.cos(ph) * spd;
-      dirs[k * 3 + 2] = Math.sin(ph) * Math.sin(th) * spd;
+  function addFireworks(name, barges, palette) {
+    const show = new THREE.Group();
+    show.name = name;
+    show.visible = false;
+    const bargeCoords = barges.map(([lat, lon]) => latLonToXZ(lat, lon)).map(({ x, z }) => [x, z]);
+    for (const [bx, bz] of bargeCoords) {
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(34, 4.5, 16), bargeMat);
+      hull.position.set(bx, 1.8, bz);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 6), bargeLightMat);
+      beacon.position.set(bx, 5.2, bz);
+      show.add(hull, beacon);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
-    const mat = new THREE.PointsMaterial({
-      color: new THREE.Color(fwPalette[b % fwPalette.length]).multiplyScalar(1.6),
-      map: softDotTex,
-      size: 26.0,
-      toneMapped: false, // light sources: the night exposure would dull them
-      transparent: true,
-      opacity: 0.0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const pts = new THREE.Points(geo, mat);
-    fireworksGroup.add(pts);
-    const [bx, bz] = bargeCoords[b % 2];
-    fwBursts.push({
-      pts,
-      geo,
-      mat,
-      dirs,
-      originX: bx + (Math.random() - 0.5) * 140,
-      originY: 95 + (b % 3) * 32,
-      originZ: bz + (Math.random() - 0.5) * 90,
-      phase: b * 0.58,
-      period: 3.5,
-    });
+    const fwBursts = [];
+    for (let b = 0; b < 6; b++) {
+      const pCount = 110;
+      const basePos = new Float32Array(pCount * 3);
+      const dirs = new Float32Array(pCount * 3);
+      for (let k = 0; k < pCount; k++) {
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.acos(2 * Math.random() - 1);
+        const spd = 75 + Math.random() * 55;
+        dirs[k * 3] = Math.sin(ph) * Math.cos(th) * spd;
+        dirs[k * 3 + 1] = Math.cos(ph) * spd;
+        dirs[k * 3 + 2] = Math.sin(ph) * Math.sin(th) * spd;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
+      const mat = new THREE.PointsMaterial({
+        color: new THREE.Color(palette[b % palette.length]).multiplyScalar(1.6),
+        map: softDotTex,
+        size: 26.0,
+        toneMapped: false, // light sources: the night exposure would dull them
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const pts = new THREE.Points(geo, mat);
+      show.add(pts);
+      const [bx, bz] = bargeCoords[b % 2];
+      fwBursts.push({
+        pts,
+        geo,
+        mat,
+        dirs,
+        originX: bx + (Math.random() - 0.5) * 140,
+        originY: 95 + (b % 3) * 32,
+        originZ: bz + (Math.random() - 0.5) * 90,
+        phase: b * 0.58,
+        period: 3.5,
+      });
+    }
+    group.add(show);
+    fireworkShows.push({ show, fwBursts });
+    return show;
   }
-  group.add(fireworksGroup);
+  // July 4: off Pier 39 and Aquatic Park. New Year: off the Ferry Building, at midnight in the Christmas theme
+  const fireworksGroup = addFireworks('July4Fireworks', [[37.8114, -122.4099], [37.8111, -122.4185]], [0xff3b3b, 0xffffff, 0x3b8eff, 0xffd24c]);
+  const newYearFireworks = addFireworks('NewYearFireworks', [[37.7988, -122.3903], [37.7962, -122.3885]], [0xffd24c, 0xffffff, 0xff5fa2, 0x5fe0ff, 0x9d7bff]);
 
   const themes = buildThemes({
     trees: treeCoords,
@@ -783,20 +769,17 @@ void main() {
     scene.background.copy(tmpHorizon);
     fog.color.copy(tmpHorizon);
     const effFogDensity = liveWeather
-      ? Math.max(activeTheme.fogDensity, 0.00012 + liveWeather.fogOpacity * 0.00038)
+      ? Math.max(activeTheme.fogDensity, 0.00012 + liveWeather.fogOpacity * 0.0002)
       : activeTheme.fogDensity;
     // Ease the haze off when the camera is far back, so the whole slab stays clear
     const farEase = Math.min(1, 2600 / Math.max(1, cameraDist));
     fog.density = effFogDensity * (0.78 + nightFactor * 0.24) * farEase;
 
-    const effKarl = liveWeather ? liveWeather.fogOpacity : activeTheme.karlOpacity;
-    karlMat.opacity = effKarl * (0.45 + 0.55 * dayFactor);
-    if (karlMat.opacity > 0.01) {
-      for (const item of karlSprites) {
-        item.sp.position.x += item.speed * windFactor * dt;
-        if (item.sp.position.x > 1650) item.sp.position.x = -1650;
-      }
-    }
+    // Everyday has a foggy early morning. Live weather brings the bank in when it is foggy outside
+    const fogAmount = liveWeather
+      ? THREE.MathUtils.clamp((liveWeather.fogOpacity - 0.15) / 0.4, 0, 1)
+      : currentAppearance === 'normal' && !useSeasonOverride ? morningFog(hours) : 0;
+    fogBank.update(fogAmount, elapsed, dayFactor, tmpHorizon);
 
     const effRain = liveWeather ? liveWeather.rainIntensity : activeTheme.rainIntensity;
     rainMat.opacity = effRain * 0.55;
@@ -821,9 +804,11 @@ void main() {
 
     themes.update(prefersCalm ? 0 : elapsed, nightFactor);
 
-    if (fireworksGroup.visible) {
+    newYearFireworks.visible = currentAppearance === 'christmas' && !useSeasonOverride && (hours >= 23.5 || hours < 0.5);
+    for (const { show, fwBursts } of fireworkShows) {
+      if (!show.visible) continue;
       for (const fw of fwBursts) {
-        const localT = (elapsed + fw.phase) % fw.period;
+        const localT = ((prefersCalm ? 1.1 : elapsed) + fw.phase) % fw.period;
         const life = localT / fw.period;
         const arr = fw.geo.attributes.position.array;
         const expand = Math.pow(life, 0.55) * 1.65;
@@ -844,7 +829,7 @@ void main() {
   return { setSeason, setAppearance, setLiveWeather, updateEnvironment };
 }
 
-function createFogPuffTexture() {
+function createSoftDotTexture() {
   const size = 128;
   const c = document.createElement('canvas');
   c.width = size;
