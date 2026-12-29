@@ -9,6 +9,7 @@ import { buildBarangaroo } from './landmarks/barangaroo.js';
 import { buildSydneyTower } from './landmarks/sydney_tower.js';
 import { buildQVB } from './landmarks/qvb.js';
 import { buildStMarys } from './landmarks/st_marys.js';
+import { buildBotanicGarden } from './landmarks/botanic_garden.js';
 
 /**
  * Hero landmarks coordinator for Sydney Harbour.
@@ -47,6 +48,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   register(buildSydneyTower(getElevation));
   register(buildQVB(getElevation));
   register(buildStMarys(getElevation));
+  register(buildBotanicGarden(getElevation));
 
   const nightHalos = createNightHalos(haloSpots.length ? haloSpots : [{ position: [0, -200, 0], radius: 1, color: 0x000000, strength: 0 }]);
   group.add(nightHalos.points);
