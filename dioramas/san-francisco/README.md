@@ -3,7 +3,7 @@
 Downtown San Francisco and the bay in Three.js, built from **OpenStreetMap** buildings, streets, piers and parks laid over **Mapzen / USGS SRTM** elevation.
 
 ## Landmarks
-Ferry Building, Salesforce Tower, Transamerica Pyramid, Bay Bridge (West Span), Nob Hill and Grace Cathedral, Coit Tower, Lombard Street, Pier 39 and Fisherman's Wharf, Union Square, City Hall and Civic Center, Ghirardelli Square and Aquatic Park.
+Ferry Building, Salesforce Tower, Transamerica Pyramid, Bay Bridge (West Span), Nob Hill and Grace Cathedral, Coit Tower, Lombard Street, Pier 39 and Fisherman's Wharf, Union Square, City Hall and Civic Center, Ghirardelli Square and Aquatic Park, Oracle Park.
 
 ## What moves
 Cable cars, streetcars, buses, cars (including 10-lane traffic across both decks of the Bay Bridge), ferries and sailboats with foam wakes, gently bobbing moored historic ships and fishing trawlers, pedestrians across sidewalks, major plazas, Pier 39's Bay End, and the Embarcadero Overpass Skybridge, gliding Bay seagulls, and at Pier 39 the double-decker carousel (22 bobbing horses), animated silver **Bay Plunge** drop tower, K-Dock organic float cluster, barking and porpoising swimming sea lions, flags, pennants, 2 SW charter vessels, 2 Pier 41 Blue & Gold ferries, and high-density marina boats. `js/pier39.js` holds Pier 39's chamfered deck, Bay End courtyard village, breakwaters, skybridge, Pier 41, wakes, and sights; `js/living.js` holds the gulls, bridge traffic, and night halos.
@@ -48,3 +48,10 @@ The raised I-80 and its ramps (`data/freeway.json`) come from OpenStreetMap moto
 python3 scripts/build_freeway.py map1.osm map2.osm
 ```
 It also marks the flat copies of those roads in `osm_roads.json` and lowers or empties buildings in `osm_buildings.json` that would poke through the deck.
+
+Buildings that OpenStreetMap draws as relations (with courtyards, or several blocks under one name) carry `"r": 1` in `osm_buildings.json`, and their courtyards are in `"i"`. To renew only those, or the waterfront lots in `data/lots.json`, use map files that cover the area:
+```bash
+python3 scripts/add_building_relations.py tile1.osm tile2.osm ...
+python3 scripts/build_lots.py tile1.osm tile2.osm ...
+```
+`js/ballpark.js` (Oracle Park) and `js/cathedral.js` (Saint Mary's roof) are built by hand on mapped outlines. The cars and buses in the lots are made up.
