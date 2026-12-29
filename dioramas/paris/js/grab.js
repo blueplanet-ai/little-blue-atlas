@@ -1,7 +1,13 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import * as config from './config.js';
 
 const { MOUSE, TOUCH } = THREE;
+
+// A larger map gives its edges as MAP, because its middle is not at 0, 0. Otherwise they come from its size
+const SLAB = config.MAP ?? {
+  minX: -config.WORLD_WIDTH / 2, maxX: config.WORLD_WIDTH / 2, minZ: -config.WORLD_DEPTH / 2, maxZ: config.WORLD_DEPTH / 2,
+};
+const EDGE = 75; // the middle of the view stays this far inside the slab
 const MAX_REACH = 12; // times the camera height. Near the horizon one pixel would otherwise cover hundreds of meters
 
 /**
@@ -106,8 +112,8 @@ export function createGrab(camera, domElement, orbit, raycastTargets, isModelVie
     drag.x = e.clientX;
     drag.y = e.clientY;
     const { target } = orbit;
-    const x = THREE.MathUtils.clamp(target.x + from.x - to.x, -WORLD_WIDTH * 0.48, WORLD_WIDTH * 0.48);
-    const z = THREE.MathUtils.clamp(target.z + from.z - to.z, -WORLD_DEPTH * 0.48, WORLD_DEPTH * 0.48);
+    const x = THREE.MathUtils.clamp(target.x + from.x - to.x, SLAB.minX + EDGE, SLAB.maxX - EDGE);
+    const z = THREE.MathUtils.clamp(target.z + from.z - to.z, SLAB.minZ + EDGE, SLAB.maxZ - EDGE);
     camera.position.x += x - target.x;
     camera.position.z += z - target.z;
     target.x = x;

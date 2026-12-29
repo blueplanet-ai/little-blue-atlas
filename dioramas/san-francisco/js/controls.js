@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { prefersCalm } from './device.js';
 import { createGrab } from './grab.js';
+import { prefersCalm } from './device.js';
 import { OVERVIEW, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 
 /**
