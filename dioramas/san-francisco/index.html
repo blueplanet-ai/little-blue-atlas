@@ -58,6 +58,7 @@
   <link rel="modulepreload" href="js/fog.js" />
   <link rel="modulepreload" href="js/living.js" />
   <link rel="modulepreload" href="js/controls.js" />
+  <link rel="modulepreload" href="js/grab.js" />
   <link rel="modulepreload" href="js/tips.js" />
   <link rel="modulepreload" href="js/explore.js" />
   <link rel="modulepreload" href="js/traffic.js" />
@@ -84,6 +85,7 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5zM9 4.5v13M15 6.5v13"/></symbol>
     <symbol id="i-scene" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7.5 13.5V7a1.5 1.5 0 013 0v4.5M10.5 11V4.8a1.5 1.5 0 013 0V11M13.5 11V6a1.5 1.5 0 013 0v5.5M16.5 11.5V8.4a1.5 1.5 0 013 0v5.8c0 4-2.6 6.6-6.2 6.6-3 0-4.6-1.3-6-3.6l-2.8-4.6a1.5 1.5 0 012.5-1.6l1.5 2.3"/></symbol>
     <symbol id="i-orbit" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.6-5.9M20 3v4.5h-4.5"/></symbol>
     <symbol id="i-level" viewBox="0 0 24 24"><path d="M4 18h16M4 18L18 9"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
@@ -196,6 +198,7 @@
       <div class="rail-stack">
         <button class="rail-btn" id="btn-zoom-in" data-group="camera" title="Zoom in (+)"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="btn-label">Zoom in</span></button>
         <button class="rail-btn" id="btn-zoom-out" data-group="camera" title="Zoom out (−)"><svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg><span class="btn-label">Zoom out</span></button>
+        <button class="rail-btn" id="btn-grab" data-group="camera" aria-pressed="false" title="Drag to slide the map (or hold Space)"><svg class="ico" aria-hidden="true"><use href="#i-hand"/></svg><span class="btn-label">Slide map</span></button>
       </div>
       <div class="rail-stack">
         <button class="rail-btn" id="btn-view-2d3d" data-group="camera" title="Look straight down"><span class="rail-text" id="view-2d3d-text">2D</span><span class="btn-label">From above</span></button>
@@ -258,7 +261,7 @@
   <div id="view-hint" class="view-hint">
     <span class="keys-only"><strong>Drag</strong> turn</span>
     <span class="keys-only"><strong>Scroll</strong> zoom</span>
-    <span class="keys-only"><strong>Right-drag</strong> slide</span>
+    <span class="keys-only"><strong>Space + drag</strong> slide</span>
     <span class="touch-only">Drag to turn, pinch to zoom, two fingers to slide</span>
   </div>
 
@@ -284,7 +287,7 @@
       <div class="scale-bar" id="scale-bar"></div>
     </div>
     <div class="traffic-pill">
-      <button class="mini-icon-btn" id="btn-traffic-play" aria-label="Pause traffic and people" title="Pause or resume traffic and people (Space)"><svg class="ico" aria-hidden="true"><use href="#i-pause"/></svg></button>
+      <button class="mini-icon-btn" id="btn-traffic-play" aria-label="Pause traffic and people" title="Pause or resume traffic and people (tap Space)"><svg class="ico" aria-hidden="true"><use href="#i-pause"/></svg></button>
     </div>
   </div>
 
@@ -338,8 +341,8 @@
         <button class="close-btn" id="btn-help-close" aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
       <div class="modal-body">
-        <p class="keys-only">Drag to turn it, scroll to zoom, right-drag to slide. Double-click a spot to fly there.</p>
-        <p class="touch-only">Drag with one finger to turn it, pinch to zoom, and drag with two fingers to slide.</p>
+        <p class="keys-only">Drag to turn it, scroll to zoom, right-drag to slide. Double-click a spot to fly there. The hand button lets you grab the land and slide it, and right-drag then turns it.</p>
+        <p class="touch-only">Drag with one finger to turn it, pinch to zoom, and drag with two fingers to slide. Slide map, in the Menu under Camera, swaps the two: one finger slides, two turn.</p>
         <p>The bar along the bottom jumps to 12 landmarks. Tour tells their stories.</p>
         <h3>Look things up</h3>
         <p><span class="keys-only">Click</span><span class="touch-only">Tap</span> a building to see its name, height and age. The magnifying glass finds streets, landmarks and addresses.</p>
@@ -351,7 +354,7 @@
         <p>Share view makes a link to exactly what you see, with the same time of day and season.</p>
         <div class="keys-only">
           <h3>Keys</h3>
-          <p><strong>G</strong> walk, <strong>J</strong> jetpack, <strong>Esc</strong> back to the model. <strong>WASD</strong> moves, <strong>Shift</strong> goes faster, <strong>Space</strong> and <strong>Q</strong> go up and down with the jetpack. In the model, <strong>/</strong> searches, <strong>T</strong> plays a day, <strong>Space</strong> pauses traffic, <strong>+</strong> and <strong>−</strong> zoom.</p>
+          <p><strong>G</strong> walk, <strong>J</strong> jetpack, <strong>Esc</strong> back to the model. <strong>WASD</strong> moves, <strong>Shift</strong> goes faster, <strong>Space</strong> and <strong>Q</strong> go up and down with the jetpack. In the model, <strong>/</strong> searches, <strong>T</strong> plays a day, tapping <strong>Space</strong> pauses traffic, holding it lets you grab the land, <strong>+</strong> and <strong>−</strong> zoom.</p>
         </div>
         <h3>Where it comes from</h3>
         <p id="help-stats">4.5 × 5.1 km of San Francisco, built from OpenStreetMap buildings, roads, piers and parks laid over real elevation.</p>

@@ -643,7 +643,7 @@ export const APPEARANCES = {
     name: 'Fleet Week',
     note: "Every October, Navy ships sail into the bay and jets perform above it. Mayor Dianne Feinstein started San Francisco's Fleet Week in 1981.",
     defaultHour: 14.0,
-    view: { target: [230, 71, -1720], position: [790, 191, -960] }, // The visiting ship at Pier 27, the ship parade and the jets
+    view: { target: [330, 215, -2100], position: [430, 245, -1040] }, // Piers 27 to 35, the ship parade and the air show
     fogDensity: 0.00010,
     parkColor: 0x869a4a,
     treePalette: [0x5d8c42, 0x769a44, 0x45753e, 0x8ea246, 0xc29e44],
@@ -652,14 +652,14 @@ export const APPEARANCES = {
     snowIntensity: 0.0,
     fireworks: false,
     sky: {
-      zenith: 0x2a6ec2,
-      horizon: 0xc2ddf0,
+      zenith: 0x1c5db6,
+      horizon: 0xa9cfeb,
       nadir: 0xb6d0e2,
       cloudLight: 0xfffaf0,
       cloudShadow: 0xc8d8e8,
       cumulus: 0xfff9ee,
-      cumulusOpacity: 0.42,
-      cloudDensity: 0.22,
+      cumulusOpacity: 0.12,
+      cloudDensity: 0.0,
       hemiSky: 0xf6f6ec,
       sunWarmBias: 0.16,
       twilightFloor: 0.0,

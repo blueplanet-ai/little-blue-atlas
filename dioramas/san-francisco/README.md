@@ -20,7 +20,7 @@ Traffic follows working lights, and cars turn from street to street, so they onl
 - **Downtown Streets, Plazas & Rooftops (`js/street_details.js`, `js/pedestrians.js`, `js/buildings.js`, `js/living.js`)**: Bay Bridge West Span traffic fading cleanly past the Rincon Hill anchorage, BART Embarcadero / Montgomery / Powell / Civic Center station canopies, Market Street *Path of Gold* triple-globe bronze streetlamps, North Beach and Union Square sidewalk cafe umbrellas, aligned plaza walkers across Pier 39, Union Square, Civic Center Plaza, and Ghirardelli Square terraces, plus instanced mid-rise rooftop skylights, brick chimneys, and cedar wooden water towers.
 
 ## Controls
-- **Model**: drag to turn, scroll or pinch to zoom, right-drag or two fingers to slide, double-click to fly to a spot.
+- **Model**: drag to turn, scroll or pinch to zoom, right-drag or two fingers to slide, double-click to fly to a spot. The hand button, or holding `Space`, lets you grab the land and slide it (`js/grab.js`); right-drag or two fingers then turn it. Tapping `Space` pauses traffic.
 - **Walk (`G`) and Jetpack (`J`)**: `WASD` or the on-screen pad to move, drag to look, `Shift` to go faster, `Space`/`E` up and `Q` down with the jetpack, `Esc` to return. Walkers stop at walls.
 - **Tour and rides**: landmark stories, the Powell-Hyde cable car (out by Jackson, back by Washington) and the bay ferry. Click any car, bus, streetcar or ferry to ride along.
 - **Look things up**: click a building for its name, address, year, height and use. Search (`/`) finds streets, landmarks, parks, piers, buildings and addresses.
