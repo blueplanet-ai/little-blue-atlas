@@ -50,6 +50,7 @@ export function createSound({ camera, controller, environment, transit, state, g
   let beds = null;
   let on = false;
   let wait = 0;
+  let lastStrike = 0;
   let sleepTimer = 0;
   const due = {};
   const right = new THREE.Vector3();
@@ -260,6 +261,16 @@ export function createSound({ camera, controller, environment, transit, state, g
     tone(out, { type: 'triangle', from: 73, delay: 2.3, length: 2.8, level: 0.16, hold: 0.7 });
   }
 
+  /** A crack if it is close, then a long low roll. Sound takes about 3 seconds per kilometre. */
+  function thunder(distance) {
+    const delay = distance / 340;
+    const near = THREE.MathUtils.clamp(1 - (distance - 500) / 1200, 0, 1);
+    const out = voice(null, 0.7 + near * 0.5, delay + 7);
+    if (near > 0.4) hiss(out, { type: 'bandpass', from: 1300, to: 300, delay, length: 0.7, level: 0.7 * near, attack: 0.02 });
+    hiss(out, { from: 210, to: 60, delay: delay + 0.05, length: 3.2, level: 3.4, attack: 0.12, hold: 0.2 });
+    hiss(out, { from: 130, to: 48, delay: delay + between(0.8, 1.5), length: 4.4, level: 3.2, attack: 0.6, hold: 0.3 });
+  }
+
   /** `pitch` in Hz: low for a big ship, higher for a ferry. */
   function shipHorn(pos, pitch, blasts = 1) {
     const out = voice(pos, loudness(pos, 700), blasts * 2.4);
@@ -426,8 +437,12 @@ export function createSound({ camera, controller, environment, transit, state, g
   /** `dt` is the time since the last frame, in seconds. */
   function update(dt) {
     if (!on || !ctx) return;
-    const { theme, night, rain, fog, wind, bursts, flights, ships } = environment.getSoundCues();
+    const { theme, night, rain, fog, wind, strike, bursts, flights, ships } = environment.getSoundCues();
     fireworks(bursts);
+    if (strike && strike.id !== lastStrike) {
+      lastStrike = strike.id;
+      if (strike.age < 1) thunder(strike.distance); // not one from before Sound was turned on
+    }
     wait += dt;
     if (wait < TICK) return;
     const passed = wait;

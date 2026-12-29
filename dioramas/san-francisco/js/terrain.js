@@ -457,6 +457,8 @@ diffuseColor.a *= 1.0 - smoothstep(3300.0, 8200.0, fDist);`
   const cShallowNight = new THREE.Color(0x1b4558);
   const cDeepDay = new THREE.Color(0x1d5b7f);
   const cDeepNight = new THREE.Color(0x0c2136);
+  const cShallowGray = new THREE.Color(0x5c6a5a);
+  const cDeepGray = new THREE.Color(0x2b3a38);
   const cFloorDay = new THREE.Color(0xd2dad7);
   const cFloorNight = new THREE.Color(0x101824);
 
@@ -578,11 +580,12 @@ diffuseColor.a = mix(0.76, 0.94, smoothstep(0.0, 0.35, wBathT));`
   waterMesh.name = 'BayWater';
   group.add(waterMesh);
 
-  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null) {
+  /** `gray` 0 to 1 takes the blue out of the bay under a closed cloud cover. */
+  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null, gray = 0) {
     waterUniforms.uTime.value = elapsed;
     waterUniforms.uDayFactor.value = dayFactor;
-    waterUniforms.uShallowColor.value.copy(cShallowNight).lerp(cShallowDay, dayFactor);
-    waterUniforms.uDeepColor.value.copy(cDeepNight).lerp(cDeepDay, dayFactor);
+    waterUniforms.uShallowColor.value.copy(cShallowDay).lerp(cShallowGray, gray).lerp(cShallowNight, 1 - dayFactor);
+    waterUniforms.uDeepColor.value.copy(cDeepDay).lerp(cDeepGray, gray).lerp(cDeepNight, 1 - dayFactor);
     if (horizonColor) {
       waterUniforms.uSkyColor.value.copy(horizonColor);
     }
@@ -590,9 +593,9 @@ diffuseColor.a = mix(0.76, 0.94, smoothstep(0.0, 0.35, wBathT));`
       waterUniforms.uSunDir.value.copy(sunDir);
     }
     if (sunColor) {
-      waterUniforms.uSunColor.value.copy(sunColor);
+      waterUniforms.uSunColor.value.copy(sunColor).multiplyScalar(1 - gray * 0.85);
     }
-    waterEdgeMat.color.copy(cDeepNight).lerp(cDeepDay, dayFactor).multiplyScalar(0.9);
+    waterEdgeMat.color.copy(waterUniforms.uDeepColor.value).multiplyScalar(0.9);
     floorMat.color.copy(cFloorNight).lerp(cFloorDay, dayFactor);
     if (horizonColor) {
       floorMat.color.lerp(horizonColor, 0.45);

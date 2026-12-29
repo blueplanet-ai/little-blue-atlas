@@ -130,7 +130,7 @@ async function boot() {
     const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex);
     scene.add(pedestrians.group);
 
-    // 7. Museum Daylight, OSM Park Lawns, PMREM Reflections, Multi-Clustered Trees, Karl Fog & Winter Rain
+    // 7. Museum Daylight, OSM Park Lawns, PMREM Reflections, Multi-Clustered Trees, Karl Fog & Live Weather
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
       buildingIndex,
@@ -256,7 +256,7 @@ async function boot() {
 
       controller.update(dt);
       controller.getFocusTarget(focusTarget);
-      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor } = environment.updateEnvironment(
+      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor, gray, lamps } = environment.updateEnvironment(
         state.timeHours,
         dt,
         focusTarget,
@@ -267,14 +267,14 @@ async function boot() {
       // From far away the lit windows are too small to show, so open the lens a little at night
       const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1500) / 2500, 0, 1);
       renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.7);
-      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
-      buildings.updateNightLights(nightFactor);
+      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor, gray);
+      buildings.updateNightLights(lamps);
       landmarks.updateLandmarks(elapsed, nightFactor);
       ballpark.update(nightFactor);
       gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
       parrots.update(prefersCalm ? 0 : elapsed, nightFactor);
       whale.update(prefersCalm ? 0 : elapsed, dayFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor, state.timeHours);
+      transit.updateTransit(dt, state.trafficPlaying, lamps, state.timeHours);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update(dt);
