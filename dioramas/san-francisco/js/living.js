@@ -93,33 +93,57 @@ export function createGulls() {
   return { group, update };
 }
 
-/** Cars on both decks of the Bay Bridge: westbound (into the city) on top, eastbound below. */
-export function createBridgeTraffic(kit, mats) {
+/**
+ * Cars on Interstate 80: over the Bay Bridge and along the raised freeway to the slab edge.
+ * Westbound (into the city) uses the bridge's upper deck, eastbound the lower one.
+ */
+export function createBridgeTraffic(kit, mats, routes) {
   const west = latLonToXZ(...BAY_BRIDGE.west);
   const east = latLonToXZ(...BAY_BRIDGE.east);
-  const length = Math.hypot(east.x - west.x, east.z - west.z);
+  const span = Math.hypot(east.x - west.x, east.z - west.z);
+  const ux = (east.x - west.x) / span;
+  const uz = (east.z - west.z) / span;
   const group = new THREE.Group();
   group.name = 'BayBridgeTraffic';
-  group.position.set(west.x, 0, west.z);
-  group.rotation.y = Math.atan2(east.x - west.x, east.z - west.z);
 
-  const lanes = [-8.6, -4.3, 0, 4.3, 8.6];
+  // One line per deck, from the bridge's east end to the freeway's end, with the middle of three lanes at each point
+  const lines = [[routes.up, BAY_BRIDGE.upperDeckY + 1, 1], [routes.low, BAY_BRIDGE.lowerDeckY + 1, -1]].map(([route, top, dir]) => {
+    const pts = [];
+    for (let d = span; d > 0; d -= 20) pts.push({ x: west.x + ux * d, y: top, z: west.z + uz * d, rx: uz, rz: -ux, lanes: 5 });
+    // The mapped freeway starts with a short sidestep at the bridge, so cars steer to it over the first stretch instead
+    pts.push(...route.filter((r) => Math.hypot(r.x - west.x, r.z - west.z) > 25));
+    const rows = [];
+    let length = 0;
+    pts.forEach((p, i) => {
+      if (i) length += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y, p.z - pts[i - 1].z);
+      // Three lanes of cars, kept on the painted lanes as the road goes from five lanes to four and three
+      rows.push({ x: p.x, y: p.y, z: p.z, rx: p.rx, rz: p.rz, mid: p.lanes === 4 ? 1.75 : 0, at: length });
+    });
+    const eased = rows.map((_, i) => {
+      const near = rows.slice(Math.max(0, i - 3), i + 4);
+      return near.reduce((sum, r) => sum + r.mid, 0) / near.length;
+    });
+    rows.forEach((r, i) => { r.mid = eased[i]; });
+    return { rows, length, dir };
+  });
+
   const colors = [0xf4f5f6, 0x2f3b47, 0xb8bec4, 0xa8322c, 0x2c5f8a, 0xf2bc2e, 0x7d8790];
   const cars = [];
-  for (const [y, dir] of [[BAY_BRIDGE.upperDeckY + 1, -1], [BAY_BRIDGE.lowerDeckY + 1, 1]]) {
-    lanes.forEach((x, lane) => {
-      const perLane = Math.round(length / 72);
+  for (const line of lines) {
+    for (let lane = 0; lane < 3; lane++) {
+      const perLane = Math.round(line.length / 84);
       for (let k = 0; k < perLane; k++) {
         const n = cars.length;
         cars.push({
-          x, y, dir,
-          z: ((k + ((lane * 37 + k * 23) % 60) / 100) / perLane) * length,
+          line,
+          side: (lane - 1) * 3.5,
+          at: ((k + ((lane * 37 + k * 23) % 60) / 100) / perLane) * line.length,
           speed: 17 + ((lane * 3) % 5) * 1.3, // one speed per lane, so nobody drives through anybody
           tall: n % 6 === 4 ? 1.7 : 1.15,
           long: n % 6 === 4 ? 1.55 : 1.15,
         });
       }
-    });
+    }
   }
   const parts = [
     [kit.bodyGeo, mats.body], [kit.cabinGeo, mats.cabin], [kit.wheelGeo, mats.wheel],
@@ -131,19 +155,36 @@ export function createBridgeTraffic(kit, mats) {
   });
   const tint = new THREE.Color();
   cars.forEach((_, i) => parts[0].setColorAt(i, tint.setHex(colors[(i * 5 + (i >> 3)) % colors.length])));
-  // The cars never leave the span, so one fixed sphere is enough for culling
-  const bounds = new THREE.Sphere(new THREE.Vector3(0, BAY_BRIDGE.upperDeckY, length / 2), length / 2 + 20);
+  // The cars never leave the two lines, so one fixed sphere is enough for culling
+  const bounds = new THREE.Box3()
+    .setFromPoints(lines.flatMap((l) => l.rows.map((r) => new THREE.Vector3(r.x, r.y, r.z))))
+    .getBoundingSphere(new THREE.Sphere());
+  bounds.radius += 20;
   parts.forEach((inst) => { inst.boundingSphere = bounds; });
 
   const pose = new THREE.Object3D();
+  pose.rotation.order = 'YXZ';
   function update(dt) {
     cars.forEach((c, i) => {
-      c.z = (((c.z + c.dir * c.speed * dt) % length) + length) % length;
-      const westFade = THREE.MathUtils.smoothstep(c.z, 33, 54);
-      const eastFade = THREE.MathUtils.smoothstep(length - c.z, 4, 24);
-      const grow = westFade * eastFade;
-      pose.position.set(c.x, c.y, c.z);
-      pose.rotation.y = c.dir > 0 ? 0 : Math.PI;
+      const { rows, length, dir } = c.line;
+      c.at = (((c.at + dir * c.speed * dt) % length) + length) % length;
+      let lo = 0;
+      let hi = rows.length - 1;
+      while (hi - lo > 1) {
+        const m = (lo + hi) >> 1;
+        if (rows[m].at <= c.at) lo = m;
+        else hi = m;
+      }
+      const a = rows[lo];
+      const b = rows[hi];
+      const f = (c.at - a.at) / (b.at - a.at || 1);
+      const rx = a.rx + (b.rx - a.rx) * f;
+      const rz = a.rz + (b.rz - a.rz) * f;
+      const side = c.side + a.mid + (b.mid - a.mid) * f;
+      const grow = THREE.MathUtils.smoothstep(c.at, 4, 24) * THREE.MathUtils.smoothstep(length - c.at, 4, 24);
+      pose.position.set(a.x + (b.x - a.x) * f + rx * side, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f + rz * side);
+      pose.rotation.y = Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir);
+      pose.rotation.x = -Math.atan2((b.y - a.y) * dir, Math.hypot(b.x - a.x, b.z - a.z));
       pose.scale.set(1.15 * grow, c.tall * grow, c.long * grow);
       pose.updateMatrix();
       for (const inst of parts) inst.setMatrixAt(i, pose.matrix);

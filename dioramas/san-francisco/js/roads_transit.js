@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBridgeTraffic } from './living.js';
+import { buildFreeway } from './freeway.js';
 import { mergeStatic } from './batch.js';
 import { prefersCalm } from './device.js';
 import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
-import { createPolylinePath } from './spatial.js';
+import { clipToSlab, createPolylinePath } from './spatial.js';
 
 /**
  * High-detail OpenStreetMap road network + multi-mode SF transit:
@@ -14,7 +15,7 @@ import { createPolylinePath } from './spatial.js';
  * - Raised light-stone sidewalk aprons & rounded intersection hubs (zero corner gaps)
  * - Real OSM tram/cable-car rails, 2 Cable Cars, F-Market Streetcar, 4 Muni Buses, Bay Ferry & Sailboats
  */
-export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) {
+export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, { freewayData, buildingIndex } = {}) {
   const group = new THREE.Group();
   group.name = 'RoadsTransitGroup';
 
@@ -1670,10 +1671,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     const pArea = Math.abs(sa) * 0.5;
     if (pArea < 12.0 && !(pier.n && pArea >= 4.0)) continue;
 
-    const clamped = pts.map(([x, z]) => [
-      THREE.MathUtils.clamp(x, -maxX, maxX),
-      THREE.MathUtils.clamp(z, -maxZ, maxZ),
-    ]);
+    const clamped = clipToSlab(pts, maxX, maxZ);
+    if (clamped.length < 3) continue;
     const shape = new THREE.Shape();
     shape.moveTo(clamped[0][0], -clamped[0][1]);
     for (let i = 1; i < clamped.length; i++) {
@@ -2564,9 +2563,14 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null) 
     if (roofAccInst) group.add(roofAccInst);
   }
 
+  // Interstate 80, raised, from the Bay Bridge to the slab edge
+  const freeway = buildFreeway(freewayData, getElevation, { roadsData, buildingIndex });
+  group.add(freeway.group);
+  transitNightMats.push(...freeway.nightMats);
   const bridgeTraffic = createBridgeTraffic(
     { bodyGeo, cabinGeo, wheelGeo, headlightGeo, taillightGeo },
-    { body: bodyMat, cabin: cabinMat, wheel: wheelMat, headlight: headlightMat, taillight: taillightMat }
+    { body: bodyMat, cabin: cabinMat, wheel: wheelMat, headlight: headlightMat, taillight: taillightMat },
+    freeway.routes
   );
   group.add(bridgeTraffic.group);
 

@@ -107,3 +107,38 @@ Resolves the pre-existing Bay Bridge collision noted above by moving the West Sp
 
 - **Compressed page download** (`dioramas/san-francisco/` excluding `scripts/`, `README.md`, `HANDOFF.md`, Three.js, and fonts): **`3.53 MiB` (`3.70 MB` decimal) gzipped** (`6.11 MiB` / `6.40 MB` raw; limit `4.00 MB`).
 
+
+## Raised I-80, flicker and season views (Claude, 2026-12-29)
+
+### What changed
+- **Piers:** outlines that cross the slab edge are cut there (`clipToSlab` in `js/spatial.js`). They used to be squashed onto the edge, which pushed Pier 26 under the Bay Bridge tower.
+- **I-80:** `js/freeway.js` builds a raised road on columns from the bridge to the slab edge, with ramps and lamps, from `data/freeway.json` (made by `scripts/build_freeway.py`). Bridge cars drive the whole way. The bridge anchorage is open in the middle so both decks pass through.
+- **Buildings:** the strips 3164 and 3165 under the freeway have empty outlines, so indexes stay the same. 2982 is 7 m high instead of the default 13.5 m.
+- **Flicker:** the near plane follows the camera distance in the model view (`js/controls.js`). Walk, jetpack and rides keep 1.5 m up to 900 m height. The library's glass corner, Union Square's paving and overlapping mapped buildings no longer share planes.
+- **Seasons:** each theme in `APPEARANCES` has a `view` and the camera flies there. Everyday goes to 14:30 and the overview. Live weather keeps the real hour. Walkers, flyers and riders stay where they are.
+- **Fireworks:** more and larger sparks that fade later and skip tone mapping.
+
+### Checked (Chromium with software WebGL)
+- `node --check` on every file; `qa_geometry.py`: 0 failures. No console errors on any run.
+- Flicker scan, 81 views, near plane nudged and changed pixels counted: 50,617 before, 11,414 after (77% fewer). Union Square's ring and lawns were raised a little after that scan.
+- Bridge and freeway cars, 10 simulated minutes: no jumps except between the two ends, no sharp turns.
+- Cable car and ferry, 10 simulated minutes each from their own camera; walk, jetpack, tour, two share links, all six themes at desktop and 390 x 844; dark mode; Reduce Motion; 1,500 camera steps with labels.
+- Every landmark from its button view and from above, day and night. Freeway curves and the bridge end from above.
+- The home page and Paris load.
+
+### Not checked
+- Safari, a real phone, a real graphics card, frame rates. Rides from outside. Landmarks from low at their base.
+
+### Weak or simplified
+- Heights of the freeway are worked out from the bridge deck, the streets below and a 5% grade, not surveyed. Eastbound I-80 over Rincon Hill is at ground level in reality and is raised here, because the model's bridge deck is high.
+- Thin edges of far roofs still shimmer a little.
+- Traffic keeps moving with Reduce Motion on, as before.
+
+### Metrics
+| Opening view | Before | After |
+| --- | --- | --- |
+| Desktop 1440 x 900 | 1,034 calls, 2,630,850 tris | 1,044 calls, 2,674,939 tris |
+| Lite 390 x 844 | 1,034 calls, 2,047,650 tris | 1,044 calls, 2,091,739 tris |
+| Download, gzipped | 3.71 MB | 3.72 MB |
+
+The call and triangle limits were already exceeded before this change.

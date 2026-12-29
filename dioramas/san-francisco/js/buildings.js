@@ -447,7 +447,8 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
     const needsPierDeck = onPier || straddlesWater;
     const effectiveBase = needsPierDeck ? Math.max(baseElev, 2.40) : baseElev;
     const yBot = needsPierDeck ? Math.min(minElev - 1.5, 0.25) : minElev - 3.5;
-    const yTop = Math.max(effectiveBase + height, maxElev + Math.min(height, isKiosk ? 2.8 : 4.5));
+    // Neighbours differ by a few centimetres, so roofs and rims that overlap on the map never share one plane
+    const yTop = Math.max(effectiveBase + height, maxElev + Math.min(height, isKiosk ? 2.8 : 4.5)) + (i % 5) * 0.09;
     const parapetH = isKiosk ? 0.22 : (height >= 16 ? 1.15 : 0.65);
     const yRim = yTop + parapetH;
 
@@ -570,7 +571,7 @@ export function buildOSMBuildings(buildingsData, getElevation, illustratedAssets
         }
         if (foundCoplanar) {
           const winner = a.yTop > b.yTop + 0.2 ? a : (b.yTop > a.yTop + 0.2 ? b : (a.area >= b.area ? a : b));
-          winner.outset = Math.max(winner.outset, 0.22);
+          winner.outset = Math.max(winner.outset, 0.4);
         }
       }
     }

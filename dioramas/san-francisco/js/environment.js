@@ -513,7 +513,7 @@ void main() {
   const fwBursts = [];
   const fwPalette = [0xff3b3b, 0xffffff, 0x3b8eff, 0xffd24c];
   for (let b = 0; b < 6; b++) {
-    const pCount = 48;
+    const pCount = 110;
     const basePos = new Float32Array(pCount * 3);
     const dirs = new Float32Array(pCount * 3);
     for (let k = 0; k < pCount; k++) {
@@ -527,9 +527,10 @@ void main() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
     const mat = new THREE.PointsMaterial({
-      color: fwPalette[b % fwPalette.length],
+      color: new THREE.Color(fwPalette[b % fwPalette.length]).multiplyScalar(1.6),
       map: softDotTex,
-      size: 22.0,
+      size: 26.0,
+      toneMapped: false, // light sources: the night exposure would dull them
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
@@ -833,7 +834,7 @@ void main() {
           arr[k + 2] = fw.originZ + fw.dirs[k + 2] * expand;
         }
         fw.geo.attributes.position.needsUpdate = true;
-        fw.mat.opacity = Math.max(0, (1.0 - life) * (life < 0.08 ? life / 0.08 : 1.0));
+        fw.mat.opacity = Math.max(0, (1.0 - life * life) * (life < 0.08 ? life / 0.08 : 1.0));
       }
     }
 

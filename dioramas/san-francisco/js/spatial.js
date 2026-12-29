@@ -35,6 +35,27 @@ function pointInPoly(x, z, pts) {
   return inside;
 }
 
+/** Cuts an outline off where it leaves the slab. Moving the outer points onto the edge instead would bend its sides. */
+export function clipToSlab(pts, maxX, maxZ) {
+  let out = pts;
+  for (const [axis, sign, limit] of [[0, 1, maxX], [0, -1, maxX], [1, 1, maxZ], [1, -1, maxZ]]) {
+    const kept = [];
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length];
+      const b = out[i];
+      const inA = a[axis] * sign <= limit;
+      const inB = b[axis] * sign <= limit;
+      if (inA !== inB) {
+        const t = (sign * limit - a[axis]) / (b[axis] - a[axis]);
+        kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      if (inB) kept.push(b);
+    }
+    out = kept;
+  }
+  return out;
+}
+
 export function createRoadIndex(roadsData, inBounds = null) {
   const cellSize = 25;
   const grid = new Map();
