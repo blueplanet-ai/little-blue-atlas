@@ -24,7 +24,7 @@ Traffic follows working lights, and cars turn from street to street, so they onl
 - **Walk (`G`) and Jetpack (`J`)**: `WASD` or the on-screen pad to move, drag to look, `Shift` to go faster, `Space`/`E` up and `Q` down with the jetpack, `Esc` to return. Walkers stop at walls.
 - **Tour and rides**: landmark stories, the Powell-Hyde cable car (out by Jackson, back by Washington) and the bay ferry. Click any car, bus, streetcar or ferry to ride along.
 - **Look things up**: click a building for its name, address, year, height and use. Search (`/`) finds streets, landmarks, parks, piers, buildings and addresses.
-- **Scene**: Everyday, Lunar New Year, Pride, July 4, Fleet Week and Christmas (Pride and Fleet Week live in `js/themes.js` and load when first picked), the hour of the day, and live weather. On phones these are behind the Scene button.
+- **Scene**: Everyday, Lunar New Year, Pride, July 4, Fleet Week and Christmas (Pride and Fleet Week live in `js/themes.js` and load when first picked), the hour of the day, and the weather: live, or one of 12 simulated kinds such as snow or hail. On phones these are behind the Scene button.
 - **Share view** copies a link such as `#v=300,200,-300,0,20,0&t=20&s=christmas` (camera, hour, season).
 - **Sound** is off until turned on. Most of it is made in the browser (`js/sound.js`). It follows the view, theme, hour and weather: waves, wind, streets, rain, gulls, sea lions, horns and bells, fireworks on July 4 and at New Year, Fleet Week's jets, and the vehicle being ridden.
 

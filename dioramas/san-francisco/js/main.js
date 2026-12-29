@@ -256,7 +256,7 @@ async function boot() {
 
       controller.update(dt);
       controller.getFocusTarget(focusTarget);
-      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor, gray, lamps } = environment.updateEnvironment(
+      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor, gray, blow, lamps } = environment.updateEnvironment(
         state.timeHours,
         dt,
         focusTarget,
@@ -267,7 +267,7 @@ async function boot() {
       // From far away the lit windows are too small to show, so open the lens a little at night
       const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1500) / 2500, 0, 1);
       renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.7);
-      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor, gray);
+      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor, gray, blow);
       buildings.updateNightLights(lamps);
       landmarks.updateLandmarks(elapsed, nightFactor);
       ballpark.update(nightFactor);

@@ -4,9 +4,7 @@ import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
 import { initExplore } from './explore.js';
-import { readWeather } from './weather.js';
-
-const MPH = 0.44704; // in m/s
+import { createWeatherMenu } from './weather_menu.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -110,7 +108,7 @@ export function initUI(ctx) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
-    for (const el of [tourDrawer, ...explore?.elements ?? []]) {
+    for (const el of [tourDrawer, document.getElementById('weather-panel'), ...explore?.elements ?? []]) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
@@ -146,9 +144,6 @@ export function initUI(ctx) {
   const btnSpeed = document.getElementById('btn-speed');
   const btnTrafficPlay = document.getElementById('btn-traffic-play');
   const appearanceBtns = document.querySelectorAll('.appearance-btn');
-  const btnLiveWeather = document.getElementById('btn-live-weather');
-  const weatherIco = document.getElementById('weather-ico');
-  const weatherLabel = document.getElementById('weather-label');
 
   controller.bindTouchControls(
     document.getElementById('joystick-zone'),
@@ -611,9 +606,6 @@ export function initUI(ctx) {
     labelsLayer.classList.toggle('hidden', !state.showLabels);
   });
 
-  let liveWeatherActive = false;
-  let liveWeatherTimer = null;
-
   let appearance = 'normal';
   const themeNote = document.getElementById('theme-note');
   document.getElementById('btn-theme-note-close').addEventListener('click', () => themeNote.classList.add('hidden'));
@@ -642,7 +634,7 @@ export function initUI(ctx) {
       const id = btn.dataset.appearance;
       setAppearance(id);
       const { defaultHour, view } = APPEARANCES[id];
-      if (!liveWeatherActive) setHour(defaultHour);
+      if (!weather.isLive()) setHour(defaultHour);
       // Show the season's main sight. People who are walking, flying or riding stay where they are
       if (controller.getMode() !== 'model') return;
       if (!view) {
@@ -656,74 +648,24 @@ export function initUI(ctx) {
     });
   });
 
-  function getSFDecimalHour() {
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/Los_Angeles',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).formatToParts(new Date());
-      const hh = Number(parts.find((p) => p.type === 'hour')?.value || 12) % 24;
-      const mm = Number(parts.find((p) => p.type === 'minute')?.value || 0);
-      return hh + mm / 60;
-    } catch {
-      return state.timeHours;
-    }
-  }
-
-  async function fetchLiveSFWeather() {
-    try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=37.7955&longitude=-122.3937&current=temperature_2m,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,visibility&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FLos_Angeles';
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const cur = data?.current || {};
-      if (!liveWeatherActive) return; // turned off while the report was on its way
-      const weather = readWeather(cur, MPH);
-      environment.setLiveWeather(weather);
-      const now = `${weather.temperature}°F, ${weather.label.toLowerCase()}`;
-
-      const sfHour = getSFDecimalHour();
+  const weather = createWeatherMenu({
+    city: { name: 'San Francisco', lat: 37.7955, lon: -122.3937, timeZone: 'America/Los_Angeles', metric: false },
+    apply: environment.setLiveWeather,
+    onLiveHour(hour) {
       state.timePlaying = false;
       setIcon(btnTimePlay, 'play');
-      setHour(sfHour);
+      setHour(hour);
+    },
+    onChange: refreshHudRects,
+  });
 
-      setIcon(weatherIco, weather.ico);
-      if (weatherLabel) weatherLabel.textContent = now;
-      if (btnLiveWeather) {
-        btnLiveWeather.title = `San Francisco now: ${now}, wind ${Math.round(weather.windMs / MPH)} mph`;
-      }
-      refreshHudRects();
-    } catch {
-      if (!liveWeatherActive) return;
-      setIcon(weatherIco, 'partly');
-      if (weatherLabel) weatherLabel.textContent = 'Weather unavailable';
-      refreshHudRects();
-    }
-  }
-
-  if (btnLiveWeather) {
-    btnLiveWeather.addEventListener('click', () => {
-      liveWeatherActive = !liveWeatherActive;
-      btnLiveWeather.classList.toggle('active', liveWeatherActive);
-      btnLiveWeather.setAttribute('aria-pressed', String(liveWeatherActive));
-      if (liveWeatherActive) {
-        if (weatherLabel) weatherLabel.textContent = 'Loading…';
-        fetchLiveSFWeather();
-        liveWeatherTimer = setInterval(fetchLiveSFWeather, 10 * 60 * 1000);
-      } else {
-        if (liveWeatherTimer) {
-          clearInterval(liveWeatherTimer);
-          liveWeatherTimer = null;
-        }
-        environment.setLiveWeather(null);
-        setIcon(weatherIco, 'partly');
-        if (weatherLabel) weatherLabel.textContent = 'Live weather';
-        btnLiveWeather.title = "Match San Francisco's weather and time right now";
-        refreshHudRects();
-      }
-    });
+  // On phones the weather button is inside the Menu panel, so say here that the weather is not real
+  function noteSimulated() {
+    const simulated = compact.matches && weather.simulated();
+    if (!simulated) return;
+    document.getElementById('theme-note-name').textContent = `${simulated.name}.`;
+    document.getElementById('theme-note-text').textContent = simulated.note;
+    themeNote.classList.remove('hidden');
   }
 
   function formatTime(h) {
@@ -774,7 +716,10 @@ export function initUI(ctx) {
   const scenePanel = document.getElementById('scene-panel');
   const btnScene = document.getElementById('btn-scene');
   function setScenePanel(open) {
+    const wasOpen = scenePanel.classList.contains('open');
     scenePanel.classList.toggle('open', open);
+    if (compact.matches) weather.close();
+    if (wasOpen && !open) noteSimulated();
     if (open) explore.close();
     btnScene.setAttribute('aria-expanded', String(open));
     if (open) {
@@ -832,7 +777,7 @@ export function initUI(ctx) {
   }
 
   document.getElementById('btn-share').addEventListener('click', async () => {
-    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance });
+    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance, weather: weather.simulated()?.id });
     window.history.replaceState(null, '', url);
     if (isTouch && navigator.share) {
       navigator.share({ title: 'San Francisco in 3D', url }).catch(() => { /* closed without sharing */ });
@@ -854,10 +799,14 @@ export function initUI(ctx) {
     setIcon(btnSound, on ? 'sound' : 'mute');
   });
 
-  function applySharedView({ camera: view, hour, appearance: season }) {
+  function applySharedView({ camera: view, hour, appearance: season, weather: simulated }) {
     if (season) setAppearance(season);
     if (hour !== null) setHour(hour);
     else if (season) setHour(APPEARANCES[season].defaultHour);
+    if (simulated) {
+      weather.pick(simulated);
+      noteSimulated();
+    }
     if (view) {
       controller.restoreCameraSnapshot(view, 0.01);
       updateActiveBar(null);
@@ -915,6 +864,7 @@ export function initUI(ctx) {
       helpModal.classList.add('hidden');
       themeNote.classList.add('hidden');
       setScenePanel(false);
+      weather.close();
       explore.close();
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') {

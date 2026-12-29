@@ -754,6 +754,7 @@ export function addPier39WaterfrontApproach({
   const frondMat = new THREE.MeshStandardMaterial({ color: 0x3b7236, roughness: 0.82, side: THREE.DoubleSide });
   const palmTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.3, 8.6, 6), trunkMat, palmSpots.length);
   const palmCrowns = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 1.9, 7), frondMat, palmSpots.length);
+  palmCrowns.name = 'PlazaTreeCrowns'; // weather.js finds it by this name
   palmSpots.forEach(([px, pz], idx) => {
     const sc = 0.85 + (idx % 3) * 0.15;
     dummy.rotation.set(0, idx * 1.1, 0);

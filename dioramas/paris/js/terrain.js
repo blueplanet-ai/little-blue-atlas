@@ -413,6 +413,7 @@ export function buildTerrain(terrainData, context = {}) {
   capGeo.rotateX(Math.PI / 2);
   const capMesh = new THREE.Mesh(capGeo, new THREE.MeshStandardMaterial({ color: 0x221d1b, roughness: 0.95 }));
   capMesh.position.y = plinthBottomY;
+  capMesh.name = 'PlinthCap';
   group.add(capMesh);
 
   const waterEdgeMat = new THREE.MeshStandardMaterial({

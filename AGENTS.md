@@ -29,10 +29,11 @@ A Python script in `scripts/` downloads map data once and saves small files in `
 
 **Live weather is part of every city.** It changes the sky, light, ground and water, not only the label on the button. To add it to a new city:
 
-- Copy `js/weather.js` from Paris unchanged. It is the same file in every city, so a fix goes into all of them.
+- Copy `js/weather.js` and `js/weather_menu.js` from Paris unchanged. They are the same files in every city, so a fix goes into all of them. The menu's HTML, CSS and icons are the same too, and `ui.js` gives it the city's name, place, time zone and units.
 - Copy the parts of `environment.js`, `main.js`, `terrain.js` (`updateWater`), `ui.js` and `sound.js` that Paris's `HANDOFF.md` lists under "Live weather you can see".
-- Write the city's own `SOAKS` list in `environment.js`: the names of its street, pavement, roof, lawn and tree meshes. A surface that is not listed stays dry in the rain and dark in the snow.
-- Check drizzle, rain, storm, fog and snow, by day and at night, from the opening view and from low in the streets. Also check that everything goes back to normal when the button is off.
+- Write the city's own `SOAKS` list in `environment.js`: the names of its street, pavement, roof and lawn meshes. A surface that is not listed stays dry in the rain; snow and ice still settle on it where it faces up. Give every mesh of tree crowns a name that ends in `TreeCrowns`, so trees turn white and sway. Name the stand under the model `PlinthCap`, `EarthStrataSkirt` and `StudioFloor`, so it stays clean, and keep the water at 0.65 m.
+- Weather that is not real must always say "Simulated", also on phones and in share links.
+- Pick every weather in the menu, by day and at night, from the opening view and from low in the streets. Also check that everything goes back to normal with "Usual sky".
 
 ## Faults that have happened here. Don't repeat them.
 

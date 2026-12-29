@@ -386,6 +386,7 @@ diffuseColor.rgb *= mix(0.76, 1.0, gAO);`
     capGeo,
     new THREE.MeshStandardMaterial({ color: 0x221d1b, roughness: 0.95 })
   );
+  capMesh.name = 'PlinthCap';
   capMesh.position.set(midX, plinthBottomY, midZ);
   group.add(capMesh);
 
@@ -443,6 +444,7 @@ diffuseColor.a *= 1.0 - smoothstep(3300.0, 8200.0, fDist);`
   };
   const studioFloor = new THREE.Mesh(floorGeo, floorMat);
   studioFloor.position.set(midX, plinthBottomY - 0.4, midZ);
+  studioFloor.name = 'StudioFloor';
   studioFloor.receiveShadow = true;
   studioFloor.renderOrder = -1;
   group.add(studioFloor);
@@ -473,6 +475,7 @@ diffuseColor.a *= 1.0 - smoothstep(3300.0, 8200.0, fDist);`
     uSunDir: { value: new THREE.Vector3(0.45, 0.72, 0.52).normalize() },
     uSunColor: { value: new THREE.Color(0xfff4df) },
     uDayFactor: { value: 1.0 },
+    uBlow: { value: 0 }, // whitecaps in strong wind
   };
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -492,6 +495,7 @@ diffuseColor.a *= 1.0 - smoothstep(3300.0, 8200.0, fDist);`
     shader.uniforms.uSunDir = waterUniforms.uSunDir;
     shader.uniforms.uSunColor = waterUniforms.uSunColor;
     shader.uniforms.uDayFactor = waterUniforms.uDayFactor;
+    shader.uniforms.uBlow = waterUniforms.uBlow;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -536,8 +540,15 @@ uniform vec3 uSkyColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uDayFactor;
+uniform float uBlow;
 varying vec3 vWaterWorldPos;
-varying vec2 vWaterMapUV;`
+varying vec2 vWaterMapUV;
+float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float wNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`
       )
       .replace(
         '#include <color_fragment>',
@@ -562,6 +573,13 @@ float wFoamNoise = texture2D(uRippleMap, vWaterWorldPos.xz * 0.045 + vec2(uTime 
 float wWaveLap = 0.5 + 0.5 * sin(wFoamD * 1.15 - uTime * 2.1 + wFoamNoise * 4.5);
 float wFoamMask = (1.0 - smoothstep(0.5, 9.5, wFoamD)) * (0.35 + 0.65 * wWaveLap) * (0.55 + 0.45 * wFoamNoise);
 wBase = mix(wBase, vec3(0.86, 0.93, 0.96) * (0.35 + 0.65 * uDayFactor), wFoamMask * 0.50);
+if (uBlow > 0.01) {
+  // Short crests that drift downwind and break up
+  vec2 wCapUv = wRotXZ * vec2(0.09, 0.26) + vec2(-uTime * 0.12, uTime * 0.05);
+  float wCap = wNoise(wCapUv) * 0.6 + wNoise(wCapUv * 2.7 + uTime * 0.1) * 0.25 + wNoise(wRotXZ * 0.006) * 0.15;
+  wCap = smoothstep(0.69, 0.82, wCap) * smoothstep(0.05, 0.3, wBathT) * smoothstep(3200.0, 500.0, wCamDist);
+  wBase = mix(wBase, vec3(0.88, 0.93, 0.95) * (0.3 + 0.7 * uDayFactor), wCap * uBlow * 0.75);
+}
 float wNight = 1.0 - uDayFactor;
 float wShoreGlowBand = (1.0 - smoothstep(2.0, 26.0, wFoamD)) * smoothstep(0.0, 0.08, wBathT + 0.02);
 float wRipSparkle = 0.55 + 0.45 * sin(vWaterWorldPos.x * 0.22 + wN.x * 16.0 + uTime * 2.2) * cos(vWaterWorldPos.z * 0.22 + wN.z * 16.0 - uTime * 1.8);
@@ -581,7 +599,8 @@ diffuseColor.a = mix(0.76, 0.94, smoothstep(0.0, 0.35, wBathT));`
   group.add(waterMesh);
 
   /** `gray` 0 to 1 takes the blue out of the bay under a closed cloud cover. */
-  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null, gray = 0) {
+  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null, gray = 0, blow = 0) {
+    waterUniforms.uBlow.value = blow;
     waterUniforms.uTime.value = elapsed;
     waterUniforms.uDayFactor.value = dayFactor;
     waterUniforms.uShallowColor.value.copy(cShallowDay).lerp(cShallowGray, gray).lerp(cShallowNight, 1 - dayFactor);

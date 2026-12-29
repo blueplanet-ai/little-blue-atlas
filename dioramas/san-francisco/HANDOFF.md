@@ -278,3 +278,14 @@ The call and triangle limits were already exceeded before this change.
 
 ### Not checked
 - Safari, a real phone, a real graphics card, frame rates. A real rainy report: the reports were made up. How the thunder sounds to an ear.
+
+## Weather menu and rare weather (Claude, 2026-12-29)
+- **`js/weather_menu.js` (new, the same in every city):** the weather button opens a panel with Live weather, Usual sky and 12 simulated kinds. `SIMULATED` holds made-up Open-Meteo reports that go through `readWeather()`, so real and simulated weather look alike. Simulated weather keeps the chosen hour. It is named on the button, in the panel, and on phones in the note at the top once the menu closes. Share links carry it as `w=`.
+- **New in `js/weather.js`, for live reports too:** hail (codes 96 and 99), freezing rain and drizzle (56, 57, 66, 67) with icy ground, blizzard (heavy snow with wind from 13 m/s) and windy dry days (from 11 m/s) with leaves and swaying trees. `FALLING` holds what is in the air. `createWetGround()` now also puts snow and ice on everything solid that faces up, such as landmark roofs, boats and cars, and leaves the bottom of the water alone.
+- **Trees** are found by mesh names that end in `TreeCrowns`, no longer through `SOAKS`.
+- Thunderstorms no longer bring a bright fog bank.
+- **Checked** (Chromium, software WebGL, made-up reports): the menu at 1440 x 900, 390 x 844 and 844 x 390, in dark mode; live, a failed report, quick changes, share links; Reduce Motion (nothing moves); 1,500 moving frames through every weather with labels; each ride, walk mode and jetpack in a blizzard; all six themes in snow, hail and wind; lite. `qa_geometry.py`: 0 failures.
+- **Not checked:** Safari, a real phone, a real graphics card, frame rates, how hail and wind sound.
+- **Weak:** hail does not bounce and has no sound of its own beyond louder rain. The shadows of swaying trees stand still.
+- **Bay:** strong wind draws whitecaps (`uBlow` in `terrain.js`).
+- **Opening view:** 1,054 calls and 2,979,956 triangles, at most 1,056 and 2,997,980 in snow or hail. The code is about 3 KB larger, gzipped.

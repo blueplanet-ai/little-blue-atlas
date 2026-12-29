@@ -255,6 +255,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     const frondGeo = new THREE.ConeGeometry(1.0, 3.8, 4);
     const frondMat = new THREE.MeshStandardMaterial({ color: 0x4b8744, roughness: 0.82, side: THREE.DoubleSide });
     const frondInst = new THREE.InstancedMesh(frondGeo, frondMat, placedPalms.length * 7);
+    frondInst.name = 'EmbarcaderoTreeCrowns'; // weather.js finds it by this name
 
     const dummy = new THREE.Object3D();
     let fIdx = 0;
