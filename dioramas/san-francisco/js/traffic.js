@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { fromEdge } from './slab.js';
 
 /**
  * Traffic lights and the vehicles that obey them.
@@ -113,7 +113,7 @@ export function createTraffic() {
   function turnBack(from, to) {
     const end = locate(from, from.length, {});
     const start = locate(to, 0, {});
-    if (fromEdge(end) < EDGE || Math.hypot(end.x - start.x, end.z - start.z) > 45) return;
+    if (edgeGap(end) < EDGE || Math.hypot(end.x - start.x, end.z - start.z) > 45) return;
     from.back = addLink(from, from.length, to, 0, 4);
     from.fadeOut = false;
     to.fadeIn = false;
@@ -136,7 +136,7 @@ export function createTraffic() {
     return out;
   }
 
-  const fromEdge = (p) => Math.min(WORLD_WIDTH / 2 - Math.abs(p.x), WORLD_DEPTH / 2 - Math.abs(p.z));
+  const edgeGap = (p) => fromEdge(p.x, p.z);
 
   function addVehicle(lane, s, { speed, half = 2.4, car = false, onEnd = null }) {
     const v = { lane, s, speed, v: speed * 0.6, half, wide: car ? 1 : 1.65, car, onEnd, on: true, show: 1, x: 0, z: 0, ux: 0, uz: 1, waited: 0, turn: null, kept: false };
@@ -225,7 +225,7 @@ export function createTraffic() {
       if (!lane.share) continue;
       for (const isEnd of [true, false]) {
         const tip = lane.samples[isEnd ? lane.samples.length - 1 : 0];
-        if (fromEdge(tip) < EDGE) continue;
+        if (edgeGap(tip) < EDGE) continue;
         const nearest = new Map();
         for (const o of around(tip.x, tip.z)) {
           if (o.lane === lane || !o.lane.share) continue;
@@ -257,8 +257,8 @@ export function createTraffic() {
     // Leave out turns into streets with no way on, until every turn that is left leads somewhere
     for (const lane of lanes) {
       lane.turns.sort((p, q) => p.at - q.at);
-      lane.fadeIn &&= !lane.share || fromEdge(lane.samples[0]) < EDGE;
-      lane.fadeOut &&= !lane.share || fromEdge(lane.samples[lane.samples.length - 1]) < EDGE;
+      lane.fadeIn &&= !lane.share || edgeGap(lane.samples[0]) < EDGE;
+      lane.fadeOut &&= !lane.share || edgeGap(lane.samples[lane.samples.length - 1]) < EDGE;
     }
     for (let changed = true; changed;) {
       changed = false;

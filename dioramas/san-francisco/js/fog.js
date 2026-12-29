@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { SLAB } from './slab.js';
 import { isLite, prefersCalm } from './device.js';
 
 /**
@@ -27,7 +27,8 @@ const fragmentShader = /* glsl */ `
   uniform float uDensity;
   uniform vec3 uColor;
   uniform vec3 uShade;
-  uniform vec2 uHalf;
+  uniform vec2 uMin;
+  uniform vec2 uMax;
   varying vec3 vPos;
   varying float vLevel;
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -46,7 +47,7 @@ const fragmentShader = /* glsl */ `
     float body = smoothstep(0.0, 620.0, edge);
     // Ragged towards the top
     float cover = body * smoothstep(0.24 + vLevel * 0.34, 0.6 + vLevel * 0.22, n + body * 0.16);
-    vec2 rim = uHalf - abs(vPos.xz);
+    vec2 rim = min(vPos.xz - uMin, uMax - vPos.xz);
     cover *= smoothstep(0.0, 40.0, min(rim.x, rim.y));
     // Thin out round the camera, so a view from the street or a low flight is never blank
     cover *= smoothstep(40.0, 420.0, distance(cameraPosition, vPos));
@@ -66,12 +67,11 @@ export function createFogBank() {
   const positions = [];
   const levels = [];
   const index = [];
-  const hx = WORLD_WIDTH / 2 - 3;
-  const hz = WORLD_DEPTH / 2 - 3;
+  const [x0, x1, z0, z1] = [SLAB.minX + 3, SLAB.maxX - 3, SLAB.minZ + 3, SLAB.maxZ - 3];
   for (let i = 0; i < LAYERS; i++) {
     const level = i / (LAYERS - 1);
     const y = LOW + (HIGH - LOW) * level;
-    positions.push(-hx, y, -hz, hx, y, -hz, hx, y, hz, -hx, y, hz);
+    positions.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1);
     levels.push(level, level, level, level);
     index.push(...[0, 2, 1, 0, 3, 2].map((k) => k + i * 4));
   }
@@ -85,7 +85,8 @@ export function createFogBank() {
     uDensity: { value: 0 },
     uColor: { value: new THREE.Color() },
     uShade: { value: new THREE.Color() },
-    uHalf: { value: new THREE.Vector2(hx, hz) },
+    uMin: { value: new THREE.Vector2(x0, z0) },
+    uMax: { value: new THREE.Vector2(x1, z1) },
   };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   mesh.name = 'FogBank';
@@ -100,7 +101,7 @@ export function createFogBank() {
     mesh.visible = amount > 0.02;
     if (!mesh.visible) return;
     uniforms.uTime.value = prefersCalm ? 0 : elapsed;
-    uniforms.uFront.value = THREE.MathUtils.lerp(-hx - 500, 900, amount);
+    uniforms.uFront.value = THREE.MathUtils.lerp(x0 - 500, 900, amount);
     uniforms.uDensity.value = (isLite ? 0.42 : 0.26) * THREE.MathUtils.smoothstep(amount, 0, 0.35);
     uniforms.uColor.value.copy(night).lerp(white, dayFactor).lerp(horizon, 0.18);
     uniforms.uShade.value.copy(uniforms.uColor.value).lerp(horizon, 0.45).multiplyScalar(0.92);

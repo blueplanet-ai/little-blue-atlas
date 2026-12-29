@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { LANDMARKS, WORLD_DEPTH, WORLD_WIDTH, latLonToXZ } from './config.js';
+import { BAY_BRIDGE, LANDMARKS, latLonToXZ } from './config.js';
+import { fromEdge } from './slab.js';
 import { isTouch } from './device.js';
 
 /**
@@ -45,7 +46,16 @@ export function initExplore({
   const btnSearch = document.getElementById('btn-search');
 
   const list3D = buildingsData.buildings;
-  const spots = LANDMARKS.map((lm, i) => ({ ...latLonToXZ(lm.lat, lm.lon), lm, i, reach: lm.id === 'pier-39' ? 190 : lm.id === 'bay-bridge' ? 260 : lm.id === 'oracle-park' ? 150 : 60 }));
+  const spots = LANDMARKS.map((lm, i) => ({ ...latLonToXZ(lm.lat, lm.lon), lm, i, reach: lm.id === 'pier-39' ? 190 : lm.id === 'oracle-park' ? 150 : 60 }));
+
+  const [deckA, deckB] = [BAY_BRIDGE.west, BAY_BRIDGE.east].map(([lat, lon]) => latLonToXZ(lat, lon));
+  /** From a point to a landmark; the bridge is long, so it is measured to its deck. */
+  function gapTo(s, p) {
+    if (s.lm.id !== 'bay-bridge') return Math.hypot(s.x - p.x, s.z - p.z);
+    const [dx, dz] = [deckB.x - deckA.x, deckB.z - deckA.z];
+    const t = THREE.MathUtils.clamp(((p.x - deckA.x) * dx + (p.z - deckA.z) * dz) / (dx * dx + dz * dz), 0, 1);
+    return Math.hypot(deckA.x + dx * t - p.x, deckA.z + dz * t - p.z);
+  }
 
   let info = null;
   let infoAsked = null;
@@ -277,7 +287,7 @@ export function initExplore({
     const index = buildingAt(hit.point, raycaster.ray.direction, !onLandmark);
     if (!onLandmark) return index >= 0 ? showBuilding(index) : closeCard();
     const near = spots
-      .map((s) => ({ s, d: Math.hypot(s.x - hit.point.x, s.z - hit.point.z) }))
+      .map((s) => ({ s, d: gapTo(s, hit.point) }))
       .filter(({ s, d }) => d < s.reach)
       .sort((a, b) => a.d - b.d)[0];
     if (index >= 0 && list3D[index].n && near?.s.lm.id !== 'pier-39') return showBuilding(index);
@@ -339,7 +349,7 @@ export function initExplore({
 
   // Buildings that overhang the edge of the model are not built, so search leaves them out
   const offEdge = (index) =>
-    !buildings.extents.has(index) && list3D[index].p.some(([x, z]) => Math.abs(x) > WORLD_WIDTH / 2 - 2.5 || Math.abs(z) > WORLD_DEPTH / 2 - 2.5);
+    !buildings.extents.has(index) && list3D[index].p.some(([x, z]) => fromEdge(x, z) < 2.5);
 
   const goToBuilding = (index) => {
     const ring = list3D[index].p;
