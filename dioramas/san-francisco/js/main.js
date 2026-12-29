@@ -4,6 +4,9 @@ import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
+import { BALLPARK_OUTLINE, createBallpark } from './ballpark.js';
+import { createSaintMarys } from './cathedral.js';
+import { buildLots } from './lots.js';
 import { buildStreetDetails } from './street_details.js';
 import { buildRoadsAndTransit } from './roads_transit.js';
 import { buildPedestrians } from './pedestrians.js';
@@ -45,12 +48,13 @@ async function fetchJSON(path) {
 async function boot() {
   try {
     setProgress(25, 'Unpacking the map…');
-    const [terrainData, buildingsData, roadsData, parksData, freewayData, illustratedAssets] = await Promise.all([
+    const [terrainData, buildingsData, roadsData, parksData, freewayData, lotsData, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/osm_buildings.json'),
       fetchJSON('./data/osm_roads.json'),
       fetchJSON('./data/osm_parks.json'),
       fetchJSON('./data/freeway.json'),
+      fetchJSON('./data/lots.json'),
       preloadIllustratedTextures(),
     ]);
 
@@ -79,7 +83,7 @@ async function boot() {
     const roadIndex = createRoadIndex(roadsData, inBounds);
     // The freeway is raised (freeway.js), so it is no longer a street. The index above still keeps trees and people off its line
     for (const road of roadsData.roads) if (road.f) road.p = [];
-    const buildingIndex = createBuildingIndex(buildingsData, inBounds);
+    const buildingIndex = createBuildingIndex({ buildings: [...buildingsData.buildings, { p: BALLPARK_OUTLINE }] }, inBounds);
     const pierIndex = createPierIndex(roadsData, inBounds);
 
     // 1. Watertight Terrain, Earth-Strata Skirt Plinth & San Francisco Bay (GPU waves)
@@ -96,6 +100,8 @@ async function boot() {
     setProgress(78, 'Placing the landmarks…');
     await yieldFrame();
     const landmarks = buildLandmarks(terrain.getElevation, roadsData, buildingIndex);
+    const ballpark = createBallpark(terrain.getElevation);
+    landmarks.group.add(ballpark.group, createSaintMarys(terrain.getElevation));
     scene.add(landmarks.group);
 
     // 4. Multi-Mode SF Transit (Cable Cars, F-Market Streetcar, Muni Buses, Ferry, Sailboats & Traffic)
@@ -103,6 +109,7 @@ async function boot() {
     await yieldFrame();
     const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, { freewayData, buildingIndex });
     scene.add(transit.group);
+    scene.add(buildLots(lotsData, terrain.getElevation, { roadIndex, buildingIndex, pierIndex }).group);
 
     // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any
     const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals);
@@ -256,6 +263,7 @@ async function boot() {
       terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);
+      ballpark.update(nightFactor);
       streetDetails.updateStreetDetails(elapsed);
       gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
       transit.updateTransit(dt, state.trafficPlaying, nightFactor);
