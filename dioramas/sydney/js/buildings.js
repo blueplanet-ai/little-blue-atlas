@@ -14,6 +14,9 @@ export const LANDMARK_EXCLUSIONS = [
   // 3. Circular Quay (station viaduct + 1845 Customs House; keeps AMP & Gateway)
   { x0: -255, x1: -75, z0: 200, z1: 252 },
   { x0: -178, x1: -124, z0: 292, z1: 345 },
+  // 4. The Rocks (OPT b[324]/b[341] + Campbell's Stores b[2513])
+  { x0: -265, x1: -194, z0: -215, z1: -42 },
+  { x0: -338, x1: -274, z0: -290, z1: -196 },
 ];
 
 function isExcluded(cx, cz) {
