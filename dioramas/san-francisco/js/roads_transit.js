@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBridgeTraffic } from './living.js';
 import { buildFreeway } from './freeway.js';
+import { createTraffic, trafficDemand } from './traffic.js';
 import { mergeStatic } from './batch.js';
 import { prefersCalm } from './device.js';
 import { CABLE_CAR_TERMINALS, FERRY_WAYPOINTS, WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
@@ -32,6 +33,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   const adaRampGeoms = [];
   const redCurbGeoms = [];
   const signalPlacements = [];
+  const traffic = createTraffic();
   const transitNightMats = [];
 
   // Pass 1: Junction graph quantized to 2.5 m grid (distinguishes true intersections vs bends)
@@ -1207,6 +1209,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       const cx1 = node.x + leg.ux * d0, cz1 = node.z + leg.uz * d0;
       const cx2 = node.x + leg.ux * d1, cz2 = node.z + leg.uz * d1;
       pushDrapedAsymQuad(cwBuckets[bucketKey], cx1, cz1, cx2, cz2, rx, rz, leftW, rightW, 0.58, 0, 1);
+      traffic.addStopLine({ x: cx2, z: cz2, ux: leg.ux, uz: leg.uz });
 
       // Yellow ADA Tactile Curb Ramp Pads on sidewalk corners flanking continental crosswalks
       for (const side of rampSides) {
@@ -1254,13 +1257,14 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
         ) {
           const inX = -side * rx;
           const inZ = -side * rz;
-          const isNS = Math.abs(leg.uz) > Math.abs(leg.ux);
           signalPlacements.push({
             x: sx,
             y: roadYAt(sx, sz, 0.34),
             z: sz,
             yaw: Math.atan2(-inZ, inX),
-            isGreen: isNS,
+            node,
+            ux: leg.ux,
+            uz: leg.uz,
           });
           signalCountForNode++;
         }
@@ -1334,32 +1338,13 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     poleGeo.translate(0, 3.4, 0);
     const armGeo = new THREE.BoxGeometry(4.6, 0.14, 0.14);
     armGeo.translate(2.3, 6.45, 0);
-    const headGeo = new THREE.BoxGeometry(0.46, 0.92, 0.46);
-    headGeo.translate(2.9, 6.1, 0);
+    const headGeo = new THREE.BoxGeometry(0.72, 1.95, 0.4);
+    headGeo.translate(2.9, 5.9, 0);
     const sigFrameParts = [poleGeo, armGeo, headGeo].map((g) => (g.index ? g.toNonIndexed() : g));
     const sigFrameGeo = mergeGeometries(sigFrameParts, false);
     sigFrameParts.forEach((g) => g.dispose());
 
     const sigFrameMat = new THREE.MeshStandardMaterial({ color: 0x2e363e, roughness: 0.5, metalness: 0.55 });
-    const sigGreenMat = new THREE.MeshStandardMaterial({
-      color: 0x22d964,
-      emissive: 0x1ee666,
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    });
-    const sigRedMat = new THREE.MeshStandardMaterial({
-      color: 0xe63228,
-      emissive: 0xf03026,
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    });
-    transitNightMats.push(
-      { mat: sigGreenMat, base: 0.7, max: 2.0 },
-      { mat: sigRedMat, base: 0.7, max: 2.0 }
-    );
-
-    const greenSigs = signalPlacements.filter((s) => s.isGreen);
-    const redSigs = signalPlacements.filter((s) => !s.isGreen);
     const sigFrameInst = new THREE.InstancedMesh(sigFrameGeo, sigFrameMat, signalPlacements.length);
     const sigDummy = new THREE.Object3D();
     signalPlacements.forEach((s, i) => {
@@ -1371,31 +1356,14 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     });
     group.add(sigFrameInst);
 
-    const lensGeo = new THREE.SphereGeometry(0.18, 6, 6);
-    if (greenSigs.length > 0) {
-      const gInst = new THREE.InstancedMesh(lensGeo, sigGreenMat, greenSigs.length);
-      greenSigs.forEach((s, i) => {
-        sigDummy.position.set(s.x, s.y, s.z);
-        sigDummy.rotation.set(0, s.yaw, 0);
-        sigDummy.translateX(2.9);
-        sigDummy.translateY(5.88);
-        sigDummy.updateMatrix();
-        gInst.setMatrixAt(i, sigDummy.matrix);
-      });
-      group.add(gInst);
-    }
-    if (redSigs.length > 0) {
-      const rInst = new THREE.InstancedMesh(lensGeo, sigRedMat, redSigs.length);
-      redSigs.forEach((s, i) => {
-        sigDummy.position.set(s.x, s.y, s.z);
-        sigDummy.rotation.set(0, s.yaw, 0);
-        sigDummy.translateX(2.9);
-        sigDummy.translateY(6.32);
-        sigDummy.updateMatrix();
-        rInst.setMatrixAt(i, sigDummy.matrix);
-      });
-      group.add(rInst);
-    }
+    // Red, yellow and green on both faces; traffic.js lights them
+    signalPlacements.forEach((s) => {
+      sigDummy.position.set(s.x, s.y, s.z);
+      sigDummy.rotation.set(0, s.yaw, 0);
+      sigDummy.updateMatrix();
+      const lens = (y) => [-0.2, 0.2].map((z) => new THREE.Vector3(2.9, y, z).applyMatrix4(sigDummy.matrix));
+      traffic.addHead({ x: s.node.x, z: s.node.z, ux: s.ux, uz: s.uz, lamps: { red: lens(6.5), yellow: lens(5.9), green: lens(5.3) } });
+    });
   }
 
   // Merge 5 Asphalt Road Tiers with crisp procedural lane-marked textures (3 = Van Ness BRT, 4 = Split Mid-Market)
@@ -2222,7 +2190,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
           } else if (isMuni) {
             off = laneSlot === 0 ? 3.25 : 5.00;
           } else if (width >= 10.5) {
-            off = laneSlot === 0 ? width * 0.14 : width * 0.34;
+            off = laneSlot === 0 ? width * 0.13 : width * 0.37;
           } else {
             off = Math.max(1.95, width * 0.24);
           }
@@ -2445,7 +2413,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   const vanColors = [0xf4f6f8, 0x2a5482, 0x5e422f];
   const carSpecs = [];
 
-  for (let rIdx = 0; rIdx < trafficRoutes.length && carSpecs.length < 340; rIdx++) {
+  for (let rIdx = 0; rIdx < trafficRoutes.length && carSpecs.length < 460; rIdx++) {
     const rObj = trafficRoutes[rIdx];
     const dirs = rObj.oneWayOnly ? [1] : [1, -1];
     // Baked split corridors carry exact per-vertex right-hand lane centerlines;
@@ -2457,24 +2425,24 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       : rObj.isMuni
       ? [3.25]
       : rObj.roadWidth >= 10.5
-      ? [rObj.roadWidth * 0.14, rObj.roadWidth * 0.34]
+      ? [rObj.roadWidth * 0.13, rObj.roadWidth * 0.37]
       : [Math.max(1.95, rObj.roadWidth * 0.24)];
     for (const dir of dirs) {
       for (let lIdx = 0; lIdx < laneOffsets.length; lIdx++) {
-        if (carSpecs.length >= 340) break;
+        if (carSpecs.length >= 460) break;
         const laneOffset = laneOffsets[lIdx];
         const laneSpeedMps = 13.5 + ((rIdx * 3 + (dir > 0 ? 0 : 1) + lIdx * 2) % 5) * 1.0;
-        const carsInLane = Math.max(1, Math.min(8, Math.round(rObj.length / 320)));
+        const carsInLane = Math.max(1, Math.min(11, Math.round(rObj.length / 235)));
         const phase = ((rIdx * 0.37 + (dir > 0 ? 0.0 : 0.5) + lIdx * 0.23) % 1);
-        for (let c = 0; c < carsInLane && carSpecs.length < 340; c++) {
+        const lane = traffic.addLane({
+          curve: rObj.curve, length: rObj.length, dir, offset: laneOffset, cars: carsInLane, isMarket: rObj.name === 'market street',
+        });
+        for (let c = 0; c < carsInLane && carSpecs.length < 460; c++) {
           carSpecs.push({
-            route: rObj.curve,
-            length: rObj.length,
-            laneOffset,
+            lane,
+            at: ((phase + c / carsInLane) % 1.0) * rObj.length,
             asphaltLift: rObj.asphaltLift,
-            t: (phase + c / carsInLane) % 1.0,
-            dir,
-            speed: laneSpeedMps / rObj.length,
+            speed: laneSpeedMps,
             isMarket: rObj.name === 'market street',
           });
         }
@@ -2521,7 +2489,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     const spec = carSpecs[i];
     const mod = i % 20;
     let sx = 1.0, sy = 0.94, sz = 1.0;
-    let hex = sedanColors[i % sedanColors.length];
+    let hex = sedanColors[(i * 5 + (i >> 3) * 3) % sedanColors.length];
     let roofHex = null;
 
     if (mod >= 10 && mod < 15) {
@@ -2542,6 +2510,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     bodyInst.setColorAt(i, new THREE.Color(hex));
     carMeta.push({
       ...spec,
+      vehicle: traffic.addVehicle(spec.lane, spec.at, { speed: spec.speed, half: 2.36 * sz, car: true }),
       sx, sy, sz,
       roofSlot: roofHex !== null ? roofAccIndices.length : -1,
     });
@@ -2578,15 +2547,37 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   const tmpPos = new THREE.Vector3();
   const tmpNext = new THREE.Vector3();
   const tmpFwd = new THREE.Vector3();
-  let cableT = 0.15, cableLeg = cableOutbound;
-  let caliT = 0.45, caliDir = 1;
-  let fMarketT = 0.35, fMarketDir = 1;
-  let fMarket2T = 0.82;
+  // Cable cars, streetcars and buses keep to the lights as well
+  const railLane = (path, dir = 1, offset = 0) => traffic.addLane({ curve: path.curve, length: path.length, dir, offset });
+  // Powell–Hyde turns round at each end and heads back along the other leg
+  const cableLanes = [railLane(cableOutbound), railLane(cableInbound)];
+  const cableRide = traffic.addVehicle(cableLanes[0], cableOutbound.length * 0.15, {
+    speed: 10,
+    half: 6.5,
+    onEnd: (v) => traffic.moveTo(v, cableLanes[v.lane === cableLanes[0] ? 1 : 0], 6),
+  });
+  // California Street cars change direction at the end of the line
+  const caliLanes = [railLane(caliPath), railLane(caliPath, -1)];
+  const caliRide = traffic.addVehicle(caliLanes[0], caliPath.length * 0.45, {
+    speed: 10,
+    half: 6.5,
+    onEnd: (v) => traffic.moveTo(v, caliLanes[v.lane === caliLanes[0] ? 1 : 0], 6),
+  });
+  const streetcarRide = traffic.addVehicle(railLane(embarcaderoPath, 1, 2.4), embarcaderoPath.length * 0.35, { speed: 12, half: 7.5 });
+  const streetcar2Ride = traffic.addVehicle(railLane(embarcaderoPath, -1, 2.4), embarcaderoPath.length * 0.18, { speed: 12, half: 7.5 });
+  const busLanes = new Map();
+  for (const bus of muniBuses) {
+    const key = `${bus.length},${bus.dir},${bus.laneOffset}`;
+    if (!busLanes.has(key)) busLanes.set(key, railLane(bus, bus.dir, bus.laneOffset));
+    const lane = busLanes.get(key);
+    bus.ride = traffic.addVehicle(lane, (bus.dir > 0 ? bus.t : 1 - bus.t) * bus.length, { speed: bus.speedMps, half: 8.4 * bus.mesh.scale.z });
+  }
   let ferryT = 0.05;
   let ferry2T = 0.42;
   let jetT = 0.22;
   let strobeClock = 0;
   let hasInitialized = false;
+  let shownDemand = -1;
   let paradeClosed = false;
   let closureDirty = false;
   // Market Street parade axis from Beale (866, 146) to 8th (-699, 1705)
@@ -2603,6 +2594,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     if (next === paradeClosed) return;
     paradeClosed = next;
     closureDirty = true;
+    traffic.setMarketClosed(paradeClosed);
     for (const b of muniBuses) {
       if (b.isMarket) b.mesh.visible = !paradeClosed;
     }
@@ -2641,7 +2633,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     }
   }
 
-  function updateTransit(dt, playing, nightFactor = 0) {
+  function updateTransit(dt, playing, nightFactor = 0, hour = 14.5) {
     // Dynamic automotive headlights, taillights & transit cabin illumination at dusk/night
     headlightMat.emissiveIntensity = 0.35 + nightFactor * 2.4;
     taillightMat.emissiveIntensity = 0.45 + nightFactor * 2.1;
@@ -2652,42 +2644,30 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     const strobeOn = Math.sin(strobeClock * 9.0) > 0.72;
     strobeMat.emissiveIntensity = strobeOn ? 2.6 : 0.25;
 
-    if (!playing && hasInitialized && !closureDirty) return;
+    // With traffic paused, a new hour still changes how many cars are out
+    const demand = Math.round(trafficDemand(hour) * 20);
+    if (!playing && hasInitialized && !closureDirty && demand === shownDemand) return;
+    traffic.update(dt, playing, hour);
+    shownDemand = demand;
     hasInitialized = true;
     closureDirty = false;
 
     if (playing) {
-      cableT += dt * 10.0 / cableLeg.length;
-      if (cableT >= 0.99) {
-        // Turntable: head back along the other leg
-        cableT = 0.01;
-        cableLeg = cableLeg === cableOutbound ? cableInbound : cableOutbound;
-      }
-
-      caliT += (dt * 10.0 / caliPath.length) * caliDir;
-      if (caliT >= 0.99) { caliT = 0.99; caliDir = -1; }
-      else if (caliT <= 0.01) { caliT = 0.01; caliDir = 1; }
-
-      fMarketT = (fMarketT + (dt * 12.0 / embarcaderoPath.length) * fMarketDir + 1.0) % 1.0;
-      fMarket2T = (fMarket2T + (dt * 12.0 / embarcaderoPath.length) * -1 + 1.0) % 1.0;
-
       ferryT = (ferryT + dt * 0.011) % 1;
       ferry2T = (ferry2T + dt * 0.0085) % 1;
       jetT = (jetT + dt * 0.018) % 1;
     }
 
-    stepAlong(cableLeg.curve, cableCar, cableT, 1, 0.55, 0);
-    stepAlong(caliPath.curve, caliCar, caliT, caliDir, 0.55, 0);
+    const follow = (ride, mesh, lift, edgeLength = 0) => {
+      const { lane } = ride;
+      stepAlong(lane.curve, mesh, traffic.tOf(lane, ride.s), lane.dir, lift, lane.offset, edgeLength);
+    };
+    follow(cableRide, cableCar, 0.55);
+    follow(caliRide, caliCar, 0.55);
     // Keep F-Market PCC streetcars & Muni buses strictly inside the red Muni transit lanes
-    stepAlong(embarcaderoPath.curve, streetcar, fMarketT, fMarketDir, 0.55, 2.4, embarcaderoPath.length);
-    stepAlong(embarcaderoPath.curve, streetcar2, fMarket2T, -1, 0.55, 2.4, embarcaderoPath.length);
-
-    for (const b of muniBuses) {
-      if (playing) {
-        b.t = (b.t + (dt * b.speedMps / b.length) * b.dir + 1.0) % 1.0;
-      }
-      stepAlong(b.curve, b.mesh, b.t, b.dir, 0.54, b.laneOffset ?? 2.6, b.length);
-    }
+    follow(streetcarRide, streetcar, 0.55, embarcaderoPath.length);
+    follow(streetcar2Ride, streetcar2, 0.55, embarcaderoPath.length);
+    for (const b of muniBuses) follow(b.ride, b.mesh, 0.54, b.length);
 
     ferryCurve.getPointAt(ferryT, tmpPos);
     ferryCurve.getPointAt((ferryT + 0.01) % 1, tmpNext);
@@ -2715,7 +2695,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     }
 
     if (playing) {
-      bridgeTraffic.update(dt);
+      bridgeTraffic.update(dt, trafficDemand(hour));
       for (const s of prefersCalm ? [] : mooredShips) {
         s.mesh.position.y = s.baseY + Math.sin(strobeClock * 0.85 + s.phase) * 0.075;
         s.mesh.rotation.z = Math.sin(strobeClock * 0.68 + s.phase * 1.7) * 0.015;
@@ -2725,25 +2705,10 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
     // Update realistic multi-part instanced SF vehicles: constant direction, exact road deck, smooth edge fade
     for (let i = 0; i < carCount; i++) {
       const m = carMeta[i];
-      if (playing) {
-        m.t = (m.t + dt * m.speed * m.dir + 1.0) % 1.0;
-      }
-      m.route.getSegmentHeadingAt(m.t, m.dir, tmpPos, tmpNext);
-
-      // Compute heading & lane offset (+laneOffset right on two-way roads, outer lane on Muni corridors)
-      tmpFwd.subVectors(tmpNext, tmpPos);
-      tmpFwd.y = 0;
-      const fLen = tmpFwd.length();
-      if (fLen > 0.001) {
-        tmpFwd.divideScalar(fLen);
-      } else {
-        tmpFwd.set(0, 0, 1);
-      }
-      const rx = -tmpFwd.z * m.laneOffset;
-      const rz = tmpFwd.x * m.laneOffset;
-
-      const cx = tmpPos.x + rx;
-      const cz = tmpPos.z + rz;
+      const { vehicle, lane } = m;
+      const cx = vehicle.x;
+      const cz = vehicle.z;
+      tmpFwd.set(vehicle.ux, 0, vehicle.uz);
       const fx = cx + tmpFwd.x * 2.1;
       const fz = cz + tmpFwd.z * 2.1;
       const bx = cx - tmpFwd.x * 2.1;
@@ -2754,8 +2719,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
       const yBack = roadYAt(bx, bz, m.asphaltLift);
       const yMid = (yFront + yBack) * 0.5;
 
-      const distFromEnd = Math.min(m.t, 1 - m.t) * m.length;
-      let edgeScale = THREE.MathUtils.smoothstep(distFromEnd, 0, 26);
+      const distFromEnd = Math.min(vehicle.s, lane.length - vehicle.s);
+      let edgeScale = vehicle.on ? THREE.MathUtils.smoothstep(distFromEnd, 0, 26) * vehicle.show : 0;
 
       if (paradeClosed) {
         const along = (cx - paradeStartX) * paradeUx + (cz - paradeStartZ) * paradeUz;
@@ -2805,8 +2770,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, roadIndex = null, 
   ]);
   mergeStatic(group, movers);
   movers.forEach((mover) => mergeStatic(mover));
+  group.add(traffic.group);
 
-  return { group, cableCar, ferry, updateTransit, setAppearance, signals: signalPlacements, islandAnchors: fMarketIslandAnchors };
+  return { group, cableCar, ferry, updateTransit, setAppearance, traffic, signals: signalPlacements, islandAnchors: fMarketIslandAnchors };
 }
 
 /**

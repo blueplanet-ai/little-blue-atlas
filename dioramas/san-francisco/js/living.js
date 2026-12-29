@@ -141,6 +141,8 @@ export function createBridgeTraffic(kit, mats, routes) {
           speed: 17 + ((lane * 3) % 5) * 1.3, // one speed per lane, so nobody drives through anybody
           tall: n % 6 === 4 ? 1.7 : 1.15,
           long: n % 6 === 4 ? 1.55 : 1.15,
+          rank: ((n * 61) % 97) / 97, // the busier the hour, the more of them are out
+          show: 1,
         });
       }
     }
@@ -164,7 +166,7 @@ export function createBridgeTraffic(kit, mats, routes) {
 
   const pose = new THREE.Object3D();
   pose.rotation.order = 'YXZ';
-  function update(dt) {
+  function update(dt, demand = 1) {
     cars.forEach((c, i) => {
       const { rows, length, dir } = c.line;
       c.at = (((c.at + dir * c.speed * dt) % length) + length) % length;
@@ -181,7 +183,8 @@ export function createBridgeTraffic(kit, mats, routes) {
       const rx = a.rx + (b.rx - a.rx) * f;
       const rz = a.rz + (b.rz - a.rz) * f;
       const side = c.side + a.mid + (b.mid - a.mid) * f;
-      const grow = THREE.MathUtils.smoothstep(c.at, 4, 24) * THREE.MathUtils.smoothstep(length - c.at, 4, 24);
+      c.show = THREE.MathUtils.clamp(c.show + (c.rank < demand ? 1 : -1) * (dt || 1) * 1.2, 0, 1);
+      const grow = c.show * THREE.MathUtils.smoothstep(c.at, 4, 24) * THREE.MathUtils.smoothstep(length - c.at, 4, 24);
       pose.position.set(a.x + (b.x - a.x) * f + rx * side, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f + rz * side);
       pose.rotation.y = Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir);
       pose.rotation.x = -Math.atan2((b.y - a.y) * dir, Math.hypot(b.x - a.x, b.z - a.z));

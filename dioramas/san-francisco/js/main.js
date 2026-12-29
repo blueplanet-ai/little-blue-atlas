@@ -105,7 +105,7 @@ async function boot() {
     scene.add(transit.group);
 
     // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any
-    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals);
+    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals, transit.traffic);
     scene.add(streetDetails.group);
 
     // Seagulls over the waterfront
@@ -256,9 +256,8 @@ async function boot() {
       terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);
-      streetDetails.updateStreetDetails(elapsed);
       gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor);
+      transit.updateTransit(dt, state.trafficPlaying, nightFactor, state.timeHours);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();
