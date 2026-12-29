@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_CAMERA, APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { DEFAULT_CAMERA, APPEARANCES, MAP, latLonToXZ } from './config.js';
 
 /**
  * Built-in Visual QA Harness (?qa=1 or ?qa=1&shot=embarcadero&clean=1&hour=22.5&season=fog):
@@ -38,14 +38,14 @@ export const QA_SHOTS = [
   {
     id: 'bay_bridge_edge',
     label: '5. Bay Bridge East Edge',
-    latLon: [37.7889, -122.3877],
-    camOffset: [-220, 195, 250],
+    latLon: [37.7980, -122.3782],
+    camOffset: [-260, 195, 330],
   },
   {
     id: 'slab_corner',
     label: '6. Slab Edge & Plinth',
-    target: [WORLD_WIDTH * 0.36, -15, -WORLD_DEPTH * 0.36],
-    cam: [WORLD_WIDTH * 0.72, 460, -WORLD_DEPTH * 0.72],
+    target: [MAP.maxX - 500, -15, MAP.minZ + 580],
+    cam: [MAP.maxX + 780, 460, MAP.minZ - 910],
   },
 ];
 
@@ -396,12 +396,10 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
   debugGroup.name = 'QADebugOverlay';
   debugGroup.visible = false;
 
-  const hw = WORLD_WIDTH / 2;
-  const hd = WORLD_DEPTH / 2;
-  const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(WORLD_WIDTH, 160, WORLD_DEPTH));
+  const boxGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(MAP.width, 160, MAP.depth));
   const boxMat = new THREE.LineBasicMaterial({ color: 0x00e5ff });
   const slabBox = new THREE.LineSegments(boxGeo, boxMat);
-  slabBox.position.set(0, -10, 0);
+  slabBox.position.set(MAP.midX, -10, MAP.midZ);
   debugGroup.add(slabBox);
   scene.add(debugGroup);
 

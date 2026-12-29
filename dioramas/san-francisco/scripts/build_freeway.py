@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
+# The land part of the map. The sea strips north and east of it hold no freeway but the bridge
 S, N, W, E = 37.7754, 37.8128, -122.4270, -122.3865
 LAT0, LON0 = (S + N) / 2, (W + E) / 2
 M_LAT = 111320.0
@@ -45,8 +46,8 @@ def load_terrain():
     gx, gz, h = t["grid_x"], t["grid_z"], t["heights"]
 
     def ground(x, z):
-        u = max(0.0, min(gx - 1.0001, (x / t["width_m"] + 0.5) * (gx - 1)))
-        v = max(0.0, min(gz - 1.0001, (z / t["depth_m"] + 0.5) * (gz - 1)))
+        u = max(0.0, min(gx - 1.0001, (x - t["min_x"]) / t["width_m"] * (gx - 1)))
+        v = max(0.0, min(gz - 1.0001, (z - t["min_z"]) / t["depth_m"] * (gz - 1)))
         i, j = int(u), int(v)
         f, g = u - i, v - j
         top = h[j * gx + i] * (1 - f) + h[j * gx + i + 1] * f

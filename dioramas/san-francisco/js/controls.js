@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { prefersCalm } from './device.js';
-import { OVERVIEW, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { OVERVIEW, MAP, clampX, clampZ, inMap } from './config.js';
 
 /**
  * Unified camera controller supporting:
@@ -16,9 +16,9 @@ export function createCameraController(camera, domElement, getElevation, raycast
   const DEFAULT_CAM = new THREE.Vector3();
 
   const slabCorners = [];
-  for (const sx of [-0.5, 0.5]) {
-    for (const sz of [-0.5, 0.5]) {
-      for (const y of [-98, 90]) slabCorners.push(new THREE.Vector3(sx * WORLD_WIDTH, y, sz * WORLD_DEPTH));
+  for (const x of [MAP.minX, MAP.maxX]) {
+    for (const z of [MAP.minZ, MAP.maxZ]) {
+      for (const y of [-98, 90]) slabCorners.push(new THREE.Vector3(x, y, z));
     }
   }
 
@@ -193,11 +193,11 @@ export function createCameraController(camera, domElement, getElevation, raycast
       pitch = startPitch;
 
       let tx = opts.dropToTarget
-        ? THREE.MathUtils.clamp(orbit.target.x, -WORLD_WIDTH * 0.44, WORLD_WIDTH * 0.44)
-        : THREE.MathUtils.clamp(camera.position.x, -WORLD_WIDTH * 0.44, WORLD_WIDTH * 0.44);
+        ? clampX(orbit.target.x, 220)
+        : clampX(camera.position.x, 220);
       let tz = opts.dropToTarget
-        ? THREE.MathUtils.clamp(orbit.target.z, -WORLD_DEPTH * 0.44, WORLD_DEPTH * 0.44)
-        : THREE.MathUtils.clamp(camera.position.z, -WORLD_DEPTH * 0.44, WORLD_DEPTH * 0.44);
+        ? clampZ(orbit.target.z, 220)
+        : clampZ(camera.position.z, 220);
       if (mode === 'walk') {
         ({ x: tx, z: tz } = findStandingSpot(tx, tz));
         yaw = openHeading(tx, tz);
@@ -428,10 +428,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
     const dx = (tmpFwd.x * forwardFactor + tmpRight.x * rightFactor) * step;
     const dz = (tmpFwd.z * forwardFactor + tmpRight.z * rightFactor) * step;
 
-    const halfW = WORLD_WIDTH * 0.48;
-    const halfD = WORLD_DEPTH * 0.48;
-    const newTx = THREE.MathUtils.clamp(orbit.target.x + dx, -halfW, halfW);
-    const newTz = THREE.MathUtils.clamp(orbit.target.z + dz, -halfD, halfD);
+    const newTx = clampX(orbit.target.x + dx, 75);
+    const newTz = clampZ(orbit.target.z + dz, 75);
     const adx = newTx - orbit.target.x;
     const adz = newTz - orbit.target.z;
 
@@ -671,8 +669,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
       right.set(Math.cos(yaw), 0, -Math.sin(yaw));
 
-      const halfW = WORLD_WIDTH * 0.46;
-      const halfD = WORLD_DEPTH * 0.46;
+      const edge = 150; // how close to the slab edge walkers and flyers may go
 
       if (mode === 'walk') {
         // A brisk jog, or a bike with Shift. Slide along walls instead of passing through them
@@ -682,8 +679,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
         const wasBlocked = blocked(camera.position.x, camera.position.z);
         if (wasBlocked || !blocked(nx, camera.position.z)) camera.position.x = nx;
         if (wasBlocked || !blocked(camera.position.x, nz)) camera.position.z = nz;
-        camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
-        camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
+        camera.position.x = clampX(camera.position.x, edge);
+        camera.position.z = clampZ(camera.position.z, edge);
         const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
         camera.position.y = THREE.MathUtils.lerp(camera.position.y, groundY + EYE_HEIGHT, Math.min(1, dt * 10));
       } else {
@@ -704,7 +701,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
         camera.position.addScaledVector(jetVel, dt);
 
         // Smoothly steer inward when auto-cruising near the diorama boundary
-        if (!userSteering && (Math.abs(camera.position.x) > halfW * 0.84 || Math.abs(camera.position.z) > halfD * 0.84)) {
+        if (!userSteering && !inMap(camera.position.x, camera.position.z, 405)) {
           const desiredYaw = Math.atan2(camera.position.x, camera.position.z);
           let diff = desiredYaw - yaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
@@ -712,8 +709,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
           yaw += THREE.MathUtils.clamp(diff, -0.45 * dt, 0.45 * dt);
         }
 
-        camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
-        camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
+        camera.position.x = clampX(camera.position.x, edge);
+        camera.position.z = clampZ(camera.position.z, edge);
         const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
         camera.position.y = THREE.MathUtils.clamp(camera.position.y, groundY + 12.0, 900);
       }
@@ -722,6 +719,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       tmpDesired.copy(followTarget.position).add(tmpWorldOff);
       tmpDesired.y = Math.max(tmpDesired.y, getElevation(tmpDesired.x, tmpDesired.z) + 8);
       camera.position.lerp(tmpDesired, Math.min(1, dt * 4.2));
+      camera.position.y = Math.max(camera.position.y, getElevation(camera.position.x, camera.position.z) + 3);
       tmpLookAt.copy(followTarget.position);
       tmpLookAt.y += 6;
       camera.lookAt(tmpLookAt);
@@ -736,8 +734,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
     if (flyState) {
       groundLift = 0;
     } else {
-      const dx = THREE.MathUtils.clamp(target.x, -WORLD_WIDTH * 0.48, WORLD_WIDTH * 0.48) - target.x;
-      const dz = THREE.MathUtils.clamp(target.z, -WORLD_DEPTH * 0.48, WORLD_DEPTH * 0.48) - target.z;
+      const dx = clampX(target.x, 75) - target.x;
+      const dz = clampZ(target.z, 75) - target.z;
       // Up close the circled point rides over the hills. From far away that would only nudge the view
       const near = THREE.MathUtils.clamp((2600 - pos.distanceTo(target)) / 2000, 0, 1);
       const restY = target.y - groundLift;

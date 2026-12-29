@@ -1,26 +1,28 @@
 // Shared geographic projection & Northeast San Francisco landmarks
-export const BBOX = {
-  south: 37.7754,
-  north: 37.8128,
-  west: -122.4270,
-  east: -122.3865,
-};
-
-export const CENTER = {
-  lat: (BBOX.south + BBOX.north) / 2,
-  lon: (BBOX.west + BBOX.east) / 2,
-};
+// The point where x = 0 and z = 0. Every position in the model is measured from it, so it must never move.
+export const CENTER = { lat: 37.7941, lon: -122.40675 };
 
 const M_PER_DEG_LAT = 111320.0;
 const M_PER_DEG_LON = 111320.0 * Math.cos((CENTER.lat * Math.PI) / 180);
 
-export const WORLD_WIDTH = (BBOX.east - BBOX.west) * M_PER_DEG_LON; // ~3563 m
-export const WORLD_DEPTH = (BBOX.north - BBOX.south) * M_PER_DEG_LAT; // ~4163 m
+// Edges of the slab in metres, the same as in data/terrain.json. The slab reaches further north and east
+// than south and west, so its middle is not at x = 0, z = 0.
+export const MAP = { minX: -1781.35, maxX: 2672.03, minZ: -2990.95, maxZ: 2081.7 };
+MAP.width = MAP.maxX - MAP.minX;
+MAP.depth = MAP.maxZ - MAP.minZ;
+MAP.midX = (MAP.minX + MAP.maxX) / 2;
+MAP.midZ = (MAP.minZ + MAP.maxZ) / 2;
+
+/** Is this point on the slab, at least `margin` metres from its edge? */
+export const inMap = (x, z, margin = 0) =>
+  x >= MAP.minX + margin && x <= MAP.maxX - margin && z >= MAP.minZ + margin && z <= MAP.maxZ - margin;
+export const clampX = (x, margin = 0) => Math.min(MAP.maxX - margin, Math.max(MAP.minX + margin, x));
+export const clampZ = (z, margin = 0) => Math.min(MAP.maxZ - margin, Math.max(MAP.minZ + margin, z));
 
 // Overview: the whole slab seen from over the Bay, the same angle as the pictures on the home page.
 // controls.js sets the distance so the slab fits the window.
 export const OVERVIEW = {
-  target: [330, -20, -330],
+  target: [775, -20, -785],
   direction: [0.62, 0.52, -0.62],
 };
 
@@ -55,8 +57,9 @@ export function latLonToXZ(lat, lon) {
 // Shared by the model (landmarks.js / pier39.js) and the people walking on it (pedestrians.js).
 export const PIER39_DECK = { bearing: 0.3009, baseY: 2.2, top: 1.05, halfWidth: 28, south: 136, north: -168 };
 
-// Bay Bridge west span: where it meets each end, and the centre height of its two road decks
-export const BAY_BRIDGE = { west: [37.78648, -122.39037], east: [37.7899, -122.3867], upperDeckY: 58, lowerDeckY: 48.5 };
+// Bay Bridge west span: where it leaves the city and where the slab edge cuts it, and the centre height of its two road decks.
+// The line runs through the real towers and the centre anchorage
+export const BAY_BRIDGE = { west: [37.78648, -122.39037], east: [37.79942, -122.37656], upperDeckY: 58, lowerDeckY: 48.5 };
 
 export const LANDMARKS = [
   {
@@ -95,11 +98,11 @@ export const LANDMARKS = [
     id: 'bay-bridge',
     name: 'Bay Bridge (West Span)',
     subtitle: 'Embarcadero & Rincon Hill',
-    lat: 37.7886,
-    lon: -122.3881,
+    lat: 37.79317,
+    lon: -122.38323,
     labelHeight: 155,
     aimHeight: 70,
-    camOffset: [160, 225, 430],
+    camOffset: [-190, 270, -960],
     desc: 'Twin suspension spans linking Rincon Hill to Yerba Buena Island, carrying double-deck traffic above the Bay with shimmering evening cable lights.',
   },
   {
@@ -387,7 +390,6 @@ export const SEASONS = {
     parkColor: 0x6ba654,
     treePalette: [0x589b44, 0x6db04d, 0x3d7d43, 0x7cb856, 0xeca0ba],
     sunIntensityMul: 1.05,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
   },
   fog: {
@@ -397,7 +399,6 @@ export const SEASONS = {
     parkColor: 0x5c8b58,
     treePalette: [0x4c7c48, 0x5c8b52, 0x356442, 0x6b945c, 0xd8a8b8],
     sunIntensityMul: 0.72,
-    karlOpacity: 0.55,
     rainIntensity: 0.0,
   },
   golden: {
@@ -407,7 +408,6 @@ export const SEASONS = {
     parkColor: 0x869a4a,
     treePalette: [0x6e9140, 0xd8963a, 0xc76632, 0xe2b646, 0xb84a2d],
     sunIntensityMul: 1.15,
-    karlOpacity: 0.08,
     rainIntensity: 0.0,
   },
   winter: {
@@ -417,7 +417,6 @@ export const SEASONS = {
     parkColor: 0x4b7752,
     treePalette: [0x3d6d46, 0x4b7b52, 0x2d543c, 0x5d825e, 0x8ea396],
     sunIntensityMul: 0.65,
-    karlOpacity: 0.2,
     rainIntensity: 1.0,
   },
 };
@@ -431,7 +430,6 @@ export const APPEARANCES = {
     parkColor: 0x6ba654,
     treePalette: [0x589b44, 0x6db04d, 0x3d7d43, 0x7cb856, 0xeca0ba],
     sunIntensityMul: 1.05,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
     fireworks: false,
@@ -486,7 +484,6 @@ export const APPEARANCES = {
     parkColor: 0x5c8b4e,
     treePalette: [0x4c8542, 0x5c9649, 0x346438, 0xd8463e, 0xf2b844],
     sunIntensityMul: 1.0,
-    karlOpacity: 0.04,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
     fireworks: false,
@@ -542,7 +539,6 @@ export const APPEARANCES = {
     parkColor: 0x62a34c,
     treePalette: [0x4f943e, 0x64aa48, 0x38783c, 0x74b550, 0x569c46],
     sunIntensityMul: 1.08,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
     fireworks: false,
@@ -597,7 +593,6 @@ export const APPEARANCES = {
     parkColor: 0x548b48,
     treePalette: [0x4c8a42, 0x5ea04c, 0x386d3e, 0x6ba852, 0xe8a0b2],
     sunIntensityMul: 1.0,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
     fireworks: true,
@@ -653,7 +648,6 @@ export const APPEARANCES = {
     parkColor: 0x869a4a,
     treePalette: [0x5d8c42, 0x769a44, 0x45753e, 0x8ea246, 0xc29e44],
     sunIntensityMul: 1.14,
-    karlOpacity: 0.0,
     rainIntensity: 0.0,
     snowIntensity: 0.0,
     fireworks: false,
@@ -702,13 +696,13 @@ export const APPEARANCES = {
   },
   christmas: {
     name: 'Christmas',
+    note: 'The tree at Pier 39 is lit. Move the time to midnight for the New Year fireworks off the Ferry Building.',
     defaultHour: 20.5,
     view: { target: [-307, 21, -1747], position: [-212, 78, -1532] }, // The tree at Pier 39
     fogDensity: 0.00018,
     parkColor: 0x416e48,
     treePalette: [0x2d5e3b, 0x3b6f47, 0x244c32, 0x4b7b52, 0x35643c],
     sunIntensityMul: 0.88,
-    karlOpacity: 0.08,
     rainIntensity: 0.45,
     snowIntensity: 0.0,
     fireworks: false,

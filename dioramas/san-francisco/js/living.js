@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BAY_BRIDGE, latLonToXZ } from './config.js';
 
-/** Small moving extras: gulls over the waterfront, traffic on the Bay Bridge, and soft halos round night lights. */
+/** Small moving extras: gulls over the waterfront, Telegraph Hill's parrots, a whale in the bay, traffic on the Bay Bridge, and soft halos round night lights. */
 
 const FLOCKS = [
   { lat: 37.8102, lon: -122.4108, radius: 62, height: 34, count: 14 }, // Pier 39 and K-Dock
@@ -11,10 +11,12 @@ const FLOCKS = [
   { lat: 37.7962, lon: -122.3922, radius: 64, height: 40, count: 11 }, // Ferry Building
 ];
 
-function createGullGeometries() {
-  const white = [0.97, 0.97, 0.95];
-  const grey = [0.62, 0.67, 0.72];
-  const dark = [0.16, 0.17, 0.2];
+// The green, red-headed parrots that live wild on Telegraph Hill
+const PARROTS = [{ lat: 37.8021, lon: -122.4049, radius: 74, height: 96, count: 16 }];
+const GULL_COLORS = { body: [0.97, 0.97, 0.95], wing: [0.62, 0.67, 0.72], tip: [0.16, 0.17, 0.2], beak: [0.95, 0.68, 0.2] };
+const PARROT_COLORS = { body: [0.16, 0.62, 0.16], wing: [0.2, 0.68, 0.2], tip: [0.1, 0.42, 0.3], beak: [0.93, 0.82, 0.66], head: [0.85, 0.1, 0.08] };
+
+function createBirdGeometries({ body: main, wing: grey, tip: dark, beak: beakColor, head = main }) {
   const tint = (geo, colorAt) => {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
@@ -37,7 +39,7 @@ function createGullGeometries() {
     return tint(geo, (x) => (Math.abs(x) > 2 ? dark : grey));
   };
   return {
-    body: mergeGeometries([tint(body, () => white), tint(beak, () => [0.95, 0.68, 0.2])]),
+    body: mergeGeometries([tint(body, (x, z) => (z > 0.45 ? head : main)), tint(beak, () => beakColor)]),
     left: wing(1),
     right: wing(-1),
   };
@@ -45,9 +47,16 @@ function createGullGeometries() {
 
 /** Flocks gliding in loose circles, with a few wing beats now and then. They settle for the night. */
 export function createGulls() {
+  return createFlocks('Seagulls', FLOCKS, GULL_COLORS);
+}
+export function createParrots() {
+  return createFlocks('Parrots', PARROTS, PARROT_COLORS, { quick: 2.1, size: 0.72 });
+}
+
+function createFlocks(name, flocks, colors, { quick = 1, size = 1 } = {}) {
   const group = new THREE.Group();
-  group.name = 'Seagulls';
-  const birds = FLOCKS.flatMap((flock, f) => {
+  group.name = name;
+  const birds = flocks.flatMap((flock, f) => {
     const { x, z } = latLonToXZ(flock.lat, flock.lon);
     return Array.from({ length: flock.count }, (_, k) => ({
       cx: x + Math.sin(k * 2.4) * 18,
@@ -58,7 +67,7 @@ export function createGulls() {
       phase: f * 1.7 + k * 2.399,
     }));
   });
-  const geo = createGullGeometries();
+  const geo = createBirdGeometries(colors);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
   const [bodies, lefts, rights] = [geo.body, geo.left, geo.right].map((g) => {
     const inst = new THREE.InstancedMesh(g, mat, birds.length);
@@ -69,6 +78,7 @@ export function createGulls() {
 
   const bird = new THREE.Object3D();
   bird.rotation.order = 'YXZ';
+  bird.scale.setScalar(size);
   const wingRoll = new THREE.Matrix4();
   const wingMatrix = new THREE.Matrix4();
 
@@ -76,20 +86,106 @@ export function createGulls() {
     group.visible = nightFactor < 0.7;
     if (!group.visible) return;
     birds.forEach((b, i) => {
-      const a = b.phase + t * b.turn;
+      const a = b.phase + t * b.turn * quick;
       const dir = Math.sign(b.turn);
       bird.position.set(b.cx + Math.sin(a) * b.radius, b.height + Math.sin(t * 0.31 + b.phase) * 5, b.cz + Math.cos(a) * b.radius);
       bird.rotation.set(-Math.cos(t * 0.31 + b.phase) * 0.12, a + (dir * Math.PI) / 2, -dir * 0.3); // lean into the turn
       bird.updateMatrix();
       bodies.setMatrixAt(i, bird.matrix);
       const beating = THREE.MathUtils.smoothstep(Math.sin(t * 0.42 + b.phase * 1.3), 0.1, 0.5);
-      const flap = 0.12 + beating * Math.sin(t * 8.5 + b.phase) * 0.55;
+      const flap = 0.12 + beating * Math.sin(t * 8.5 * quick + b.phase) * 0.55;
       lefts.setMatrixAt(i, wingMatrix.multiplyMatrices(bird.matrix, wingRoll.makeRotationZ(flap)));
       rights.setMatrixAt(i, wingMatrix.multiplyMatrices(bird.matrix, wingRoll.makeRotationZ(-flap)));
     });
     for (const inst of [bodies, lefts, rights]) inst.instanceMatrix.needsUpdate = true;
   }
   update(0, 0);
+  return { group, update };
+}
+
+// Open water, away from the piers and the ferries' way in
+const WHALE_SPOTS = [[37.8119, -122.4142], [37.8068, -122.3962], [37.8122, -122.4019]];
+const WHALE_EVERY = 38; // seconds
+const WHALE_TIME = 9;
+
+function createMistTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/** Now and then a humpback whale comes up for air: its back rolls through the surface, and the tail goes last. */
+export function createWhale() {
+  const group = new THREE.Group();
+  group.name = 'Whale';
+  const R = 15; // the back follows a circle this wide, most of it under water
+  const parts = [];
+  const RINGS = 26;
+  const SIDES = 10;
+  const spine = new THREE.BufferGeometry();
+  const points = [];
+  const faces = [];
+  for (let i = 0; i <= RINGS; i++) {
+    const t = i / RINGS;
+    const a = (t - 0.5) * 1.15;
+    const thick = 1.9 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.86)), 0.7) * (1 - t * 0.35);
+    for (let k = 0; k < SIDES; k++) {
+      const b = (k / SIDES) * Math.PI * 2;
+      const r = R + Math.cos(b) * thick * 0.85;
+      points.push(Math.sin(b) * thick, Math.cos(a) * r, -Math.sin(a) * r);
+      if (i < RINGS) {
+        const [p, q] = [i * SIDES + k, i * SIDES + ((k + 1) % SIDES)];
+        faces.push(p, p + SIDES, q, q, p + SIDES, q + SIDES);
+      }
+    }
+  }
+  spine.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  spine.setIndex(faces);
+  spine.computeVertexNormals();
+  parts.push(spine);
+  const place = (geo, a, r) => geo.deleteAttribute('uv').rotateX(-a).translate(0, Math.cos(a) * r, -Math.sin(a) * r);
+  parts.push(place(new THREE.ConeGeometry(0.4, 0.7, 5).scale(0.35, 1, 1.5), 0.27, R + 1.15));
+  for (const side of [-1, 1]) {
+    // One half of the tail
+    const fluke = new THREE.ConeGeometry(1.0, 3.6, 4).scale(1, 1, 0.16).rotateX(Math.PI / 2).rotateY(side * 1.15).translate(side * 1.6, 0, -0.9);
+    parts.push(place(fluke, 0.6, R + 1.1));
+  }
+  const body = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x2b3640, roughness: 0.38, side: THREE.DoubleSide }));
+  const spout = new THREE.Group();
+  const mist = createMistTexture();
+  const puffs = [0, 1, 2].map((k) => {
+    const puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: mist, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+    puff.position.set(k * 0.2, 1.4 + k * 1.7, 0);
+    puff.scale.setScalar(2.4 + k * 1.1);
+    spout.add(puff);
+    return puff;
+  });
+  group.add(body, spout);
+  group.visible = false;
+
+  function update(t, dayFactor) {
+    const into = t % WHALE_EVERY;
+    group.visible = t > 0 && into < WHALE_TIME && dayFactor > 0.3;
+    if (!group.visible) return;
+    const turn = Math.floor(t / WHALE_EVERY);
+    const [lat, lon] = WHALE_SPOTS[turn % WHALE_SPOTS.length];
+    const { x, z } = latLonToXZ(lat, lon);
+    const u = into / WHALE_TIME;
+    group.position.set(x, 0.65, z);
+    group.rotation.y = turn * 2.1;
+    body.position.y = -R - 0.4;
+    body.rotation.x = THREE.MathUtils.lerp(-1.15, 1.15, u);
+    const puff = THREE.MathUtils.clamp((u - 0.28) / 0.2, 0, 1);
+    spout.position.set(0, 0.6, 3);
+    spout.scale.setScalar(0.4 + puff * 0.9);
+    for (const p of puffs) p.material.opacity = Math.sin(puff * Math.PI) * 0.85;
+  }
   return { group, update };
 }
 
@@ -141,6 +237,8 @@ export function createBridgeTraffic(kit, mats, routes) {
           speed: 17 + ((lane * 3) % 5) * 1.3, // one speed per lane, so nobody drives through anybody
           tall: n % 6 === 4 ? 1.7 : 1.15,
           long: n % 6 === 4 ? 1.55 : 1.15,
+          rank: ((n * 61) % 97) / 97, // the busier the hour, the more of them are out
+          show: 1,
         });
       }
     }
@@ -164,7 +262,7 @@ export function createBridgeTraffic(kit, mats, routes) {
 
   const pose = new THREE.Object3D();
   pose.rotation.order = 'YXZ';
-  function update(dt) {
+  function update(dt, demand = 1) {
     cars.forEach((c, i) => {
       const { rows, length, dir } = c.line;
       c.at = (((c.at + dir * c.speed * dt) % length) + length) % length;
@@ -181,7 +279,8 @@ export function createBridgeTraffic(kit, mats, routes) {
       const rx = a.rx + (b.rx - a.rx) * f;
       const rz = a.rz + (b.rz - a.rz) * f;
       const side = c.side + a.mid + (b.mid - a.mid) * f;
-      const grow = THREE.MathUtils.smoothstep(c.at, 4, 24) * THREE.MathUtils.smoothstep(length - c.at, 4, 24);
+      c.show = THREE.MathUtils.clamp(c.show + (c.rank < demand ? 1 : -1) * (dt || 1) * 1.2, 0, 1);
+      const grow = c.show * THREE.MathUtils.smoothstep(c.at, 4, 24) * THREE.MathUtils.smoothstep(length - c.at, 4, 24);
       pose.position.set(a.x + (b.x - a.x) * f + rx * side, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f + rz * side);
       pose.rotation.y = Math.atan2((b.x - a.x) * dir, (b.z - a.z) * dir);
       pose.rotation.x = -Math.atan2((b.y - a.y) * dir, Math.hypot(b.x - a.x, b.z - a.z));
