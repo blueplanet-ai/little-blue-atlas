@@ -3,11 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { latLonToXZ } from './config.js';
 import {
   BRIDGE_CENTER,
-  BRIDGE_ROT_Y,
   BRIDGE_DECK_Y,
-  BRIDGE_ROAD_LANES_X,
-  bridgeLocalToWorld,
 } from './landmarks/harbour_bridge.js';
+import { getHarbourBridgeTrafficPaths } from './bridges.js';
 
 /**
  * Dynamic harbour wildlife & bridge traffic for Sydney Harbour:
@@ -118,50 +116,46 @@ export function createGulls() {
 }
 
 /**
- * 8-lane LEFT-HAND traffic on Sydney Harbour Bridge matching exact deck + approach slopes:
- * - Lanes 0..3 (west, lx = [-12.0, -8.2, -4.4, -0.6]) travel NORTH (dir = -1, local -Z toward Milsons Point)
- * - Lanes 4..7 (east, lx = [3.2, 7.0, 10.8, 14.6]) travel SOUTH (dir = +1, local +Z toward CBD)
+ * 8-lane LEFT-HAND traffic on Sydney Harbour Bridge running continuously along the mapped
+ * approach paths from the southern Bradfield/Cahill joins across the arch to Warringah Fwy & Cahill North.
  */
-export function createBridgeTraffic(getElevation) {
+export function createBridgeTraffic(getLandElevation) {
   const group = new THREE.Group();
   group.name = 'SydneyHarbourBridgeTraffic';
-  group.position.set(BRIDGE_CENTER.x, 0, BRIDGE_CENTER.z);
-  group.rotation.y = BRIDGE_ROT_Y;
 
-  const halfSpan = 455.0; // local z runs -455..+455
-  const totalLen = halfSpan * 2.0;
+  const rawPaths = getHarbourBridgeTrafficPaths(getLandElevation);
+  const paths = rawPaths.map((rp) => {
+    const pts = rp.pts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const lens = [0];
+    for (let i = 1; i < pts.length; i++) lens.push(lens[i - 1] + pts[i].distanceTo(pts[i - 1]));
+    return { ...rp, pts, lens, total: lens[lens.length - 1] || 1 };
+  });
 
-  // Match exact approach ramp end heights from harbour_bridge.js
-  const southEndW = bridgeLocalToWorld(0, 0, 475);
-  const northEndW = bridgeLocalToWorld(0, 0, -475);
-  const southEndY = Math.max(16.0, getElevation(southEndW.x, southEndW.z)) + 0.6;
-  const northEndY = Math.max(16.0, getElevation(northEndW.x, northEndW.z)) + 0.6;
-
-  function deckYAt(lz) {
-    if (lz > 316) return THREE.MathUtils.lerp(BRIDGE_DECK_Y, southEndY, (lz - 316) / (475 - 316));
-    if (lz < -316) return THREE.MathUtils.lerp(BRIDGE_DECK_Y, northEndY, (-lz - 316) / (475 - 316));
-    return BRIDGE_DECK_Y;
-  }
-
-  function deckSlopeAt(lz) {
-    if (lz > 316) return Math.atan2(southEndY - BRIDGE_DECK_Y, 475 - 316);
-    if (lz < -316) return Math.atan2(BRIDGE_DECK_Y - northEndY, 475 - 316);
-    return 0;
-  }
+  const samplePath = (path, dist, outPos, outTan) => {
+    const rem = Math.max(0, Math.min(path.total - 0.01, dist));
+    const lens = path.lens;
+    for (let i = 0; i < lens.length - 1; i++) {
+      if (rem <= lens[i + 1] || i === lens.length - 2) {
+        const seg = (lens[i + 1] - lens[i]) || 1;
+        const f = Math.max(0, Math.min(1, (rem - lens[i]) / seg));
+        outPos.lerpVectors(path.pts[i], path.pts[i + 1], f);
+        outTan.subVectors(path.pts[i + 1], path.pts[i]).normalize();
+        return;
+      }
+    }
+  };
 
   const bodyColors = [0xf2f4f7, 0x2d3844, 0xb8bec4, 0xa8322c, 0x2a5f8c, 0xd8a846, 0x5c6873, 0x456b52];
   const cars = [];
-  BRIDGE_ROAD_LANES_X.forEach((lx, laneIdx) => {
-    const dir = laneIdx < 4 ? -1 : 1; // LEFT-HAND traffic! West lanes northbound, east lanes southbound
-    const perLane = 10;
-    const speed = 15.5 + ((laneIdx * 3) % 4) * 2.1;
+  paths.forEach((path, laneIdx) => {
+    const perLane = 14;
+    const speed = 16.0 + ((laneIdx * 3) % 4) * 2.0;
     for (let k = 0; k < perLane; k++) {
       const n = cars.length;
-      const z0 = -halfSpan + ((k + ((laneIdx * 19 + k * 29) % 55) / 100) / perLane) * totalLen;
+      const d0 = ((k + ((laneIdx * 19 + k * 29) % 55) / 100) / perLane) * path.total;
       cars.push({
-        lx,
-        dir,
-        z: z0,
+        path,
+        dist: d0,
         speed,
         tall: n % 7 === 4 ? 1.55 : 1.0,
         long: n % 7 === 4 ? 1.48 : 1.0,
@@ -193,22 +187,25 @@ export function createBridgeTraffic(getElevation) {
   cars.forEach((c, i) => bodyInst.setColorAt(i, tmpCol.setHex(c.color)));
   if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
 
-  const bounds = new THREE.Sphere(new THREE.Vector3(0, BRIDGE_DECK_Y, 0), halfSpan + 40);
+  const bounds = new THREE.Sphere(new THREE.Vector3(BRIDGE_CENTER.x, BRIDGE_DECK_Y, BRIDGE_CENTER.z), 1050);
   for (const inst of [bodyInst, cabinInst, headInst, tailInst]) {
     inst.boundingSphere = bounds;
     group.add(inst);
   }
 
   const pose = new THREE.Object3D();
+  const pPos = new THREE.Vector3();
+  const pTan = new THREE.Vector3();
   function placeAll() {
     cars.forEach((c, i) => {
-      const fadeN = THREE.MathUtils.smoothstep(c.z + halfSpan, 4, 30);
-      const fadeS = THREE.MathUtils.smoothstep(halfSpan - c.z, 4, 30);
-      const grow = fadeN * fadeS;
-      const y = deckYAt(c.z);
-      const slope = deckSlopeAt(c.z);
-      pose.position.set(c.lx, y, c.z);
-      pose.rotation.set(c.dir > 0 ? slope : -slope, c.dir > 0 ? 0 : Math.PI, 0);
+      const fadeA = THREE.MathUtils.smoothstep(c.dist, 2, 24);
+      const fadeB = THREE.MathUtils.smoothstep(c.path.total - c.dist, 2, 24);
+      const grow = fadeA * fadeB;
+      samplePath(c.path, c.dist, pPos, pTan);
+      pose.position.copy(pPos);
+      const yaw = Math.atan2(pTan.x, pTan.z);
+      const pitch = -Math.asin(THREE.MathUtils.clamp(pTan.y, -0.5, 0.5));
+      pose.rotation.set(pitch, yaw, 0, 'YXZ');
       pose.scale.set(grow, c.tall * grow, c.long * grow);
       pose.updateMatrix();
       bodyInst.setMatrixAt(i, pose.matrix);
@@ -227,9 +224,7 @@ export function createBridgeTraffic(getElevation) {
     if (!playing || isCalm()) return;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      c.z += c.dir * c.speed * dt;
-      if (c.z > halfSpan) c.z -= totalLen;
-      if (c.z < -halfSpan) c.z += totalLen;
+      c.dist = (c.dist + c.speed * dt) % c.path.total;
     }
     placeAll();
   }

@@ -692,7 +692,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
 
   // 10. Silver gulls + 8-lane left-hand Harbour Bridge traffic
   const gulls = createGulls();
-  const bridgeTraffic = createBridgeTraffic(getElevation);
+  const bridgeTraffic = createBridgeTraffic(getLandElevation);
   group.add(gulls.group, bridgeTraffic.group);
 
   // Spatial helper for tree placement to avoid Harbour Bridge rail tracks

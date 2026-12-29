@@ -13,6 +13,7 @@ export const BRIDGE_ARCH_SUMMIT = WATER_LEVEL + 134.0; // 134 m above sea level
 export const BRIDGE_DECK_WIDTH = 49.0;           // 49 m total width
 export const BRIDGE_RAIL_X = { north: -19.6, south: -16.2 }; // western side, keeping left!
 export const BRIDGE_ROAD_LANES_X = [-12.0, -8.2, -4.4, -0.6, 3.2, 7.0, 10.8, 14.6]; // 8 lanes (4 NB west, 4 SB east)
+export const BRIDGE_MAIN_HALF_LEN = 316.0; // main steel deck spans local z = -316..+316
 
 /**
  * Helper to convert local bridge coordinates (lx east, ly up, lz south) to world coordinates.
@@ -26,6 +27,20 @@ export function bridgeLocalToWorld(lx, ly, lz) {
     ly,
     BRIDGE_CENTER.z - lx * s + lz * c
   );
+}
+
+/**
+ * Convert world coordinates (x, z) to local bridge coordinates (lx east, lz south).
+ */
+export function worldToBridgeLocalXZ(x, z) {
+  const c = Math.cos(BRIDGE_ROT_Y);
+  const s = Math.sin(BRIDGE_ROT_Y);
+  const dx = x - BRIDGE_CENTER.x;
+  const dz = z - BRIDGE_CENTER.z;
+  return {
+    lx: dx * c - dz * s,
+    lz: dx * s + dz * c,
+  };
 }
 
 /**
@@ -104,7 +119,6 @@ export function buildHarbourBridge(getElevation) {
   const railMetalMat = new THREE.MeshStandardMaterial({ color: 0xaab2b8, roughness: 0.35, metalness: 0.8 });
   const rampMat = new THREE.MeshStandardMaterial({ color: 0x677a74, roughness: 0.72, metalness: 0.25 });
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xeaecef });
-  const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xf0c24b });
 
   const steelGroup = new THREE.Group();
   const pylonGroup = new THREE.Group();
@@ -220,8 +234,8 @@ export function buildHarbourBridge(getElevation) {
     }
   }
 
-  // 2. Deck slab (49 m wide) spanning arch + northern & southern approach viaducts joining mapped roads/rail
-  const mainDeckLen = 640.0; // -320 (north) .. +320 (south)
+  // 2. Deck slab (49 m wide) spanning arch main span (-316..+316); shared approach viaducts continue in bridges.js
+  const mainDeckLen = BRIDGE_MAIN_HALF_LEN * 2.0;
   const deckGeo = new THREE.BoxGeometry(BRIDGE_DECK_WIDTH, 2.6, mainDeckLen);
   const deckMesh = new THREE.Mesh(deckGeo, deckAsphaltMat);
   deckMesh.position.set(1.2, BRIDGE_DECK_Y - 1.3, 0);
@@ -244,61 +258,30 @@ export function buildHarbourBridge(getElevation) {
   deckGroup.add(westCycle, eastWalk);
 
   // Western railway corridor (2 tracks, keeping left!)
-  const railBed = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, mainDeckLen + 40), railBedMat);
+  const railBed = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, mainDeckLen), railBedMat);
   railBed.position.set(-17.9, BRIDGE_DECK_Y + 0.11, 0);
   deckGroup.add(railBed);
   for (const tx of [BRIDGE_RAIL_X.north, BRIDGE_RAIL_X.south]) {
     for (const off of [-0.72, 0.72]) {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, mainDeckLen + 40), railMetalMat);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, mainDeckLen), railMetalMat);
       r.position.set(tx + off, BRIDGE_DECK_Y + 0.26, 0);
       deckGroup.add(r);
     }
   }
 
-  // Road deck centre median (separating 4 NB west / 4 SB east left-hand lanes) & dashed lane lines
-  const median = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, mainDeckLen), yellowLineMat);
-  median.position.set(1.3, BRIDGE_DECK_Y + 0.08, 0);
-  deckGroup.add(median);
-  for (let z = -300; z <= 300; z += 18) {
+  // Road deck double WHITE centre lines (Australia uses white, never yellow) & dashed white lane lines
+  for (const off of [-0.22, 0.22]) {
+    const centreLine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, mainDeckLen), stripeMat);
+    centreLine.position.set(1.3 + off, BRIDGE_DECK_Y + 0.08, 0);
+    deckGroup.add(centreLine);
+  }
+  for (let z = -308; z <= 308; z += 18) {
     for (const lx of [-10.1, -6.3, -2.5, 5.1, 8.9, 12.7]) {
       const dash = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 4.5), stripeMat);
       dash.position.set(lx, BRIDGE_DECK_Y + 0.05, z);
       deckGroup.add(dash);
     }
   }
-
-  // Steel approach spans gently descending at Dawes Point (south +z) and Milsons Point (north -z)
-  const buildApproach = (dirSign) => {
-    const startZ = dirSign * 316;
-    const endZ = dirSign * 475;
-    const midZ = (startZ + endZ) * 0.5;
-    const len = Math.abs(endZ - startZ);
-    const wEnd = bridgeLocalToWorld(0, 0, endZ);
-    const endGroundY = Math.max(16.0, getElevation(wEnd.x, wEnd.z)) + 0.6;
-    const dy = endGroundY - BRIDGE_DECK_Y;
-    const slopeAngle = Math.atan2(dy, len) * (dirSign > 0 ? -1 : 1);
-    const appDeck = new THREE.Mesh(new THREE.BoxGeometry(BRIDGE_DECK_WIDTH - 2, 2.2, len + 12), deckAsphaltMat);
-    appDeck.position.set(1.2, (BRIDGE_DECK_Y + endGroundY) * 0.5 - 1.1, midZ);
-    appDeck.rotation.x = slopeAngle;
-    appDeck.receiveShadow = true;
-    deckGroup.add(appDeck);
-
-    // Concrete/steel piers beneath approach spans
-    for (let f = 0.25; f <= 0.80; f += 0.27) {
-      const pz = startZ + (endZ - startZ) * f;
-      const py = BRIDGE_DECK_Y + dy * f - 1.5;
-      const wp = bridgeLocalToWorld(0, 0, pz);
-      const gy = Math.max(-1.0, getElevation(wp.x, wp.z));
-      const ch = Math.max(4, py - gy);
-      for (const px of [-16, 0, 18]) {
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, ch, 3.2), pylonMat);
-        pier.position.set(px, gy + ch * 0.5, pz);
-        pylonGroup.add(pier);
-      }
-    }
-  };
-  buildApproach(1);  // Dawes Point / York St approach
-  buildApproach(-1); // Milsons Point / Warringah Fwy approach
 
   // 3. Four 89 m Granite-Faced Pylons + independent arch skewback abutments
   // Pylons stand flanking the bridge deck at lx = ±25.5 m (do NOT hold up the arch!).
@@ -350,10 +333,10 @@ export function buildHarbourBridge(getElevation) {
   const rampPts = [];
   for (let i = 0; i <= 14; i++) {
     const f = i / 14;
-    const lx = -24.2 - Math.sin(f * Math.PI * 0.9) * 18.0 - f * 10.0;
+    const lx = -24.2 - Math.sin(f * Math.PI * 0.85) * 11.5 - f * 5.0;
     const lz = -298.0 - f * 155.0;
     const w = bridgeLocalToWorld(lx, 0, lz);
-    const gy = Math.max(12.0, getElevation(w.x, w.z)) + 1.2;
+    const gy = Math.max(12.0, getElevation(w.x, w.z)) + 0.18;
     const ly = THREE.MathUtils.lerp(BRIDGE_DECK_Y + 0.2, gy, f);
     rampPts.push(new THREE.Vector3(lx, ly, lz));
   }
