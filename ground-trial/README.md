@@ -51,7 +51,7 @@ Put this in one new file, `js/ground.js`, that is the same in every city, as `we
 
 Look each place up in photos first. Build only what is really there, and don't copy photos into the project.
 
-- **San Francisco:** Embarcadero Plaza (brick, the big concrete fountain if it still stands), Sue Bierman Park (curved paths, playground), Washington Square, Yerba Buena Gardens, Levi's Plaza, Fort Mason's Great Meadow.
+- **San Francisco:** Embarcadero Plaza (brick; leave out the concrete Vaillancourt Fountain, which was taken down in 2026, although older photos and maps show it), Sue Bierman Park (curved paths, playground), Washington Square, Yerba Buena Gardens, Levi's Plaza, Fort Mason's Great Meadow.
 - **Paris:** Tuileries (green park chairs round the basins, clipped tree rows), Palais-Royal (clipped lime rows, fountain, striped columns), Champ de Mars (check the south end and the side groves against recent photos, because the map is thin there), Place de la Concorde (paving pattern, lamp columns), the Invalides lawns, the Seine quays (paving, trees, book stalls).
 - Sidewalk life in both: planters, café umbrellas and tables at mapped squares, court lines on sports pitches, playground pieces. Use one instanced mesh for each kind.
 
