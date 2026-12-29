@@ -15,7 +15,7 @@ import { createCameraController } from './controls.js';
 import { initUI } from './ui.js';
 import { initQAHarness } from './qa.js';
 import { QUALITY, prefersCalm } from './device.js';
-import { createGulls } from './living.js';
+import { createGulls, createParrots, createWhale } from './living.js';
 import { readSharedView } from './share.js';
 import { createSound } from './sound.js';
 
@@ -112,12 +112,14 @@ async function boot() {
     scene.add(buildLots(lotsData, terrain.getElevation, { roadIndex, buildingIndex, pierIndex }).group);
 
     // 5. OSM-Snapped Crosswalks, Muni Shelters, Palms, and Traffic Signals where transit has not placed any
-    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals);
+    const streetDetails = buildStreetDetails(roadsData, terrain.getElevation, buildingIndex, transit.signals, transit.traffic);
     scene.add(streetDetails.group);
 
     // Seagulls over the waterfront
     const gulls = createGulls();
-    scene.add(gulls.group);
+    const parrots = createParrots();
+    const whale = createWhale();
+    scene.add(gulls.group, parrots.group, whale.group);
 
     // 6. Animated Pedestrians (strictly on sidewalks, pedestrian plazas & OSM parks)
     setProgress(93, 'Letting people out for a walk…');
@@ -176,6 +178,8 @@ async function boot() {
       state,
       stats,
       sound,
+      terrain: terrain.terrainMesh,
+      maps: { buildingsData, roadsData, parksData },
     });
 
     initQAHarness({
@@ -264,9 +268,10 @@ async function boot() {
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);
       ballpark.update(nightFactor);
-      streetDetails.updateStreetDetails(elapsed);
       gulls.update(prefersCalm ? 0 : elapsed, nightFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor);
+      parrots.update(prefersCalm ? 0 : elapsed, nightFactor);
+      whale.update(prefersCalm ? 0 : elapsed, dayFactor);
+      transit.updateTransit(dt, state.trafficPlaying, nightFactor, state.timeHours);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();

@@ -11,7 +11,7 @@ import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js'
  * - Instanced California fan palms along The Embarcadero sidewalk edge (building-safe)
  * - BART Embarcadero & Montgomery curved-glass station canopies snapped to real Market St sidewalk
  */
-export function buildStreetDetails(roadsData, getElevation, buildingIndex = null, mastSignals = []) {
+export function buildStreetDetails(roadsData, getElevation, buildingIndex = null, mastSignals = [], traffic = null) {
   const group = new THREE.Group();
   group.name = 'StreetDetailsGroup';
 
@@ -28,12 +28,6 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     opacity: 0.55,
   });
   const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0x364a59, roughness: 0.5 });
-
-  // 2 alternating phase groups => 4 shared signal materials instead of cloning per intersection
-  const redMatA = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2d20, emissiveIntensity: 1.8 });
-  const greenMatA = new THREE.MeshStandardMaterial({ color: 0x34c759, emissive: 0x28cd41, emissiveIntensity: 0.08 });
-  const redMatB = new THREE.MeshStandardMaterial({ color: 0xff3b30, emissive: 0xff2d20, emissiveIntensity: 0.08 });
-  const greenMatB = new THREE.MeshStandardMaterial({ color: 0x34c759, emissive: 0x28cd41, emissiveIntensity: 1.8 });
 
   const roads = roadsData?.roads || [];
 
@@ -190,18 +184,16 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
       bar.rotation.z = Math.PI / 2;
       bar.position.set(0, 6.9, -3.2);
 
-      // Signal head + live alternating red/green lights (shared 2-phase materials)
-      const usePhaseA = placedIntersections.length % 2 === 0;
       const box = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.82, 0.65), poleMat);
       box.position.set(0, 6.75, -3.2);
-      const rBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), usePhaseA ? redMatA : redMatB);
-      rBulb.position.set(-0.6, 6.75, -2.85);
-      const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), usePhaseA ? greenMatA : greenMatB);
-      gBulb.position.set(0.6, 6.75, -2.85);
       // Many of these crossings already have corner signals from roads_transit.js; one set is enough
       const hasSignals = mastSignals.some((s) => Math.hypot(s.x - x1, s.z - z1) < 34);
       if (!hasSignals) {
-        nodeGroup.add(postL, postR, bar, box, rBulb, gBulb);
+        nodeGroup.add(postL, postR, bar, box);
+        // traffic.js lights these, on both faces of the box
+        nodeGroup.updateMatrix();
+        const lens = (x) => [-3.53, -2.87].map((z) => new THREE.Vector3(x, 6.75, z).applyMatrix4(nodeGroup.matrix));
+        traffic?.addHead({ x: x1, z: z1, ux, uz, lamps: { red: lens(-0.7), yellow: lens(0), green: lens(0.7) } });
         const cosA = Math.cos(angle);
         const sinA = Math.sin(angle);
         for (const pxLocal of [-roadW / 2 - 0.6, roadW / 2 + 0.6]) {
@@ -406,20 +398,9 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     group.add(canopy);
   }
 
-  let lastPhaseA = null;
-  function updateStreetDetails(elapsed) {
-    const phaseA = Math.sin(elapsed * 0.7) > 0;
-    if (phaseA === lastPhaseA) return;
-    lastPhaseA = phaseA;
-    greenMatA.emissiveIntensity = phaseA ? 1.8 : 0.08;
-    redMatA.emissiveIntensity = phaseA ? 0.08 : 1.8;
-    greenMatB.emissiveIntensity = phaseA ? 0.08 : 1.8;
-    redMatB.emissiveIntensity = phaseA ? 1.8 : 0.08;
-  }
-
   mergeStatic(group);
 
-  return { group, updateStreetDetails, intersectionCount: placedIntersections.length, obstacles };
+  return { group, intersectionCount: placedIntersections.length, obstacles };
 }
 
 function createStationEntrance(labelText) {

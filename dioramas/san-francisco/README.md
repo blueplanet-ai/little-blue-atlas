@@ -8,6 +8,8 @@ Ferry Building, Salesforce Tower, Transamerica Pyramid, Bay Bridge (West Span), 
 ## What moves
 Cable cars, streetcars, buses, cars (including 10-lane traffic across both decks of the Bay Bridge), ferries and sailboats with foam wakes, gently bobbing moored historic ships and fishing trawlers, pedestrians across sidewalks, major plazas, Pier 39's Bay End, and the Embarcadero Overpass Skybridge, gliding Bay seagulls, and at Pier 39 the double-decker carousel (22 bobbing horses), animated silver **Bay Plunge** drop tower, K-Dock organic float cluster, barking and porpoising swimming sea lions, flags, pennants, 2 SW charter vessels, 2 Pier 41 Blue & Gold ferries, and high-density marina boats. `js/pier39.js` holds Pier 39's chamfered deck, Bay End courtyard village, breakwaters, skybridge, Pier 41, wakes, and sights; `js/living.js` holds the gulls, bridge traffic, and night halos.
 
+Traffic follows working lights, and cars turn from street to street, so they only leave at the slab's edge. There are more of them around 8:00 and 17:30. In Everyday, fog comes in from the west before dawn and is gone by 11:00. In the Christmas theme, fireworks go up off the Ferry Building at midnight. Parrots circle Coit Tower, and now and then a whale comes up in the bay.
+
 ## Visual Details & Recent Upgrades
 - **Pier 39 Photo-Matched 3-Phase Rebuild (`js/pier39.js`, `js/landmarks.js`, `js/config.js`, `js/buildings.js`, `js/pedestrians.js`, `js/qa.js`)**:
   - **Phase 1 — Chamfered Deck, Courtyard Village & Carousel**: Replaced the rectangular deck + semicircular tip with the real extruded chamfered polygonal footprint (`PIER39_OUTLINE`, `PIER39_DECK.north = -168`, `createPier39DeckGeometry()`, `addPier39Perimeter()`). Updated the mid-pier 16 village shops to tighter spacing (`z = 88 - i * 21.5`) with weathered cool grey-brown coastal siding, crisp off-white fascia trim, low-pitched charcoal-slate roofs (`#353b42`–`#4b535c`), rooftop skylights/HVAC units, and selective awnings. Built `addBayEndVillage()` wrapping the relocated **Carousel (`z = -118`)**: NE *Bubba Gump / Candy Baron / SF Sailing Co. / Lorenzo's* L-block (recessed white rooftop HVAC yard + red-and-white *Lorenzo's* facade), East *Image Arts / Humble Sea Brewing* block (semicircular recessed white upper courtyard opening east), SW *Magnetron / Love on Haight / Sea Lion Viewing Area* cluster (3 angled solar panel arrays + beveled viewing boardwalk with telescopes), repainted **light powder-blue & crisp white Carousel roof** with octagonal silver cupola, 2 matching blue/white ticket booths, cobalt-blue arched canopy tunnel, and animated silver **Bay Plunge** drop tower (`Pier39BayPlungeCar` registered in `animatedNodes`). Widened Pier 39's OSM exclusion box in `js/buildings.js` (`|localX| < 54`, `localZ > -176`).
@@ -20,7 +22,8 @@ Cable cars, streetcars, buses, cars (including 10-lane traffic across both decks
 ## Controls
 - **Model**: drag to turn, scroll or pinch to zoom, right-drag or two fingers to slide, double-click to fly to a spot.
 - **Walk (`G`) and Jetpack (`J`)**: `WASD` or the on-screen pad to move, drag to look, `Shift` to go faster, `Space`/`E` up and `Q` down with the jetpack, `Esc` to return. Walkers stop at walls.
-- **Tour and rides**: landmark stories, the Powell-Hyde cable car (out by Jackson, back by Washington) and the bay ferry.
+- **Tour and rides**: landmark stories, the Powell-Hyde cable car (out by Jackson, back by Washington) and the bay ferry. Click any car, bus, streetcar or ferry to ride along.
+- **Look things up**: click a building for its name, address, year, height and use. Search (`/`) finds streets, landmarks, parks, piers, buildings and addresses.
 - **Scene**: Everyday, Lunar New Year, Pride, July 4, Fleet Week and Christmas (Pride and Fleet Week live in `js/themes.js` and load when first picked), the hour of the day, and live weather. On phones these are behind the Scene button.
 - **Share view** copies a link such as `#v=300,200,-300,0,20,0&t=20&s=christmas` (camera, hour, season).
 - **Sound** is off until turned on. It is made in the browser, so there are no audio files.
@@ -41,6 +44,11 @@ Then open `http://localhost:8080` in your browser.
 ## Refresh OSM / Elevation Data
 ```bash
 python3 scripts/fetch_sf_data.py
+```
+
+Building addresses, years and uses (`data/building_info.json`) come from San Francisco's open data: the Assessor's secured property tax rolls (`wv5m-vpq2`, PDDL) and land use (`c5ge-t6pj`, CC0). They are stored by building index, so run this after every data refresh:
+```bash
+python3 scripts/build_building_info.py
 ```
 
 The raised I-80 and its ramps (`data/freeway.json`) come from OpenStreetMap motorway ways, which the main download flattens. Run this after a data refresh, with map files saved from `api.openstreetmap.org/api/0.6/map`:

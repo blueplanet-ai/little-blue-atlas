@@ -44,6 +44,7 @@ Then open http://localhost:8080.
 
 - Building footprints and heights for Paris from [IGN BD TOPO® V3](https://geoservices.ign.fr/bdtopo), under the Licence Ouverte 2.0
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL 1.0
+- Building years, addresses and uses in San Francisco from [DataSF](https://datasf.org/opendata/) (Assessor secured property tax rolls, PDDL; land use, CC0)
 - Elevation from Mapzen and USGS SRTM
 - Live weather from [Open-Meteo](https://open-meteo.com/)
 - Coastlines from [Natural Earth](https://www.naturalearthdata.com/), public domain

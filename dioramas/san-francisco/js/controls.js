@@ -722,6 +722,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       tmpDesired.copy(followTarget.position).add(tmpWorldOff);
       tmpDesired.y = Math.max(tmpDesired.y, getElevation(tmpDesired.x, tmpDesired.z) + 8);
       camera.position.lerp(tmpDesired, Math.min(1, dt * 4.2));
+      camera.position.y = Math.max(camera.position.y, getElevation(camera.position.x, camera.position.z) + 3);
       tmpLookAt.copy(followTarget.position);
       tmpLookAt.y += 6;
       camera.lookAt(tmpLookAt);
