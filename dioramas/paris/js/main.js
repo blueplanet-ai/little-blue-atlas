@@ -133,7 +133,7 @@ async function boot() {
     scene.add(streetDetails.group);
 
     // 5. Streets, arched Seine bridges, Métro Line 6 viaduct, traffic & river boat
-    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation, null);
+    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation, null, terrain.drawnHeight);
     scene.add(transit.group);
 
     // 6. Ground map canvas, missing mapped water basins, obstacle index & planting (shrubs, flowers, hedges, benches)

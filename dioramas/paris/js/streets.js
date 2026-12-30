@@ -8,6 +8,7 @@ import { getRoadWidth } from './config.js';
 
 const LEVEL = { gravel: 0.24, pavement: 0.2, cobble: 0.27, asphalt: 0.36, marking: 0.42 };
 export const ROAD_LEVEL = LEVEL.asphalt;
+export const STREET_LEVELS = LEVEL;
 
 const CROSSING_LIMIT = 260;
 const nodeKey = ([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`;
@@ -87,6 +88,7 @@ export function createSheet() {
   };
   return {
     tri,
+    positions: pos,
     quad: (a, b, c, d) => { tri(a, b, c); tri(a, c, d); },
     mesh(name, material, tile) {
       const count = pos.length / 3;
@@ -328,6 +330,8 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
   });
   return {
     asphalt,
+    pavement,
+    cobble,
     marking,
     meshes: () => [
       gravel.mesh('ParisGardenPaths', surface({ color: 0xc6b691 }, 2), 6),

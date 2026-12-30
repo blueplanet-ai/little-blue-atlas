@@ -7,13 +7,33 @@ const DECK_Y = 8.4;
 const FLAT = 58.5; // half of the level part
 const REACH = { '-1': 90, 1: 83 }; // each approach stops at the kerb of its quay
 
+const YAW = (-4.5 * Math.PI) / 180;
+const spotAlong = (d) => { const p = latLonToXZ(48.86364, 2.31355); return [p.x + d * Math.sin(YAW), p.z + d * Math.cos(YAW)]; };
+const ROAD_HALF = 13;
+export const ALEXANDRE_DECK_Y = DECK_Y + 0.46;
+
+/** Both ends of the level deck, for bridge_ends.js: the way down to the quays is laid there, like at every other bridge. */
+export const ALEXANDRE_ENDS = [-1, 1].map((e) => ({
+  centre: spotAlong(e * FLAT),
+  mapEnd: spotAlong(e * REACH[e]),
+  out: [e * Math.sin(YAW), e * Math.cos(YAW)],
+  half: ROAD_HALF,
+  walk: 7,
+  drop: REACH[e] - FLAT,
+}));
+const smooth = (t) => t * t * (3 - 2 * t);
+
 /** The roadway over the bridge, for the cars. */
 export function alexandreRoad(getElevation) {
   const pos = latLonToXZ(48.86364, 2.31355);
   const a = (-4.5 * Math.PI) / 180;
   const at = (d, y) => ({ x: pos.x + d * Math.sin(a), y, z: pos.z + d * Math.cos(a) });
-  const street = (d) => { const p = at(d, 0); return at(d, getElevation(p.x, p.z) + 0.37); };
-  return { points: [street(-REACH['-1']), at(-FLAT, DECK_Y + 0.47), at(FLAT, DECK_Y + 0.47), street(REACH[1])], halfW: 13 };
+  const slope = (e) => [1, 0.83, 0.67, 0.5, 0.33, 0.17].map((f) => {
+    const p = at(e * (FLAT + (REACH[e] - FLAT) * f), 0);
+    const street = Math.max(2.1, getElevation(p.x, p.z)) + 0.37;
+    return { ...p, y: ALEXANDRE_DECK_Y + 0.01 + (street - ALEXANDRE_DECK_Y - 0.01) * smooth(f) };
+  });
+  return { points: [...slope(-1), at(-FLAT, ALEXANDRE_DECK_Y + 0.01), at(FLAT, ALEXANDRE_DECK_Y + 0.01), ...slope(1).reverse()], halfW: ROAD_HALF };
 }
 
 /**
@@ -56,10 +76,6 @@ export function buildPontAlexandreIII(getElevation) {
     color: 0xd2cab9,
     roughness: 0.86,
   });
-  const markingMat = new THREE.MeshStandardMaterial({
-    color: 0xe6e4dc,
-    roughness: 0.72,
-  });
   const goldMat = new THREE.MeshStandardMaterial({
     color: 0xeec148,
     roughness: 0.24,
@@ -78,55 +94,15 @@ export function buildPontAlexandreIII(getElevation) {
   const halfSpan = 56; // 112 m main clear span over the Seine
   const halfW = 19.8; // ~40 m wide Beaux-Arts bridge
 
-  // 1. Roadway deck & wide stone pedestrian sidewalks (level past shore abutments, then smooth ramp to avenues)
+  // 1. Roadway deck & wide stone pedestrian sidewalks (level past the abutments; bridge_ends.js lays the way down to the quays)
   const flat = FLAT;
-  const reach = REACH;
-  const rampEnds = {};
-  for (const sz of [-1, 1]) {
-    const a = root.rotation.y;
-    const end = sz * reach[sz];
-    const street = getElevation(pos.x + end * Math.sin(a), pos.z + end * Math.cos(a)) + 0.35;
-    rampEnds[sz] = { street, drop: deckY + 0.45 - street, run: reach[sz] - flat };
-  }
-
   const slab = (w, h, x, lift, mat) => {
     const level = new THREE.Mesh(new THREE.BoxGeometry(w, h, flat * 2), mat);
     level.position.set(x, deckY + lift, 0);
     level.receiveShadow = true;
     root.add(level);
-    for (const sz of [-1, 1]) {
-      const { drop, run } = rampEnds[sz];
-      const slope = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.hypot(run, drop) + 0.35), mat);
-      slope.position.set(x, deckY + lift - drop / 2, sz * (flat + run / 2));
-      slope.rotation.x = sz * Math.atan2(drop, run);
-      slope.receiveShadow = true;
-      root.add(slope);
-    }
   };
   slab(26, 0.9, 0, 0, deckMat);
-
-  // European white dashed centerline & lane dividers on level deck + approaches
-  for (let lz = -52; lz <= 52; lz += 8.0) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 3.6), markingMat);
-    dash.position.set(0, deckY + 0.46, lz);
-    root.add(dash);
-    for (const lx of [-6.4, 6.4]) {
-      const lane = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 3.0), markingMat);
-      lane.position.set(lx, deckY + 0.46, lz);
-      root.add(lane);
-    }
-  }
-  for (const sz of [-1, 1]) {
-    const { drop, run } = rampEnds[sz];
-    const slopeAng = sz * Math.atan2(drop, run);
-    for (let k = 0; k < 3; k++) {
-      const frac = (k + 0.5) / 3.2;
-      const d = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, 3.4), markingMat);
-      d.position.set(0, deckY + 0.47 - drop * frac, sz * (flat + run * frac));
-      d.rotation.x = slopeAng;
-      root.add(d);
-    }
-  }
 
   for (const sx of [-1, 1]) {
     slab(7.2, 1.15, sx * 16.4, 0.12, walkMat);
