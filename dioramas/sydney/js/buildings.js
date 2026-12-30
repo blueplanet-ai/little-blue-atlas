@@ -431,18 +431,19 @@ if ( pat > 0.5 ) {
   }
   diffuseColor.rgb = mix( solid, glassTone, glass );
   facadeSmooth = glass;
-  // Clean uneven office lighting (averages gracefully at distance so towers don't turn into white dots)
-  float litRow = 0.13 + 0.30 * hash2( vec2( cellId.y, bSeed * 19.0 ) );
-  float lit = mix( litRow * 0.85, 1.0 - step( litRow, hash2( cellId * 1.7 + bSeed * 31.0 ) ), near1 );
-  float above = pat < 1.5 || pat > 5.5 ? 1.0 - stripe( cellF.y, 0.0, 0.30, gridW.y ) : pat < 2.5 || pat > 4.5 ? 1.0 : 1.0 - stripe( cellF.y, 0.0, 0.32, gridW.y );
-  vec3 warmCol = mix( vec3( 1.0, 0.72, 0.38 ), vec3( 0.90, 0.94, 1.0 ), step( 0.74, room ) * near1 + 0.25 * ( 1.0 - near1 ) );
-  facadeRooms = warmCol * lit * glass * above * stripe( cellF.x, 0.08, 0.92, gridW.x ) * ( 0.30 + 0.42 * room );
+  // Smaller, warmer, uneven office lighting (averages gracefully at distance so towers don't turn into white dots)
+  float litRow = 0.08 + 0.26 * hash2( vec2( cellId.y, bSeed * 19.0 ) );
+  float lit = mix( litRow * 0.72, 1.0 - step( litRow, hash2( cellId * 1.7 + bSeed * 31.0 ) ), near1 );
+  float above = pat < 1.5 || pat > 5.5 ? 1.0 - stripe( cellF.y, 0.0, 0.34, gridW.y ) : pat < 2.5 || pat > 4.5 ? 1.0 : 1.0 - stripe( cellF.y, 0.0, 0.36, gridW.y );
+  float paneW = stripe( cellF.x, 0.14, 0.86, gridW.x );
+  vec3 warmCol = mix( vec3( 1.0, 0.71, 0.35 ), vec3( 0.90, 0.94, 1.0 ), step( 0.82, room ) * near1 + 0.16 * ( 1.0 - near1 ) );
+  facadeRooms = warmCol * lit * glass * above * paneW * ( 0.26 + 0.42 * room );
   facadeKeep = 0.0;
   paneMask = 0.0;
 } else {
   diffuseColor.rgb *= mix( 1.0, 0.70 + 0.58 * room, paneMask * near1 );
 }
-facadeLit = mix( 0.72, step( 0.48, hash2( cellId * 1.7 + bSeed * 31.0 ) ) * 1.25, near1 );
+facadeLit = mix( 0.52, step( 0.58, hash2( cellId * 1.7 + bSeed * 31.0 ) ) * 1.05, near1 );
 
 // Plant floor or cornice under the rim
 if ( pat < 3.5 || pat > 4.5 ) {
@@ -938,7 +939,7 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
       side: THREE.DoubleSide,
     });
     enhanceFacadeMaterial(mat, tex.cols, tex.rows, s <= 1 ? 0.64 : 0.72, WALL_TONES[s], s);
-    nightMats.push({ mat, gain: s === 0 ? 0.78 : s === 1 ? 0.74 : 0.66 });
+    nightMats.push({ mat, gain: s === 0 ? 1.18 : s === 1 ? 1.05 : 0.62 });
     const mesh = buildWallMesh(styleBuckets[s], mat, wallNames[s]);
     if (mesh) group.add(mesh);
   }

@@ -444,9 +444,9 @@ export function buildTerrain(terrainData, context = {}) {
   const shoreDistTex = createShoreDistanceTexture(width_m, depth_m, getElevation);
   const rippleNormalTex = createWaterRippleNormalMap();
   const cShallowDay = new THREE.Color(0x28849a);
-  const cShallowNight = new THREE.Color(0x113347);
+  const cShallowNight = new THREE.Color(0x133e5c);
   const cDeepDay = new THREE.Color(0x0f4d70);
-  const cDeepNight = new THREE.Color(0x071b2e);
+  const cDeepNight = new THREE.Color(0x071d36);
   const cFloorDay = new THREE.Color(0xd4dde2);
   const cFloorNight = new THREE.Color(0x0d1522);
 
@@ -461,14 +461,15 @@ export function buildTerrain(terrainData, context = {}) {
     uSunDir: { value: new THREE.Vector3(0.45, 0.72, -0.52).normalize() },
     uSunColor: { value: new THREE.Color(0xfff4df) },
     uDayFactor: { value: 1.0 },
+    uBridgeTint: { value: new THREE.Color(1.0, 0.78, 0.46) },
     uFireworkGlow: { value: 0.0 },
     uFireworkColor: { value: new THREE.Color(0xffb858) },
     uFireworkCenter: { value: new THREE.Vector2(-150, -680) },
   };
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.28,
-    metalness: 0.12,
+    roughness: 0.24,
+    metalness: 0.18,
     transparent: true,
     opacity: 0.94,
   });
@@ -509,6 +510,7 @@ uniform vec3 uSkyColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uDayFactor;
+uniform vec3 uBridgeTint;
 uniform float uFireworkGlow;
 uniform vec3 uFireworkColor;
 uniform vec2 uFireworkCenter;
@@ -527,28 +529,54 @@ vec2 wUv2 = wRotXZ * 0.025 + vec2(-uTime * 0.015, -uTime * 0.017);
 vec3 wRN1 = texture2D(uRippleMap, wUv1).rgb * 2.0 - 1.0;
 vec3 wRN2 = texture2D(uRippleMap, wUv2).rgb * 2.0 - 1.0;
 float wCamDist = length(cameraPosition - vWaterWorldPos);
-float wRipFade = smoothstep(2000.0, 260.0, wCamDist);
-float wRipAmp = mix(0.03, 0.16, wRipFade);
+float wRipFade = smoothstep(2400.0, 260.0, wCamDist);
+float wRipAmp = mix(0.04, 0.16, wRipFade);
 vec3 wN = normalize(vec3((wRN1.x + wRN2.x) * wRipAmp, 1.0, (wRN1.y + wRN2.y) * wRipAmp));
 vec3 wViewDir = normalize(cameraPosition - vWaterWorldPos);
-float wFres = pow(1.0 - clamp(dot(wN, wViewDir), 0.0, 1.0), 3.0);
+float wFres = pow(1.0 - clamp(dot(wN, wViewDir), 0.0, 1.0), 2.8);
 vec3 wBase = mix(uShallowColor, uDeepColor, smoothstep(0.0, 0.72, wBathT));
-wBase = mix(wBase, uSkyColor, wFres * (0.28 + 0.28 * uDayFactor));
+wBase = mix(wBase, uSkyColor, wFres * (0.28 + 0.24 * uDayFactor));
 float wFoamNoise = texture2D(uRippleMap, vWaterWorldPos.xz * 0.05 + vec2(uTime * 0.01, -uTime * 0.008)).r;
 float wFoamMask = (1.0 - smoothstep(0.2, 5.5, wFoamD)) * (0.45 + 0.55 * wFoamNoise);
 wBase = mix(wBase, vec3(0.88, 0.94, 0.96) * (0.35 + 0.65 * uDayFactor), wFoamMask * 0.36);
 vec3 wHalfV = normalize(normalize(uSunDir) + wViewDir);
 float wSpec = pow(max(dot(wN, wHalfV), 0.0), 120.0) * 0.72 + pow(max(dot(wN, wHalfV), 0.0), 24.0) * 0.10;
-wBase += uSunColor * wSpec * (0.02 + 0.98 * uDayFactor);
+wBase += uSunColor * wSpec * (0.04 + 0.96 * uDayFactor);
 float wNight = 1.0 - uDayFactor;
-float wQuayGlow = (1.0 - smoothstep(2.0, 38.0, wFoamD)) * wNight;
-float wGlint = pow(clamp(0.5 + 0.5 * (wRN1.x * 0.7 + wRN2.y * 0.7), 0.0, 1.0), 3.0);
-wBase += vec3(1.0, 0.76, 0.44) * wQuayGlow * (0.09 + 0.26 * wGlint);
+if (wNight > 0.01) {
+  vec2 wp = vWaterWorldPos.xz;
+  float nA = texture2D(uRippleMap, wp * 0.011 + vec2(uTime * 0.008, -uTime * 0.012)).r;
+  float nB = texture2D(uRippleMap, wRotXZ * 0.029 + vec2(-uTime * 0.015, uTime * 0.010)).g;
+  float nC = texture2D(uRippleMap, vec2(wp.x * 0.045, wp.y * 0.014) + vec2(0.0, uTime * 0.018)).b;
+  float wStreak = 0.28 + 0.95 * pow(clamp(nA * 0.45 + nB * 0.35 + nC * 0.45, 0.0, 1.0), 2.1);
+  // 1. Shore & quay shimmer across harbour rim
+  float wShoreRim = (1.0 - smoothstep(0.0, 21.5, wFoamD)) * (0.45 + 0.55 * smoothstep(-0.1, 0.25, wBathT));
+  vec3 wShoreCol = mix(vec3(1.0, 0.72, 0.36), vec3(0.95, 0.90, 0.78), smoothstep(0.45, 0.95, wFoamNoise));
+  wBase += wShoreCol * wShoreRim * wStreak * wNight * (0.42 + 0.26 * wFres);
+  // 2. Sydney Cove (Circular Quay), Opera House, The Rocks & Barangaroo warm city reflection pools
+  float pCove = exp(-dot(wp - vec2(-135.0, 45.0), wp - vec2(-135.0, 45.0)) / (240.0 * 240.0));
+  float pOpera = exp(-dot(wp - vec2(235.0, -310.0), wp - vec2(235.0, -310.0)) / (170.0 * 170.0));
+  float pRocks = exp(-dot(wp - vec2(-325.0, -160.0), wp - vec2(-325.0, -160.0)) / (180.0 * 180.0));
+  float pBar = exp(-dot(wp - vec2(-1120.0, 390.0), wp - vec2(-1120.0, 390.0)) / (210.0 * 210.0));
+  float pNorth = exp(-dot(wp - vec2(-190.0, -1180.0), wp - vec2(-190.0, -1180.0)) / (185.0 * 185.0));
+  float pCity = clamp(pCove * 0.95 + pOpera * 0.75 + pRocks * 0.55 + pBar * 0.55 + pNorth * 0.45, 0.0, 1.2);
+  wBase += mix(vec3(1.0, 0.72, 0.36), vec3(0.96, 0.88, 0.72), pOpera * 0.55) * pCity * wStreak * wNight * 0.38;
+  // 3. Harbour Bridge reflection ribbon beneath the 503 m steel arch & pylons
+  vec2 bRel = wp - vec2(-168.725, -775.15);
+  float blx = bRel.x * cos(-0.47856) - bRel.y * sin(-0.47856);
+  float blz = bRel.x * sin(-0.47856) + bRel.y * cos(-0.47856);
+  float bSpan = 1.0 - smoothstep(235.0, 315.0, abs(blz));
+  float bCross = exp(-(blx * blx) / (90.0 * 90.0));
+  float bArch = 0.55 + 0.45 * (1.0 - abs(blz) / 260.0);
+  wBase += uBridgeTint * bSpan * bCross * bArch * wStreak * wNight * 0.52;
+  // Subtle moon/sky ambient ripple so open harbour reads deep navy, never flat black
+  wBase += vec3(0.04, 0.10, 0.19) * (0.35 + 0.65 * wFres) * wNight * (0.72 + 0.28 * wStreak);
+}
 if (uFireworkGlow > 0.01) {
   float fwDist = length(vWaterWorldPos.xz - uFireworkCenter);
-  float fwPool = exp(-(fwDist * fwDist) / (560.0 * 560.0));
-  float fwRipple = 0.45 + 0.85 * pow(clamp(0.5 + 0.5 * (wRN1.x * 0.8 + wRN2.x * 0.6), 0.0, 1.0), 2.0);
-  wBase += uFireworkColor * fwPool * fwRipple * uFireworkGlow * wNight * 0.95;
+  float fwPool = exp(-(fwDist * fwDist) / (860.0 * 860.0)) * smoothstep(1550.0, 180.0, fwDist);
+  float fwRipple = 0.40 + 0.85 * pow(clamp(0.5 + 0.5 * (wRN1.x * 0.8 + wRN2.x * 0.6), 0.0, 1.0), 1.8);
+  wBase += uFireworkColor * fwPool * fwRipple * uFireworkGlow * wNight * 0.78;
 }
 diffuseColor.rgb = wBase;
 diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
@@ -614,8 +642,8 @@ diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
     const calm = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     waterUniforms.uTime.value = calm ? 0.0 : elapsed;
     waterUniforms.uDayFactor.value = dayFactor;
-    waterMat.roughness = THREE.MathUtils.lerp(0.68, 0.28, dayFactor);
-    waterMat.metalness = THREE.MathUtils.lerp(0.01, 0.12, dayFactor);
+    waterMat.roughness = THREE.MathUtils.lerp(0.58, 0.22, dayFactor);
+    waterMat.metalness = THREE.MathUtils.lerp(0.04, 0.14, dayFactor);
     waterUniforms.uShallowColor.value.copy(cShallowNight).lerp(cShallowDay, dayFactor);
     waterUniforms.uDeepColor.value.copy(cDeepNight).lerp(cDeepDay, dayFactor);
     if (horizonColor) waterUniforms.uSkyColor.value.copy(horizonColor);
