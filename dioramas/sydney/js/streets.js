@@ -6,7 +6,7 @@ import { getRoadWidth } from './config.js';
  * join cleanly at bends and junctions. Markings are laid on top, clear of the junctions.
  */
 
-const LEVEL = { gravel: 0.24, pavement: 0.2, cobble: 0.27, asphalt: 0.36, marking: 0.42 };
+const LEVEL = { gravel: 0.34, pavement: 0.26, cobble: 0.38, asphalt: 0.48, marking: 0.58 };
 export const ROAD_LEVEL = LEVEL.asphalt;
 
 const CROSSING_LIMIT = 260;

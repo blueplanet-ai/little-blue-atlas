@@ -654,8 +654,8 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
     const rawH = Math.max(3.2, Number(b.h) || 10.0);
     const mh = Math.max(0, Number(b.mh) || 0);
     const yBot = mh > 0.5 ? baseY + mh : baseY - 0.8;
-    // Slight deterministic vertical stagger prevents overlapping OSM parts from z-fighting
-    const yTop = baseY + rawH + (i % 5) * 0.09;
+    // Deterministic vertical stagger prevents overlapping OSM parts from z-fighting
+    const yTop = baseY + rawH + (i % 7) * 0.14;
     if (yTop - yBot < 1.2) continue;
 
     const sa = polygonSignedAreaXZ(pts);
@@ -674,7 +674,7 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
     });
   }
 
-  // Phase 2: Slight coplanar separation for touching duplicate walls
+  // Phase 2: Coplanar separation for touching/overlapping OSM building:part walls
   const cellSize = 60.0;
   const grid = new Map();
   for (let rIdx = 0; rIdx < records.length; rIdx++) {
@@ -713,9 +713,10 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
             a.skip = true;
             break;
           }
-          // Nudge shorter touching building outward slightly so overlapping walls never shimmer
-          if (a.rawH < b.rawH && a.area < b.area * 1.1 && Math.hypot(a.cx - b.cx, a.cz - b.cz) < 18) {
-            a.outset = Math.min(0.14, a.outset + 0.06);
+          // Nudge shorter overlapping building outward cleanly so shared walls never Z-fight
+          const reach = Math.max(18, Math.max(a.spanX, a.spanZ, b.spanX, b.spanZ) * 0.65);
+          if (a.rawH < b.rawH && Math.hypot(a.cx - b.cx, a.cz - b.cz) < reach) {
+            a.outset = Math.min(0.54, a.outset + 0.27);
           }
         }
         if (a.skip) break;

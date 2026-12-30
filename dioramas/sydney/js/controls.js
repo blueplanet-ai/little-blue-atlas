@@ -599,8 +599,13 @@ export function createCameraController(camera, domElement, getElevation, raycast
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   function update(dt) {
-    // High above the city nothing is close, so push the near plane out: it keeps roads from flickering
-    const near = THREE.MathUtils.clamp((camera.position.y - 900) * 0.4, 1.5, 1200);
+    // High above the city or far from the target nothing is close, so push the near plane out to keep surfaces from flickering
+    let near = (camera.position.y - 900) * 0.4;
+    if (mode === 'model') {
+      const byDistance = THREE.MathUtils.clamp(camera.position.distanceTo(orbit.target) * 0.02, 1.5, 5);
+      near = Math.max(near, (camera.position.y - 355) * 0.15, byDistance);
+    }
+    near = THREE.MathUtils.clamp(near, 1.5, 1200);
     if (Math.abs(near - camera.near) > camera.near * 0.1) {
       camera.near = near;
       camera.updateProjectionMatrix();

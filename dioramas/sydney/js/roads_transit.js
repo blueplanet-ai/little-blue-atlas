@@ -814,7 +814,7 @@ function buildTunnelMouths(roads, heightAt) {
       [dx, dz] = [(end[0] - before[0]) / len, (end[1] - before[1]) / len];
     }
     const spot = (along, side) => [at[0] + dx * along - dz * side, at[1] + dz * along + dx * side];
-    const lay = ([x, z], alpha) => { shade.pos.push(x, heightAt(x, z, 0.46), z); shade.alpha.push(0.05, 0.06, 0.08, alpha); };
+    const lay = ([x, z], alpha) => { shade.pos.push(x, heightAt(x, z, ROAD_LEVEL + 0.14), z); shade.alpha.push(0.05, 0.06, 0.08, alpha); };
     const half = w / 2;
     for (let k = 0; k < 4; k++) {
       const [d0, d1] = [-DEPTH + (DEPTH * k) / 4, -DEPTH + (DEPTH * (k + 1)) / 4];
