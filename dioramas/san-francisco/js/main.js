@@ -4,6 +4,7 @@ import { buildSouthBeachHarbor } from './south_beach.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial.js';
 import { buildTerrain } from './terrain.js';
 import { unpackGround, buildGround, buildWaterBasins, createPathIndex, createAreaIndex, createObstacleIndex, buildPlanting } from './ground.js';
+import { buildSFPlaces } from './places.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
 import { BALLPARK_OUTLINE, createBallpark } from './ballpark.js';
@@ -243,6 +244,7 @@ async function boot() {
       box: MAP,
       getElevation: terrain.getElevation,
       buildingIndex,
+      createMeshes: false,
       skipWater(a) {
         // Salesforce Transit Center rooftop park basins
         if (a.cx > sfPt.x - 120 && a.cx < sfPt.x + 150 && a.cz > sfPt.z - 80 && a.cz < sfPt.z + 180) return true;
@@ -356,14 +358,29 @@ async function boot() {
       initialCamera: DEFAULT_CAMERA.position,
       obstacleIndex,
     });
+    const places = buildSFPlaces(groundData, terrain.getElevation, {
+      box: MAP,
+      waterBasins,
+      roadIndex,
+      buildingIndex,
+      pierIndex,
+      pathIndex,
+      waterIndex,
+      isClearForPlanting,
+      obstacleIndex,
+      cafeSpots: streetDetails.cafeSpots || [],
+      initialCamera: DEFAULT_CAMERA.position,
+    });
+
     perf.placeTreesAndPlantingMs = Math.round(planting.placeMs * 10) / 10;
     perf.treeCount = planting.counts.trees;
     perf.plantingCounts = planting.counts;
+    perf.placesCounts = places.counts;
     window.__SF_PERF__ = perf;
-    window.__SF_UPDATE_GROUND__ = (pos) => planting.update(pos, true);
+    window.__SF_UPDATE_GROUND__ = (pos) => { planting.update(pos, true); places.update(pos, true); };
 
     // Add before buildEnvironment so weather.js patches NearTreeCrowns and FarTreeCrowns
-    scene.add(waterBasins.group, planting.group);
+    scene.add(places.group, planting.group);
 
     // 6. Animated Pedestrians (strictly on sidewalks, pedestrian plazas & OSM parks, avoiding planting/obstacles)
     setProgress(93, 'Letting people out for a walk…');
@@ -520,6 +537,7 @@ async function boot() {
       whale.update(prefersCalm ? 0 : elapsed, dayFactor);
       transit.updateTransit(dt, state.trafficPlaying, lamps, state.timeHours);
       planting.update(camera.position);
+      places.update(camera.position);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update(dt);
