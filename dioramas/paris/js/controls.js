@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createGrab } from './grab.js';
 import { prefersCalm } from './device.js';
 import { OVERVIEW, WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { isTrocaderoDrop } from './trocadero_ground.js';
 
 /**
  * Unified camera controller supporting:
@@ -689,8 +690,9 @@ export function createCameraController(camera, domElement, getElevation, raycast
         const nx = camera.position.x + (fwd.x * moveF + right.x * moveR) * speed;
         const nz = camera.position.z + (fwd.z * moveF + right.z * moveR) * speed;
         const wasBlocked = blocked(camera.position.x, camera.position.z);
-        if (wasBlocked || !blocked(nx, camera.position.z)) camera.position.x = nx;
-        if (wasBlocked || !blocked(camera.position.x, nz)) camera.position.z = nz;
+        const shut = (x, z) => blocked(x, z) || isTrocaderoDrop(getElevation, camera.position.x, camera.position.z, x, z);
+        if (wasBlocked || !shut(nx, camera.position.z)) camera.position.x = nx;
+        if (wasBlocked || !shut(camera.position.x, nz)) camera.position.z = nz;
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
         const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));

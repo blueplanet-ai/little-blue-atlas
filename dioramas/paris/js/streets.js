@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getRoadWidth } from './config.js';
+import { outsideTrocadero } from './trocadero_ground.js';
 
 /**
  * Street surfaces: one continuous sheet of asphalt over one sheet of pavement, so streets
@@ -245,7 +246,7 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
   for (const r of drawn) {
     const halfW = getRoadWidth(r) / 2;
     if (r.t === 4) {
-      ribbon(cobble, r.p, halfW, LEVEL.cobble);
+      for (const part of r.b ? [r.p] : outsideTrocadero(r.p)) ribbon(cobble, part, halfW, LEVEL.cobble);
     } else {
       const margin = r.t <= 2 ? 2 : 1.2;
       ribbon(pavement, r.p, halfW + margin, LEVEL.pavement, margin);

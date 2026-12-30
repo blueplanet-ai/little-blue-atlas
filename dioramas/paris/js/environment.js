@@ -7,6 +7,7 @@ import { createSheet, layPolygon } from './streets.js';
 import { buildThemes } from './themes.js';
 import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 import { clipPolyToBox } from './ground.js';
+import { trocaderoSurface } from './trocadero_ground.js';
 
 // What gets wet or white in live weather: [mesh or material names, how much darker, how much it mirrors the sky, how white in snow]
 const SOAKS = [
@@ -16,7 +17,7 @@ const SOAKS = [
   [/^ParisRoofDecks/, 0.26, 0.45],
   [/^LandmarkRoof/, 0.24, 0.2, 0.8],
   [/^ParisMansardRoofs/, 0.24, 0.2, 0.6], // too steep to hold much snow
-  [/^TerrainMesh|^ParisGardenPaths|^ParkBasinRims/, 0.26, 0.3],
+  [/^TerrainMesh|^ParisGardenPaths|^ParkBasinRims|^TrocaderoPaving/, 0.26, 0.3],
   [/^OSMParkLawns/, 0.34, 0],
 ];
 
@@ -29,6 +30,7 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
     roadIndex = null,
     pathIndex = null,
     buildingIndex = null,
+    getLandElevation = getElevation,
     isBuilt = () => false,
     ground = null,
     planting = null,
@@ -241,6 +243,8 @@ void main() {
   const maxParkX = WORLD_WIDTH / 2 - 2.0;
   const maxParkZ = WORLD_DEPTH / 2 - 2.0;
   const lawns = createSheet();
+  // Lawns run on under the paving of the Trocadéro, whose edges are too sharp for their wide triangles
+  const lawnGround = (x, z) => (trocaderoSurface(x, z) === null ? getElevation(x, z) : getLandElevation(x, z));
   for (const park of parksData?.parks || []) {
     const rawPts = park.p;
     if (!rawPts || rawPts.length < 3) continue;
@@ -248,7 +252,7 @@ void main() {
     if (pts.length < 3) continue;
     const middle = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]);
     if (getElevation(...middle) < 0.8) continue;
-    layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, getElevation(x, z)) + 0.16);
+    layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, lawnGround(x, z)) + 0.16);
   }
 
   const parkMat = new THREE.MeshStandardMaterial({
@@ -288,7 +292,7 @@ void main() {
     spots.push([tx, ty, tz, street]);
   }
   // Thin evenly over the whole city when there are more than the device should draw
-  const maxTrees = isLite ? 4500 : 11900;
+  const maxTrees = isLite ? 4400 : 11900;
   const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
   if (obstacleIndex) {
