@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
+import { WORLD_WIDTH, WORLD_DEPTH, DEFAULT_CAMERA, APPEARANCES, getRoadWidth, latLonToXZ } from './config.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex, createFootprint } from './spatial.js';
 import { smoothStreets } from './streets.js';
 import { joinStreets } from './junctions.js';
@@ -9,11 +9,21 @@ import { buildLandmarks } from './landmarks.js';
 import { buildStreetDetails } from './street_details.js';
 import { buildRoadsAndTransit } from './roads_transit.js';
 import { buildPedestrians } from './pedestrians.js';
+import {
+  unpackGround,
+  buildGround,
+  buildWaterBasins,
+  buildPlanting,
+  createPathIndex,
+  createAreaIndex,
+  createObstacleIndex,
+  createSolidIndex,
+} from './ground.js';
 import { buildEnvironment } from './environment.js';
 import { createCameraController } from './controls.js';
 import { initUI } from './ui.js';
 import { initQAHarness } from './qa.js';
-import { QUALITY } from './device.js';
+import { QUALITY, isLite } from './device.js';
 import { readSharedView } from './share.js';
 import { createSound } from '../../shared/sound.js';
 import { listSounds } from './sounds.js';
@@ -46,14 +56,23 @@ async function fetchJSON(path) {
 async function boot() {
   try {
     setProgress(25, 'Unpacking the map…');
-    const [terrainData, buildingsData, roadsData, parksData, gardens, illustratedAssets] = await Promise.all([
+    const perf = {};
+    const [terrainData, buildingsData, roadsData, rawParksData, rawGroundData, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/buildings.json'),
       fetchJSON('./data/osm_roads.json'),
       fetchJSON('./data/osm_parks.json'),
-      fetchJSON('./data/park_paths.json'),
+      fetchJSON('./data/ground.json'),
       preloadIllustratedTextures(),
     ]);
+
+    const tUnpackG = performance.now();
+    const groundData = unpackGround(rawGroundData);
+    perf.unpackGroundMs = Math.round((performance.now() - tUnpackG) * 10) / 10;
+    const parksData = {
+      parks: groundData.areas.filter((a) => a.k === 'park' || a.k === 'grass'),
+      trees: rawParksData.trees || [],
+    };
 
     setProgress(50, 'Carving the Seine and stone quays…');
     const container = document.getElementById('canvas-container');
@@ -76,9 +95,9 @@ async function boot() {
     renderer.toneMappingExposure = EXPOSURE;
     container.appendChild(renderer.domElement);
 
+    const box = { minX: -WORLD_WIDTH / 2, minZ: -WORLD_DEPTH / 2, width: WORLD_WIDTH, depth: WORLD_DEPTH };
     const inBounds = (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 - 4 && Math.abs(z) <= WORLD_DEPTH / 2 - 4;
     smoothStreets(roadsData);
-    smoothStreets({ roads: gardens.paths });
 
     // 1. Terrain, Seine river, limestone quay walls & geological slab skirt
     const terrain = buildTerrain(terrainData, { buildingsData, roadsData });
@@ -86,7 +105,11 @@ async function boot() {
 
     joinStreets(roadsData, terrain.isWater, terrain.getElevation);
     const roadIndex = createRoadIndex(roadsData, inBounds);
-    const pathIndex = createRoadIndex({ roads: gardens.paths }, inBounds);
+    const groundPathIndex = createPathIndex(groundData);
+    const treePathIndex = createRoadIndex(
+      { roads: groundData.lines.filter((l) => l.k === 'footway' || l.k === 'pedestrian' || l.k === 'path').map((l) => ({ p: l.p, t: 4 })) },
+      inBounds
+    );
     const buildingIndex = createBuildingIndex(buildingsData, inBounds);
     const pierIndex = createPierIndex(roadsData, inBounds);
 
@@ -109,24 +132,130 @@ async function boot() {
     scene.add(streetDetails.group);
 
     // 5. Streets, arched Seine bridges, Métro Line 6 viaduct, traffic & river boat
-    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation, gardens);
+    const transit = buildRoadsAndTransit(roadsData, terrain.getElevation, roadIndex, terrain.isWater, terrain.getLandElevation, null);
     scene.add(transit.group);
 
-    // 6. Animated pedestrians on pavements, squares & quays
-    setProgress(92, 'Strolling along the quays…');
+    // 6. Ground map canvas, missing mapped water basins, obstacle index & planting (shrubs, flowers, hedges, benches)
+    setProgress(88, 'Laying gardens and paving…');
     await yieldFrame();
-    const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex, terrainData.basins);
-    scene.add(pedestrians.group);
+    const ground = buildGround(groundData, {
+      box,
+      roads: roadsData.roads,
+      getRoadWidth,
+      colors: {
+        slab: 0xbab2a3,
+        defaultGround: 0xb4ac9d,
+        grass: APPEARANCES.normal.parkColor,
+        gravel: 0xcab998,
+        brick: 0xa6644c,
+        courtA: 0x4b7f6e,
+        courtB: 0xb85c3e,
+      },
+      defaultLineKind: 'gravel',
+      hillBlend: { minElev: 18, range: 42, strength: 0 },
+      classifyArea(area, kind) {
+        // Champ de Mars OSM data omits several southern & side-grove lawns; keep base grass so paths paint cleanly over it
+        if (/^Champ de Mars$/i.test(area.n)) return 'grass';
+        if (/Place de la Concorde|Place Vendôme|Place du Musée du Louvre|Place du Carrousel|Parvis/i.test(area.n)) return 'slab';
+        if (/^(Port |Quai )/i.test(area.n) && !/gravel|compacted/.test(area.s)) return 'slab';
+        return kind;
+      },
+    });
+    perf.paintGroundCanvasMs = Math.round(ground.paintMs * 10) / 10;
+    ground.patchMaterial(terrain.terrainMesh, false);
+
+    // Build mapped water basins that terrain.json does not already draw (e.g. Palais-Royal central basin & Pol Bury pools)
+    const existingBasins = (terrainData.basins || []).map((bs) => {
+      const o = bs.o || [];
+      let sx = 0, sz = 0;
+      for (let i = 0; i < o.length; i++) { sx += o[i][0]; sz += o[i][1]; }
+      const inv = o.length ? 1 / o.length : 0;
+      return { cx: sx * inv, cz: sz * inv, o };
+    });
+    const concordePt = latLonToXZ(48.86547, 2.32113);
+    const louvrePt = latLonToXZ(48.86102, 2.33585);
+    const petitPalaisPt = latLonToXZ(48.86605, 2.31455);
+    const waterBasins = buildWaterBasins(groundData, {
+      box,
+      getElevation: terrain.getElevation,
+      buildingIndex,
+      rimColor: 0xc8bfb0,
+      waterColor: 0x357c94,
+      skipWater(a) {
+        if (Math.hypot(a.cx - concordePt.x, a.cz - concordePt.z) < 88) return true;
+        if (Math.hypot(a.cx - louvrePt.x, a.cz - louvrePt.z) < 55) return true;
+        if (Math.hypot(a.cx - petitPalaisPt.x, a.cz - petitPalaisPt.z) < 55) return true;
+        for (let i = 0; i < existingBasins.length; i++) {
+          if (Math.hypot(a.cx - existingBasins[i].cx, a.cz - existingBasins[i].cz) < 20) return true;
+        }
+        return false;
+      },
+    });
+    scene.add(waterBasins.group);
+
+    const allWaterAreas = groundData.areas.filter((a) => a.k === 'water' && a.p.length >= 3);
+    const waterIndex = createAreaIndex(allWaterAreas);
+    const playPitchIndex = createAreaIndex(groundData.areas.filter((a) => a.k === 'play' || a.k === 'pitch'));
+    const obstacleIndex = createObstacleIndex(20);
+    for (const a of allWaterAreas) obstacleIndex.addPolygon(a, 0.6);
+    for (const a of groundData.areas) {
+      if (a.k === 'play') obstacleIndex.addPolygon(a, 0.5);
+    }
+
+    const tSolid = performance.now();
+    const solidIndex = createSolidIndex([landmarks.group], terrain.getElevation);
+    perf.solidIndexMs = Math.round((performance.now() - tSolid) * 10) / 10;
+
+    const isBuilt = createFootprint(landmarks.group, transit.isNearMetro, terrain.getElevation);
+    const isClearForPlanting = (x, z, pad = 0.6) => {
+      if (isLite) return false;
+      if (terrain.isWater(x, z)) return false;
+      if (solidIndex.isSolid(x, z, 0.6 + pad)) return false;
+      if (isBuilt(x, z)) return false;
+      if (roadIndex.isOnRoadAsphalt(x, z, 1.1 + pad)) return false;
+      if (buildingIndex.isInsideBuilding(x, z, 0.9 + pad)) return false;
+      if (groundPathIndex.isOnPath(x, z, 0.8 + pad)) return false;
+      if (waterIndex.contains(x, z, 1.4 + pad)) return false;
+      if (playPitchIndex.contains(x, z, 0.8 + pad)) return false;
+      return true;
+    };
+
+    const planting = buildPlanting(groundData, {
+      box,
+      getElevation: terrain.getElevation,
+      ground,
+      pathIndex: groundPathIndex,
+      replaceTrees: false, // Paris keeps its mapped trees; add shrubs, flowers, hedges & benches
+      isClearForPlanting,
+      treePalette: APPEARANCES.normal.treePalette,
+      initialCamera: DEFAULT_CAMERA.position,
+      smallDist: isLite ? 0 : 900,
+      obstacleIndex,
+    });
+    perf.placePlantingMs = Math.round(planting.placeMs * 10) / 10;
+    perf.counts = planting.counts;
+    window.__PARIS_GROUND_PERF__ = perf;
+    scene.add(planting.group);
 
     // 7. Daylight rig, OSM parks & boulevard trees, live weather, mist, snow, leaves & 14 July fireworks
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
-      pathIndex,
+      pathIndex: treePathIndex,
       buildingIndex,
-      isBuilt: createFootprint(landmarks.group, transit.isNearMetro, terrain.getElevation),
+      isBuilt,
+      ground,
+      planting,
+      solidIndex,
+      obstacleIndex,
     });
 
-    // 8. Camera Controller & Interface
+    // 8. Animated pedestrians on pavements, squares & quays (avoiding trees, beds, hedges, benches & basins)
+    setProgress(92, 'Strolling along the quays…');
+    await yieldFrame();
+    const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex, terrainData.basins, obstacleIndex);
+    scene.add(pedestrians.group);
+
+    // 9. Camera Controller & Interface
     const controller = createCameraController(
       camera,
       renderer.domElement,
