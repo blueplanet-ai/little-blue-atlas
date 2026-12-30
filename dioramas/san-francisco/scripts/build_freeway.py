@@ -88,11 +88,40 @@ def point_in_poly(x, z, poly):
     return hit
 
 
+def _unpack_ring(ring, unit):
+    if not ring or isinstance(ring[0], list):
+        return ring
+    out, x, z = [], 0, 0
+    for i in range(0, len(ring), 2):
+        x += ring[i]
+        z += ring[i + 1]
+        out.append([round(x * unit, 1), round(z * unit, 1)])
+    return out
+
+
+def _pack_ring(ring, unit):
+    if not ring:
+        return []
+    scale = round(1.0 / unit)
+    out, lx, lz = [], 0, 0
+    for x, z in ring:
+        rx, rz = round(x * scale), round(z * scale)
+        out.extend((rx - lx, rz - lz))
+        lx, lz = rx, rz
+    return out
+
+
 def clear_decks(ways, ground):
     """Buildings with no height in OpenStreetMap get 13.5 m, which can poke through a deck. Lower or drop those."""
     path = os.path.join(DATA, "osm_buildings.json")
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
+    unit = data.get("unit")
+    if unit:
+        for b in data["buildings"]:
+            b["p"] = _unpack_ring(b.get("p") or [], unit)
+            if "i" in b:
+                b["i"] = [_unpack_ring(h, unit) for h in b["i"]]
     room = {}
     for w in ways:
         half = (w["lanes"] * 3.5 + (1.8 if w["ramp"] else 2.4)) / 2
@@ -121,6 +150,11 @@ def clear_decks(ways, ground):
         else:
             print("lowered", i, "to", height)
             b["h"] = height
+    if unit:
+        for b in data["buildings"]:
+            b["p"] = _pack_ring(b.get("p") or [], unit)
+            if "i" in b:
+                b["i"] = [_pack_ring(h, unit) for h in b["i"]]
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, separators=(",", ":"))
 

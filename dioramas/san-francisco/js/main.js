@@ -49,15 +49,55 @@ async function fetchJSON(path) {
 async function boot() {
   try {
     setProgress(25, 'Unpacking the map…');
-    const [terrainData, buildingsData, roadsData, parksData, freewayData, lotsData, illustratedAssets] = await Promise.all([
+    const [terrainData, buildingsData, roadsData, rawGroundData, freewayData, lotsData, illustratedAssets] = await Promise.all([
       fetchJSON('./data/terrain.json'),
       fetchJSON('./data/osm_buildings.json'),
       fetchJSON('./data/osm_roads.json'),
-      fetchJSON('./data/osm_parks.json'),
+      fetchJSON('./data/ground.json'),
       fetchJSON('./data/freeway.json'),
       fetchJSON('./data/lots.json'),
       preloadIllustratedTextures(),
     ]);
+
+    // Unpack delta-encoded building footprints immediately (exact 0.1 m coordinates, same index order)
+    if (buildingsData.unit) {
+      const u = buildingsData.unit;
+      const unpackRing = (arr) => {
+        if (!arr?.length || Array.isArray(arr[0])) return arr || [];
+        const out = new Array(arr.length >> 1);
+        let x = 0;
+        let z = 0;
+        for (let i = 0, j = 0; i < arr.length; i += 2, j++) {
+          x += arr[i];
+          z += arr[i + 1];
+          out[j] = [Math.round(x * u * 10) / 10, Math.round(z * u * 10) / 10];
+        }
+        return out;
+      };
+      for (const b of buildingsData.buildings) {
+        b.p = unpackRing(b.p);
+        if (b.i) b.i = b.i.map(unpackRing);
+      }
+    }
+
+    const unpackSteps = (arr, unit) => {
+      if (!arr?.length || Array.isArray(arr[0])) return arr || [];
+      const out = new Array(arr.length >> 1);
+      let x = 0;
+      let z = 0;
+      for (let i = 0, j = 0; i < arr.length; i += 2, j++) {
+        x += arr[i];
+        z += arr[i + 1];
+        out[j] = [x * unit, z * unit];
+      }
+      return out;
+    };
+    const gUnit = rawGroundData.unit || 0.5;
+    const parksData = {
+      parks: (rawGroundData.areas || [])
+        .filter((a) => a.k === 'park' || a.k === 'grass')
+        .map((a) => ({ p: unpackSteps(a.p, gUnit), n: a.n || '' })),
+    };
 
     setProgress(52, 'Shaping the hills and the bay…');
     const container = document.getElementById('canvas-container');

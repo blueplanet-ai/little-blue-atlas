@@ -72,7 +72,23 @@ def run_qa():
         failures.append("MAP in config.js does not match the edges in data/terrain.json")
 
     with open(os.path.join(ROOT, "data", "osm_buildings.json"), encoding="utf-8") as fh:
-        buildings = json.load(fh)["buildings"]
+        b_json = json.load(fh)
+    buildings = b_json["buildings"]
+    b_unit = b_json.get("unit")
+    if b_unit:
+        def _unpack_b_ring(arr):
+            if not arr or isinstance(arr[0], list):
+                return arr or []
+            out, x, z = [], 0, 0
+            for idx_p in range(0, len(arr), 2):
+                x += arr[idx_p]
+                z += arr[idx_p + 1]
+                out.append([round(x * b_unit, 1), round(z * b_unit, 1)])
+            return out
+        for b in buildings:
+            b["p"] = _unpack_b_ring(b.get("p"))
+            if "i" in b:
+                b["i"] = [_unpack_b_ring(h) for h in b["i"]]
     with open(os.path.join(ROOT, "data", "osm_roads.json"), encoding="utf-8") as fh:
         roads_data = json.load(fh)
     roads = roads_data["roads"]
