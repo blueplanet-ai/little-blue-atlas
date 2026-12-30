@@ -157,7 +157,7 @@ export function buildTraffic(options) {
     Object.assign(car, { edge, dir, s, lane: edge.lane, turn: null, next: pickNext(edge, dir) });
   };
   const addCar = (edge, dir, s) => {
-    const car = { speed: 9 + (cars.length % 5) * 1.6, fresh: false };
+    const car = { position: new THREE.Vector3(), speed: 9 + (cars.length % 5) * 1.6, fresh: false };
     place(car, edge, dir, s);
     cars.push(car);
   };
@@ -232,6 +232,7 @@ export function buildTraffic(options) {
     dummy.rotation.set(0, Math.atan2(tx, tz), 0);
     dummy.scale.setScalar(Math.max(0.001, size));
     dummy.updateMatrix();
+    car.position.copy(dummy.position); // for the sound
     return dummy.matrix;
   };
   const segmentAt = (edge, s) => {

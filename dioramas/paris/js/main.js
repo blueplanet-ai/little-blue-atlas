@@ -15,7 +15,8 @@ import { initUI } from './ui.js';
 import { initQAHarness } from './qa.js';
 import { QUALITY } from './device.js';
 import { readSharedView } from './share.js';
-import { createSound } from './sound.js';
+import { createSound } from '../../shared/sound.js';
+import { listSounds } from './sounds.js';
 
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingStatus = document.getElementById('loading-status');
@@ -149,7 +150,8 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, environment, transit, getElevation: terrain.getElevation });
+    const city = listSounds({ transit, getElevation: terrain.getElevation });
+    const sound = createSound({ city, camera, controller, environment, state, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
@@ -198,7 +200,7 @@ async function boot() {
       transit.updateTransit(dt, state.trafficPlaying, lamps);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
-      sound.update();
+      sound.update(dt);
 
       if (stillMode || frame++ % QUALITY.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, camera);

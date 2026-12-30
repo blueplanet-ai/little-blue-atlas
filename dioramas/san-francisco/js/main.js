@@ -18,7 +18,8 @@ import { initQAHarness } from './qa.js';
 import { QUALITY, prefersCalm } from './device.js';
 import { createGulls, createParrots, createWhale } from './living.js';
 import { readSharedView } from './share.js';
-import { createSound } from './sound.js';
+import { createSound } from '../../shared/sound.js';
+import { listSounds } from './sounds.js';
 
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingStatus = document.getElementById('loading-status');
@@ -166,7 +167,8 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, controller, environment, transit, state, getElevation: terrain.getElevation });
+    const city = listSounds({ transit, getElevation: terrain.getElevation });
+    const sound = createSound({ city, camera, controller, environment, state, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
