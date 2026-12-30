@@ -9,6 +9,8 @@ import { TUNNEL_MOUTHS } from './junctions.js';
 import { alexandreRoad } from './landmarks/pont_alexandre_iii.js';
 import { buildBridges } from './bridges.js';
 import { buildMetroLine } from './metro.js';
+import { isLite, prefersCalm } from './device.js';
+import { buildBoatLoop, createSeineBoat as createDetailedSeineBoat } from './rides.js';
 
 // Terrain-verified deep-water centerline of the Seine (Grand Bras north of Île de la Cité & Île Saint-Louis)
 // Every point stays dead-center in the river channel and passes cleanly beneath every bridge arch.
@@ -109,8 +111,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   }
 
   // 4. Rideable Seine River Boat (Bateau-Mouche) & Métro Line 6 Train
-  const boatBeamMats = [];
-  const boat = createSeineBoat(transitNightMats, boatBeamMats);
+  const boatRig = createDetailedSeineBoat(transitNightMats, isLite);
+  const boat = boatRig.group;
   const metro = createMetro6Train(transitNightMats);
   group.add(boat, metro);
 
@@ -122,42 +124,50 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   let metroDir = 1;
   let metroWait = 0;
 
-  const boatPath = createPolylinePath(boatWaypoints.map(([x, z]) => ({ x, y: 0.72, z })));
-  let boatT = 0.38;
-  let boatDir = 1;
+  const boatLoop = buildBoatLoop();
+  let boatDist = boatLoop.startDist;
+  let boatCurv = 0;
 
-  const dummy = new THREE.Object3D();
   const pPos = new THREE.Vector3();
   const pNext = new THREE.Vector3();
 
+  function placeBoat() {
+    boatCurv = boatLoop.sample(boatDist, pPos, pNext);
+    boat.position.copy(pPos);
+    boat.lookAt(pNext.x, pPos.y, pNext.z);
+  }
+  placeBoat();
+  boatRig.update(0, false, 0, boatCurv);
+
+  if (metroPath) {
+    metroPath.getSegmentHeadingAt(metroS / metroLine.total, metroDir, pPos, pNext);
+    metro.position.copy(pPos);
+    metro.lookAt(pNext);
+  }
+
   function updateTransit(dt, playing, nightFactor) {
+    const moving = playing && !prefersCalm;
     const glow = 0.12 + nightFactor * 1.65;
     for (let i = 0; i < transitNightMats.length; i++) {
       transitNightMats[i].emissiveIntensity = glow;
     }
     bridges.updateNight?.(nightFactor);
-    const beamOp = Math.pow(nightFactor, 1.4) * 0.24;
-    for (let i = 0; i < boatBeamMats.length; i++) {
-      boatBeamMats[i].opacity = beamOp;
-    }
 
-    traffic?.update(dt, playing);
+    traffic?.update(dt, moving);
 
-    // Seine river boat
-    if (playing) {
-      boatT += dt * (11.5 / Math.max(100, boatPath.length)) * boatDir;
-      if (boatT >= 0.98) { boatT = 0.98; boatDir = -1; }
-      else if (boatT <= 0.02) { boatT = 0.02; boatDir = 1; }
+    // Seine sightseeing boat along smooth closed loop with curved end turnarounds
+    if (moving) {
+      const boatSpeed = 11.5 / (1 + Math.abs(boatCurv) * 18);
+      boatDist = (boatDist + dt * boatSpeed) % boatLoop.length;
     }
-    boatPath.getSegmentHeadingAt(boatT, boatDir, pPos, pNext);
-    boat.position.copy(pPos);
-    boat.lookAt(pNext.x, pPos.y, pNext.z);
+    placeBoat();
+    boatRig.update(dt, moving, nightFactor, boatCurv);
 
     // Métro Line 6 train
     if (metroPath) {
-      if (playing && metroWait > 0) {
+      if (moving && metroWait > 0) {
         metroWait -= dt;
-      } else if (playing) {
+      } else if (moving) {
         const ahead = metroStops.find((stop) => (stop - metroS) * metroDir > 0.01 && (stop - metroS) * metroDir < 60);
         const behind = metroStops.find((stop) => (metroS - stop) * metroDir >= 0 && (metroS - stop) * metroDir < 60);
         const gap = Math.min(ahead === undefined ? 60 : Math.abs(ahead - metroS), behind === undefined ? 60 : Math.abs(behind - metroS) + 1);
@@ -223,61 +233,6 @@ function buildTunnelMouths(roads, heightAt) {
   stone.receiveShadow = true;
   group.add(dark, stone);
   return group;
-}
-
-function createSeineBoat(nightMats, beamMats) {
-  const g = new THREE.Group();
-  g.name = 'SeineRiverBoat';
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.45, metalness: 0.15 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1d3f5e, roughness: 0.4, metalness: 0.25 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x6ca2bd,
-    emissive: 0xffdfa0,
-    emissiveIntensity: 0.2,
-    roughness: 0.15,
-    metalness: 0.3,
-  });
-  nightMats.push(glassMat);
-
-  // Low-profile Bateau-Mouche (3.4 m tall above water -> easily clears every bridge arch!)
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.3, 24), hullMat);
-  hull.position.y = 0.55;
-  hull.castShadow = true;
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.38, 24.1), trimMat);
-  stripe.position.y = 0.85;
-  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 2.9, 4.2, 4), hullMat);
-  bow.rotation.x = Math.PI / 2;
-  bow.rotation.y = Math.PI / 4;
-  bow.scale.set(1.0, 1.0, 0.3);
-  bow.position.set(0, 0.65, 13.4);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.9, 1.6, 17.5), glassMat);
-  cabin.position.set(0, 1.95, -0.5);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.22, 18.0), hullMat);
-  roof.position.set(0, 2.85, -0.5);
-  g.add(hull, stripe, bow, cabin, roof);
-  mergeStatic(g);
-
-  // Signature Parisian Bateau-Mouche twin evening floodlights sweeping the quays ahead
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xfff0c4,
-    transparent: true,
-    opacity: 0.0,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-  beamMats.push(beamMat);
-  const beamGeo = new THREE.ConeGeometry(4.2, 26, 8, 1, true);
-  beamGeo.translate(0, -13, 0);
-  beamGeo.rotateX(-Math.PI / 2);
-  for (const sx of [-1, 1]) {
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(sx * 1.8, 2.55, 8.6);
-    beam.rotation.y = sx * 0.28;
-    beam.rotation.x = -0.04;
-    g.add(beam);
-  }
-  return g;
 }
 
 function createMetro6Train(nightMats) {

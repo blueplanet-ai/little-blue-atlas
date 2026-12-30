@@ -349,7 +349,8 @@ export function initUI(ctx) {
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.boat,
-      offset: new THREE.Vector3(6, 4.5, -34),
+      offset: new THREE.Vector3(3.0, 3.5, -33),
+      lookY: 2.3,
     });
   });
 
