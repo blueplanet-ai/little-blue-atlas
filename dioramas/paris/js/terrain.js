@@ -561,7 +561,9 @@ float wGlint = pow(clamp(0.5 + 0.5 * (wRN1.x * 0.7 + wRN2.y * 0.7), 0.0, 1.0), 3
 wBase += vec3(1.0, 0.76, 0.42) * wQuayGlow * (0.10 + 0.28 * wGlint);
 diffuseColor.rgb = wBase;
 diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
-      );
+      )
+      // The river boat's lamps are for the quays. On this smooth water they left a hard bright streak beside the bow
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_SPOT_LIGHTS > 0 )', '( 0 > 1 )'));
   };
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.y = waterY;

@@ -67,6 +67,9 @@ export function buildBoatLoop() {
     'centripetal'
   );
 
+  // The default of 200 divisions is too coarse for an 11 km loop with tight ends: the boat would surge to
+  // nearly twice its speed where a long reach meets a turn
+  curve.arcLengthDivisions = 8000;
   const count = 2400;
   const pts = curve.getSpacedPoints(count); // count + 1 points, last === first
   const totalLen = curve.getLength();
@@ -703,7 +706,8 @@ export function createSeineBoat(nightMats, isLite = false) {
   g.add(paxMesh);
 
   // 9. French Tricolore flag at the stern (gentle sinusoidal wave when moving)
-  const flagGeo = new THREE.PlaneGeometry(1.75, 1.12, 6, 1);
+  // Not indexed, so each stripe keeps its own colour up to a sharp edge
+  const flagGeo = new THREE.PlaneGeometry(1.75, 1.12, 6, 1).toNonIndexed();
   // Shift so leading edge (x = 0) attaches to the angled flagstaff and flies aft (-Z)
   flagGeo.translate(0.875, 0, 0);
   flagGeo.rotateY(Math.PI / 2); // +X -> -Z so the flag trails behind the boat
@@ -718,7 +722,8 @@ export function createSeineBoat(nightMats, isLite = false) {
     const u = fz / 1.75;
     flagBaseX[i] = flagPos.getX(i) + 0.14 * u;
     flagPos.setX(i, flagBaseX[i]);
-    const col = u < 0.333 ? cBlue : u < 0.667 ? cWhite : cRed;
+    const stripe = Math.floor(i / 12); // 2 columns of 2 triangles each
+    const col = stripe === 0 ? cBlue : stripe === 1 ? cWhite : cRed;
     flagCols[i * 3] = col.r;
     flagCols[i * 3 + 1] = col.g;
     flagCols[i * 3 + 2] = col.b;
