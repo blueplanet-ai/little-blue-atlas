@@ -97,7 +97,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   // Palais Garnier south facade & gilded Apollo apex
   addLLHalo(48.87196, 2.33172, 46, 42, 0xffd278, 0.56);
   // Trocadéro Warsaw Fountain illuminated basin
-  addLLHalo(48.86140, 2.28960, 12, 38, 0x9ce0f5, 0.38);
+  addLLHalo(48.86127, 2.28981, 9, 38, 0x9ce0f5, 0.38);
   // District landmark accents: Colonne Vendôme & Sainte-Chapelle
   addLLHalo(48.86747, 2.32944, 36, 30, 0xffd87a, 0.50);
   addLLHalo(48.85537, 2.34507, 28, 30, 0xd8a6ff, 0.48);
