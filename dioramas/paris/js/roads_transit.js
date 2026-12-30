@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mergeStatic } from './batch.js';
 import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 import { createPolylinePath } from './spatial.js';
 import { buildStreets } from './streets.js';
@@ -9,6 +8,8 @@ import { TUNNEL_MOUTHS } from './junctions.js';
 import { alexandreRoad } from './landmarks/pont_alexandre_iii.js';
 import { buildBridges } from './bridges.js';
 import { buildMetroLine } from './metro.js';
+import { isLite, prefersCalm } from './device.js';
+import { buildBoatLoop, createSeineBoat as createDetailedSeineBoat, METRO_HALF_TRAIN, createMetro6Train as createDetailedMetro6Train } from './rides.js';
 
 // Terrain-verified deep-water centerline of the Seine (Grand Bras north of Île de la Cité & Île Saint-Louis)
 // Every point stays dead-center in the river channel and passes cleanly beneath every bridge arch.
@@ -108,73 +109,139 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     transitNightMats.push(traffic.lightMat);
   }
 
-  // 4. Rideable Seine River Boat (Bateau-Mouche) & Métro Line 6 Train
-  const boatBeamMats = [];
-  const boat = createSeineBoat(transitNightMats, boatBeamMats);
-  const metro = createMetro6Train(transitNightMats);
+  // 4. Rideable Seine River Boat (Bateau-Mouche) & 5-car articulated MP 89 CC Métro Line 6 Train
+  const boatRig = createDetailedSeineBoat(transitNightMats, isLite);
+  const boat = boatRig.group;
+  const metroRig = createDetailedMetro6Train(transitNightMats, isLite);
+  const metro = metroRig.group;
   group.add(boat, metro);
 
-  // The train shuttles between Passy and the edge of the model, and waits at every station
+  // Project station track centres onto metroPath so the 72.2 m train stops dead-centre in every 74 m platform
   const metroPath = metroLine ? createPolylinePath(metroLine.path) : null;
-  const metroStops = metroLine ? metroLine.stops : [];
-  const metroEnds = metroLine ? [metroStops[0], metroLine.total - 32] : [0, 0];
-  let metroS = metroStops[1] ? metroStops[1] - 180 : 0;
-  let metroDir = 1;
-  let metroWait = 0;
-
-  const boatPath = createPolylinePath(boatWaypoints.map(([x, z]) => ({ x, y: 0.72, z })));
-  let boatT = 0.38;
-  let boatDir = 1;
-
-  const dummy = new THREE.Object3D();
+  const metroTotalLen = metroPath ? metroPath.length : 0;
   const pPos = new THREE.Vector3();
   const pNext = new THREE.Vector3();
+  const metroStopDists = [];
+  if (metroPath) {
+    for (const st of metroLine.stationPositions || []) {
+      let bestS = 0;
+      let bestD2 = Infinity;
+      for (let s = 0; s <= metroTotalLen; s += 0.5) {
+        metroPath.getPointAt(s / metroTotalLen, pPos);
+        const d2 = (pPos.x - st.x) ** 2 + (pPos.z - st.z) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; bestS = s; }
+      }
+      metroStopDists.push(bestS);
+    }
+    metroStopDists.sort((a, b) => a - b);
+  }
+  const metroEnds = metroPath && metroStopDists.length
+    ? [metroStopDists[0], Math.max(metroStopDists[0] + 10, metroTotalLen - METRO_HALF_TRAIN - 2.0)]
+    : [0, 0];
+  let metroS = metroStopDists[1] ? metroStopDists[1] - 180 : metroEnds[0];
+  let metroDir = 1;
+  let metroWait = 0;
+  let metroLastStop = null;
+
+  const boatLoop = buildBoatLoop();
+  let boatDist = boatLoop.startDist;
+  let boatCurv = 0;
+
+  function placeBoat() {
+    boatCurv = boatLoop.sample(boatDist, pPos, pNext);
+    boat.position.copy(pPos);
+    boat.lookAt(pNext.x, pPos.y, pNext.z);
+  }
+  placeBoat();
+  boatRig.update(0, false, 0, boatCurv);
+
+  if (metroPath) {
+    metroRig.setDirection(metroDir);
+    metroRig.updatePose(metroPath, metroS, metroDir);
+  }
+
+  const EASE_ZONE = 75;
+  const STOP_TARGETS = metroPath ? [...metroStopDists, metroEnds[1]] : [];
 
   function updateTransit(dt, playing, nightFactor) {
+    const moving = playing && !prefersCalm;
     const glow = 0.12 + nightFactor * 1.65;
     for (let i = 0; i < transitNightMats.length; i++) {
       transitNightMats[i].emissiveIntensity = glow;
     }
     bridges.updateNight?.(nightFactor);
-    const beamOp = Math.pow(nightFactor, 1.4) * 0.24;
-    for (let i = 0; i < boatBeamMats.length; i++) {
-      boatBeamMats[i].opacity = beamOp;
+
+    traffic?.update(dt, moving);
+
+    // Seine sightseeing boat along smooth closed loop with curved end turnarounds
+    if (moving) {
+      const boatSpeed = 11.5 / (1 + Math.abs(boatCurv) * 18);
+      boatDist = (boatDist + dt * boatSpeed) % boatLoop.length;
     }
+    placeBoat();
+    boatRig.update(dt, moving, nightFactor, boatCurv);
 
-    traffic?.update(dt, playing);
-
-    // Seine river boat
-    if (playing) {
-      boatT += dt * (11.5 / Math.max(100, boatPath.length)) * boatDir;
-      if (boatT >= 0.98) { boatT = 0.98; boatDir = -1; }
-      else if (boatT <= 0.02) { boatT = 0.02; boatDir = 1; }
-    }
-    boatPath.getSegmentHeadingAt(boatT, boatDir, pPos, pNext);
-    boat.position.copy(pPos);
-    boat.lookAt(pNext.x, pPos.y, pNext.z);
-
-    // Métro Line 6 train
+    // Métro Line 6 articulated 5-car MP 89 CC shuttle (Passy <-> SE viaduct end)
     if (metroPath) {
-      if (playing && metroWait > 0) {
+      if (moving && metroWait > 0) {
         metroWait -= dt;
-      } else if (playing) {
-        const ahead = metroStops.find((stop) => (stop - metroS) * metroDir > 0.01 && (stop - metroS) * metroDir < 60);
-        const behind = metroStops.find((stop) => (metroS - stop) * metroDir >= 0 && (metroS - stop) * metroDir < 60);
-        const gap = Math.min(ahead === undefined ? 60 : Math.abs(ahead - metroS), behind === undefined ? 60 : Math.abs(behind - metroS) + 1);
-        const speed = Math.max(1.2, 16.5 * Math.sqrt(gap / 60));
+      } else if (moving) {
+        if (metroLastStop !== null && Math.abs(metroS - metroLastStop) > 2.0) metroLastStop = null;
+        let ahead;
+        let aheadDist = EASE_ZONE;
+        let behind;
+        let behindDist = EASE_ZONE;
+        for (let i = 0; i < STOP_TARGETS.length; i++) {
+          const st = STOP_TARGETS[i];
+          const delta = (st - metroS) * metroDir;
+          if (st !== metroLastStop && delta > 0 && delta < aheadDist) {
+            ahead = st;
+            aheadDist = delta;
+          } else if (delta <= 0 && -delta < behindDist) {
+            behind = st;
+            behindDist = -delta;
+          }
+        }
+        const gap = Math.min(
+          ahead === undefined ? EASE_ZONE : aheadDist,
+          behind === undefined ? EASE_ZONE : behindDist + 1.0
+        );
+        const speed = Math.max(0.8, 16.5 * Math.sqrt(gap / EASE_ZONE));
         const next = metroS + dt * speed * metroDir;
-        if (ahead !== undefined && (ahead - next) * metroDir <= 0) {
+        if (ahead !== undefined && (ahead - next) * metroDir <= 0.1) {
           metroS = ahead;
-          metroWait = 4;
+          metroLastStop = ahead;
+          if (metroS <= metroEnds[0] + 0.05) {
+            metroS = metroEnds[0];
+            metroDir = 1;
+            metroWait = 4.0;
+            metroRig.setDirection(metroDir);
+          } else if (metroS >= metroEnds[1] - 0.05) {
+            metroS = metroEnds[1];
+            metroDir = -1;
+            metroWait = 2.5;
+            metroRig.setDirection(metroDir);
+          } else {
+            metroWait = 4.0;
+          }
         } else {
           metroS = next;
+          if (metroS >= metroEnds[1]) {
+            metroS = metroEnds[1];
+            metroLastStop = metroEnds[1];
+            metroDir = -1;
+            metroWait = 2.5;
+            metroRig.setDirection(metroDir);
+          } else if (metroS <= metroEnds[0]) {
+            metroS = metroEnds[0];
+            metroLastStop = metroEnds[0];
+            metroDir = 1;
+            metroWait = 4.0;
+            metroRig.setDirection(metroDir);
+          }
         }
-        if (metroS >= metroEnds[1]) { metroS = metroEnds[1]; metroDir = -1; }
-        else if (metroS <= metroEnds[0]) { metroS = metroEnds[0]; metroDir = 1; }
       }
-      metroPath.getSegmentHeadingAt(metroS / metroLine.total, metroDir, pPos, pNext);
-      metro.position.copy(pPos);
-      metro.lookAt(pNext);
+      metroRig.updatePose(metroPath, metroS, metroDir);
     }
   }
 
@@ -223,92 +290,4 @@ function buildTunnelMouths(roads, heightAt) {
   stone.receiveShadow = true;
   group.add(dark, stone);
   return group;
-}
-
-function createSeineBoat(nightMats, beamMats) {
-  const g = new THREE.Group();
-  g.name = 'SeineRiverBoat';
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.45, metalness: 0.15 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1d3f5e, roughness: 0.4, metalness: 0.25 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x6ca2bd,
-    emissive: 0xffdfa0,
-    emissiveIntensity: 0.2,
-    roughness: 0.15,
-    metalness: 0.3,
-  });
-  nightMats.push(glassMat);
-
-  // Low-profile Bateau-Mouche (3.4 m tall above water -> easily clears every bridge arch!)
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.3, 24), hullMat);
-  hull.position.y = 0.55;
-  hull.castShadow = true;
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.38, 24.1), trimMat);
-  stripe.position.y = 0.85;
-  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 2.9, 4.2, 4), hullMat);
-  bow.rotation.x = Math.PI / 2;
-  bow.rotation.y = Math.PI / 4;
-  bow.scale.set(1.0, 1.0, 0.3);
-  bow.position.set(0, 0.65, 13.4);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.9, 1.6, 17.5), glassMat);
-  cabin.position.set(0, 1.95, -0.5);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.22, 18.0), hullMat);
-  roof.position.set(0, 2.85, -0.5);
-  g.add(hull, stripe, bow, cabin, roof);
-  mergeStatic(g);
-
-  // Signature Parisian Bateau-Mouche twin evening floodlights sweeping the quays ahead
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xfff0c4,
-    transparent: true,
-    opacity: 0.0,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-  beamMats.push(beamMat);
-  const beamGeo = new THREE.ConeGeometry(4.2, 26, 8, 1, true);
-  beamGeo.translate(0, -13, 0);
-  beamGeo.rotateX(-Math.PI / 2);
-  for (const sx of [-1, 1]) {
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(sx * 1.8, 2.55, 8.6);
-    beam.rotation.y = sx * 0.28;
-    beam.rotation.x = -0.04;
-    g.add(beam);
-  }
-  return g;
-}
-
-function createMetro6Train(nightMats) {
-  const g = new THREE.Group();
-  g.name = 'MetroLine6Train';
-  // Classic RATP Paris Métro livery: clean white body, jade-teal doors & stripe, dark roof
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xeeeff0, roughness: 0.45, metalness: 0.2 });
-  const jadeMat = new THREE.MeshStandardMaterial({ color: 0x00997a, roughness: 0.45, metalness: 0.2 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x454d55, roughness: 0.65, metalness: 0.25 });
-  const winMat = new THREE.MeshStandardMaterial({
-    color: 0x263544,
-    emissive: 0xffe4a8,
-    emissiveIntensity: 0.2,
-    roughness: 0.2,
-  });
-  nightMats.push(winMat);
-
-  // 4 articulated cars (~52 m total)
-  for (let c = 0; c < 4; c++) {
-    const cz = (c - 1.5) * 12.6;
-    const car = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.9, 11.8), bodyMat);
-    car.position.set(0, 1.85, cz);
-    car.castShadow = true;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.52, 11.82), jadeMat);
-    stripe.position.set(0, 1.05, cz);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.95, 10.6), winMat);
-    win.position.set(0, 2.1, cz);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.28, 11.6), roofMat);
-    roof.position.set(0, 3.4, cz);
-    g.add(car, stripe, win, roof);
-  }
-  mergeStatic(g);
-  return g;
 }

@@ -181,10 +181,29 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
     }),
+    getObjectPose: (name) => {
+      const obj = scene.getObjectByName(name);
+      if (!obj) return null;
+      const wp = new THREE.Vector3();
+      const wq = new THREE.Quaternion();
+      obj.getWorldPosition(wp);
+      obj.getWorldQuaternion(wq);
+      return { pos: [wp.x, wp.y, wp.z], quat: [wq.x, wq.y, wq.z, wq.w] };
+    },
+    getCameraPose: () => ({
+      pos: [camera.position.x, camera.position.y, camera.position.z],
+      target: [controller.orbit.target.x, controller.orbit.target.y, controller.orbit.target.z],
+    }),
     setDebug: (v) => { debugGroup.visible = v; },
-    renderNow: (dt = 0.016) => { if (stepFrame) stepFrame(dt); else renderer.render(scene, camera); },
+    stepLogic: (dt = 0.016) => { if (stepFrame) stepFrame(dt, false); },
+    getMeshState: (name) => {
+      const m = scene.getObjectByName(name);
+      if (!m) return null;
+      return { visible: m.visible, emissive: m.material?.emissive?.getHex?.() ?? null };
+    },
+    renderNow: (dt = 0.016) => { if (stepFrame) stepFrame(dt, true); else renderer.render(scene, camera); },
     captureDataURL: () => {
-      if (stepFrame) stepFrame(0.016);
+      if (stepFrame) stepFrame(0.016, true);
       else renderer.render(scene, camera);
       return renderer.domElement.toDataURL('image/png');
     },

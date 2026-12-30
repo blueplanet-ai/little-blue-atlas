@@ -77,6 +77,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
   let mode = 'model'; // 'model' | 'walk' | 'jetpack' | 'follow'
   let followTarget = null;
   let followOffset = new THREE.Vector3(0, 18, -36);
+  let followLookY = 6;
   let onModeChangeCb = null;
   let onAutoOrbitChangeCb = null;
   let on2DChangeCb = null;
@@ -238,6 +239,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       orbit.enabled = false;
       followTarget = opts.target || null;
       followOffset.copy(opts.offset || new THREE.Vector3(0, 22, -48));
+      followLookY = opts.lookY ?? 6;
     }
 
     grab.refresh();
@@ -727,10 +729,11 @@ export function createCameraController(camera, domElement, getElevation, raycast
     } else if (mode === 'follow' && followTarget) {
       tmpWorldOff.copy(followOffset).applyQuaternion(followTarget.quaternion);
       tmpDesired.copy(followTarget.position).add(tmpWorldOff);
-      tmpDesired.y = Math.max(tmpDesired.y, getElevation(tmpDesired.x, tmpDesired.z) + 8);
+      const groundHere = getElevation(tmpDesired.x, tmpDesired.z);
+      tmpDesired.y = Math.max(tmpDesired.y, groundHere < 0 ? 2.2 : groundHere + 7);
       camera.position.lerp(tmpDesired, Math.min(1, dt * 4.2));
       tmpLookAt.copy(followTarget.position);
-      tmpLookAt.y += 6;
+      tmpLookAt.y += followLookY;
       camera.lookAt(tmpLookAt);
     }
   }
