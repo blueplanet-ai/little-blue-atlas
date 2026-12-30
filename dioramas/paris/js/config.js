@@ -337,7 +337,11 @@ export const APPEARANCES = {
     name: 'Christmas',
     note: 'December in Paris: champagne-gold lights shimmer along the Champs-Élysées, giant Christmas trees glow at Notre-Dame, Place Vendôme and Hôtel de Ville, snowflakes dance on facades, and a market with a big wheel fills the Tuileries.',
     defaultHour: 20.5,
-    view: { target: [700, 25, -235], position: [900, 90, -20] }, // The market and its big wheel, with the Champs-Élysées behind
+    view: {
+      target: [700, 25, -235], position: [900, 90, -20], // The market and its big wheel, with the Champs-Élysées behind
+      // On a wide screen, a lower view that also takes in the lit Eiffel Tower
+      wide: { target: [648, 25, -109], position: [932, 83, -76] },
+    },
     fogDensity: 0.00017,
     parkColor: 0xc3d2c8,
     treePalette: [0x6f8a78, 0x8ea396, 0x5f7a69, 0xa9b9b0, 0x7d9486],

@@ -2,6 +2,7 @@
 
 ## Season views and shared sound (Claude, 2026-12-30)
 - **Views:** each theme has a `view` in `config.js` and its button flies there (`showView()` in `controls.js`, the same as in San Francisco). Everyday now goes back to the opening view at 14:30; it used to keep the hour. Walkers, flyers and riders stay where they are.
+- **Christmas on wide screens (Chuhee, 2026-12-30):** `view.wide` in `config.js` is used when the window is at least 1.5 times as wide as it is tall. It adds the lit Eiffel Tower to the market, the wheel and the Champs-Élysées. It was fitted to a screenshot Chuhee framed, then turned 3° so the buttons at the top left cover less of the tower on small laptops. Narrower windows keep the closer view of the market.
 - **Sound:** `js/sound.js` is gone. `../shared/sound.js` makes the sounds for every city and `js/sounds.js` lists the ones heard here. New: streets near the camera, a motor on both rides, the real bell of Notre-Dame, and the seasons: blackbirds in spring, a real fireworks show and the flypast by day on Bastille Day, a café in autumn, "Vive le vent" (Jingle Bells) at the Christmas market.
 - **Cues:** `getSoundCues()` in `environment.js`; a theme adds its own in the `sounds` field it returns from `themes.js` (`flights`, `cafes`). `cars` from `traffic.js` now carry a `position`.
 - **Download:** ten recordings, about 315 KB, only once sound is turned on.

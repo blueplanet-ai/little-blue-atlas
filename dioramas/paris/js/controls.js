@@ -339,7 +339,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
   }
 
   /** Flies to a fixed view, leaving the flat map view if that is on. On narrow screens it backs off until `width` meters fit. */
-  function showView({ target, position, width = 0 }) {
+  function showView(view) {
+    const { target, position, width = 0 } = view.wide && camera.aspect >= 1.5 ? view.wide : view;
     is2DMode = false;
     if (on2DChangeCb) on2DChangeCb(false);
     const tgt = new THREE.Vector3(...target);
