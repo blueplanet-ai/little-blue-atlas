@@ -6,6 +6,7 @@ import { buildBridgesAndPiers, getHarbourBridgeTrafficPaths } from './bridges.js
 import { buildRailTracks, bridgeRailElevationAt, worldToBridgeLocalXZ } from './rail.js';
 import {
   BRIDGE_RAIL_X,
+  BRIDGE_ROT_Y,
   bridgeLocalToWorld,
 } from './landmarks/harbour_bridge.js';
 import { createGulls } from './living.js';
@@ -780,10 +781,72 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     }
   }
 
+  const trainWestOut = new THREE.Vector3(-Math.cos(BRIDGE_ROT_Y), 0, Math.sin(BRIDGE_ROT_Y)).normalize();
+  const trainFwd = new THREE.Vector3();
+  const trainCameraPose = (target, outPos, outLook) => {
+    trainFwd.set(0, 0, 1).applyQuaternion(target.quaternion);
+    trainFwd.y = 0;
+    if (trainFwd.lengthSq() < 1e-4) trainFwd.set(0, 0, -1);
+    trainFwd.normalize();
+    outPos.copy(target.position).addScaledVector(trainWestOut, 28).addScaledVector(trainFwd, -42);
+    outPos.y = target.position.y + 20;
+    outLook.copy(target.position).addScaledVector(trainFwd, 16);
+    outLook.y = target.position.y + 4;
+  };
+  const vehicles = [
+    {
+      object: boat,
+      label: 'Sydney Harbour ferry',
+      note: 'Double-ended green-and-cream ferry running between Circular Quay Wharf 4, the Opera House, the Harbour Bridge and Milsons Point.',
+      banner: 'Cruising the Sydney Harbour ferry',
+      middle: 5,
+      offset: [10, 14, -40],
+      isOut: () => true,
+    },
+    {
+      object: metro,
+      label: 'Harbour Bridge train',
+      note: 'Four-car double-deck train crossing the western tracks of the Sydney Harbour Bridge, keeping left.',
+      banner: 'Riding the train across the Harbour Bridge',
+      middle: 3,
+      offset: [-26, 20, -42],
+      getCameraPose: trainCameraPose,
+      isOut: () => true,
+    },
+    ...bgFerries.map((bf) => ({
+      object: bf.mesh,
+      label: 'Sydney Harbour ferry',
+      note: 'Double-ended green-and-cream ferry crossing Port Jackson.',
+      banner: 'Cruising Sydney Harbour',
+      middle: 4,
+      offset: [10, 13, -38],
+      isOut: () => true,
+    })),
+    ...trams.map((tr) => ({
+      object: tr.mesh,
+      label: 'Sydney Light Rail',
+      note: 'Wire-free tram running along George Street through the CBD.',
+      banner: 'Riding George Street light rail',
+      middle: 2,
+      offset: [9, 10, -24],
+      isOut: () => true,
+    })),
+    ...sailboats.map((sb) => ({
+      object: sb.mesh,
+      label: 'Harbour sailboat',
+      note: 'Sailing boat cruising Sydney Harbour.',
+      banner: 'Sailing Sydney Harbour',
+      middle: 4,
+      offset: [12, 10, -26],
+      isOut: () => true,
+    })),
+  ];
+
   return {
     group,
     boat,
     metro,
+    vehicles,
     updateTransit,
     isNearMetro,
     getBoatView: () => ({ position: _ferryPos.clone(), target: _ferryPos.clone().add(_ferryTan.clone().multiplyScalar(60)) }),
@@ -793,7 +856,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       const onBridge = metro.position.z > -1060 && metro.position.z < -470;
       return { active: trainDwell <= 0, onBridge, speed: trainDwell > 0 ? 0 : 26, pos: metro.position };
     },
-    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0 }),
+    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0, signals: traffic ? traffic.signalCount : 0 }),
+    getSignalStates: () => (traffic ? traffic.getSignalStates() : []),
     getTrafficSnapshot: () => (traffic ? traffic.getSnapshot() : []),
   };
 }

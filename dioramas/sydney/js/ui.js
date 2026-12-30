@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js';
 import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
+import { initExplore } from './explore.js';
 import { buildShareLink } from './share.js';
 import { BRIDGE_ROT_Y } from './landmarks/harbour_bridge.js';
 
@@ -9,7 +10,7 @@ const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-$
 
 /**
  * Wires the Sydney Harbour diorama interface: landmark bar & tour, Harbour Ferry & Harbour Bridge Train rides,
- * camera controls, Scene panel (themes, time, live weather in °C & km/h), sound, sharing & labels.
+ * search & clickable place cards, camera controls, Scene panel, sound, sharing & labels.
  */
 export function initUI(ctx) {
   const {
@@ -21,11 +22,16 @@ export function initUI(ctx) {
     landmarks,
     buildings,
     transit,
+    terrain,
+    buildingsData,
+    roadsData,
+    parksData,
     getElevation,
     state,
     stats,
     sound,
   } = ctx;
+  let explore = null;
 
   const compact = window.matchMedia('(max-width: 900px), (max-height: 560px)');
   document.body.classList.toggle('touch', isTouch);
@@ -102,8 +108,9 @@ export function initUI(ctx) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
-    if (tourDrawer && !tourDrawer.classList.contains('hidden')) {
-      const r = tourDrawer.getBoundingClientRect();
+    for (const el of [tourDrawer, ...(explore?.elements || [])]) {
+      if (!el || el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
     hudOcclusionRects = rects;
@@ -859,6 +866,9 @@ export function initUI(ctx) {
       controller.setMode('jetpack', { dropToTarget: controller.getMode() === 'model' });
     } else if (e.code === 'KeyT') {
       toggleTimePlay();
+    } else if (e.key === '/') {
+      e.preventDefault();
+      explore?.openSearch();
     } else if (e.code === 'Space' && controller.getMode() !== 'jetpack' && !usesSpace(e.target)) {
       e.preventDefault();
       if (controller.getMode() !== 'model') toggleTraffic();
@@ -871,6 +881,7 @@ export function initUI(ctx) {
       helpModal.classList.add('hidden');
       themeNote.classList.add('hidden');
       setScenePanel(false);
+      explore?.close();
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') controller.setMode('model', { fromFP: true });
     } else if (e.key === '+' || e.key === '=') {
@@ -880,11 +891,58 @@ export function initUI(ctx) {
     }
   });
 
+  function startRide(vehicle) {
+    stopAutoTour();
+    activeFollow = 'vehicle';
+    followBannerText.textContent = vehicle.banner;
+    followBanner.classList.remove('hidden');
+    controller.setMode('follow', {
+      target: vehicle.object,
+      offset: new THREE.Vector3(...(vehicle.offset || [10, 14, -40])),
+      getCameraPose: vehicle.getCameraPose,
+    });
+  }
+  function endRide() {
+    activeFollow = null;
+    followBanner.classList.add('hidden');
+    controller.setMode('model', { fromFP: true });
+  }
+  function closeTour() {
+    stopAutoTour();
+    tourDrawer.classList.add('hidden');
+    btnTourToggle.setAttribute('aria-expanded', 'false');
+  }
+
   const NICE_SCALES = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000];
   const projVec = new THREE.Vector3();
   refreshHudRects();
 
+  explore = initExplore({
+    camera,
+    scene,
+    renderer,
+    controller,
+    transit,
+    terrain,
+    buildings,
+    landmarks,
+    buildingsData,
+    roadsData,
+    parksData,
+    getElevation,
+    goToLandmark,
+    startRide,
+    endRide,
+    say,
+    beforeOpen() {
+      closeTour();
+      setScenePanel(false);
+    },
+    onLayout: refreshHudRects,
+  });
+
   function updateHUD() {
+    explore.update();
     if (state.timePlaying) {
       timeSlider.value = state.timeHours.toFixed(2);
       timeReadout.textContent = formatTime(state.timeHours);
