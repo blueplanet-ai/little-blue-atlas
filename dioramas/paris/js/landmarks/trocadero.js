@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, applyUplightShader } from './shared.js';
+import { getAshlarTexture, applyUplightShader, addFoundation } from './shared.js';
 
 /**
  * Landmark 5: Palais de Chaillot & Jardins du Trocadéro (1937, Carlu, Boileau & Azéma)
@@ -80,8 +80,8 @@ export function buildTrocadero(getElevation) {
     const wx = pos.x + sz * Math.SQRT1_2;
     const wz = pos.z + sz * Math.SQRT1_2;
     const stepY = Math.max(getElevation(wx, wz) - baseY + 0.6, -1.2 - s * 2.2);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(72 - s * 4, 3.6, 12.5), trimMat);
-    step.position.set(0, stepY - 1.4, sz);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(72 - s * 4, 9.6, 12.5), trimMat);
+    step.position.set(0, stepY - 4.4, sz);
     root.add(step);
   }
 
@@ -94,6 +94,7 @@ export function buildTrocadero(getElevation) {
     pav.castShadow = true;
     pav.receiveShadow = true;
     root.add(pav);
+    addFoundation(root, trimMat, 28, 36, pavX, -2, 10);
 
     // Tall vertical fluted window bays on front & Parvis sides
     const winFace = new THREE.Mesh(new THREE.BoxGeometry(20, 17, 36.6), glassMat);
@@ -146,6 +147,7 @@ export function buildTrocadero(getElevation) {
       body.castShadow = true;
       body.receiveShadow = true;
       segGroup.add(body);
+      addFoundation(segGroup, trimMat, segW, segD, 0, 0, 10);
 
       const glassStrip = new THREE.Mesh(new THREE.BoxGeometry(segW - 1.5, 13.5, segD + 0.5), glassMat);
       glassStrip.position.y = 11.2;
@@ -173,6 +175,7 @@ export function buildTrocadero(getElevation) {
     endPav.rotation.y = -sx * 0.62;
     endPav.castShadow = true;
     root.add(endPav);
+    addFoundation(root, trimMat, 24, 24, endX, endZ, 10).rotation.y = -sx * 0.62;
   }
 
   // 3. Cascading Fontaine de Varsovie (Warsaw Fountain) terraced reflecting pools descending toward Seine

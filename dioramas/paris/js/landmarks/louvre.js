@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, applyUplightShader } from './shared.js';
+import { getAshlarTexture, applyUplightShader, addFoundation } from './shared.js';
 
 /**
  * Landmark 3: Palais du Louvre & Cour Napoléon Pyramid
@@ -120,6 +120,7 @@ export function buildLouvre(getElevation) {
     const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 1.1, depth + 1.2), stoneMat);
     cornice.position.y = wallH + 0.3;
     g.add(body, cornice);
+    addFoundation(g, stoneMat, w, depth);
 
     // Slate mansard with a flat crown
     const inset = pavilion ? roofH * 0.42 : roofH * 0.62;
@@ -329,7 +330,7 @@ export function buildLouvre(getElevation) {
   const car = new THREE.Group();
   car.position.y = getElevation(pos.x + cx * Math.cos(root.rotation.y), pos.z - cx * Math.sin(root.rotation.y)) + 0.1 - baseY;
   root.add(car);
-  const carBase = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.2, 24.4), stoneMat);
+  const carBase = new THREE.Mesh(new THREE.BoxGeometry(10.4, 1.2, 24.4), stoneMat);
   carBase.position.set(cx, 0.6, 0);
   car.add(carBase);
 

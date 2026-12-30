@@ -335,3 +335,12 @@ export function applyBoxBayUVs(boxGeo, width, depth, bayWidth = 4.8) {
   uv.needsUpdate = true;
   return boxGeo;
 }
+
+/** Walls carried on down below the floor, so that no gap shows where the ground falls away a little. */
+export function addFoundation(parent, material, w, d, x = 0, z = 0, depth = 4) {
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, depth, d - 0.1), material);
+  wall.position.set(x, 0.05 - depth / 2, z);
+  wall.receiveShadow = true;
+  parent.add(wall);
+  return wall;
+}

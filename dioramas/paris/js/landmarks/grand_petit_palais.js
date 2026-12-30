@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader } from './shared.js';
+import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader, addFoundation } from './shared.js';
 
 /**
  * Landmark 6: Grand Palais & Petit Palais (1900 Exposition Universelle)
@@ -106,17 +106,19 @@ export function buildGrandPetitPalais(getElevation) {
     metalness: 0.32,
   });
 
-  const addFacadeWing = (w, h, d, x, y, z, bayW = 5.2) => {
+  const addFacadeWing = (w, h, d, x, y, z, bayW = 5.2, turn = 0) => {
     const geo = applyBoxBayUVs(new THREE.BoxGeometry(w, h, d), w, d, bayW);
     const mesh = new THREE.Mesh(geo, facadeMat);
     mesh.position.set(x, y, z);
+    mesh.rotation.y = turn;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     root.add(mesh);
+    addFoundation(root, stoneMat, w, d, x, z).rotation.y = turn;
     return mesh;
   };
 
-  const addMansard = (w, h, d, x, y, z, inset = 2.6) => {
+  const addMansard = (w, h, d, x, y, z, inset = 2.6, turn = 0) => {
     const geo = new THREE.CylinderGeometry(1, 1, h, 4, 1);
     geo.rotateY(Math.PI / 4);
     const rp = geo.attributes.position;
@@ -128,6 +130,7 @@ export function buildGrandPetitPalais(getElevation) {
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, slateMat);
     m.position.set(x, y + h * 0.5, z);
+    m.rotation.y = turn;
     m.castShadow = true;
     root.add(m);
     return m;
@@ -188,6 +191,7 @@ export function buildGrandPetitPalais(getElevation) {
   portico.position.set(49, 12.75, 0);
   portico.castShadow = true;
   root.add(portico);
+  addFoundation(root, stoneMat, 10.5, 58, 49, 0);
   // 3 monumental recessed entrance arches on the portico
   for (const az of [-15, 0, 15]) {
     const aOpen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 11.5, 9.2), recessMat);
@@ -205,8 +209,8 @@ export function buildGrandPetitPalais(getElevation) {
   root.add(gpPed);
   // Paired Ionic colonnade along the east facade flanking the central portico
   for (let cz = -92; cz <= 92; cz += 9.2) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.92, 17, 6), stoneMat);
-    col.position.set(47.2, 10.5, cz);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.92, 19.4, 6), stoneMat);
+    col.position.set(47.2, 9.3, cz);
     root.add(col);
   }
 
@@ -265,35 +269,37 @@ export function buildGrandPetitPalais(getElevation) {
   root.add(decRoof, decDome);
 
   // =========================================================================
-  // 2. PETIT PALAIS (across Avenue Winston-Churchill, centered at local x = +166, z = +6)
+  // 2. PETIT PALAIS (across Avenue Winston-Churchill, centered at local x = +184, z = +6)
   // =========================================================================
-  const px = 166;
+  const px = 184;
   const pz = 6;
   // Trapezoidal Beaux-Arts wings enclosing the semicircular peristyle garden courtyard
   addFacadeWing(20, 19.5, 130, px - 36, 9.75, pz, 4.8); // Main facade facing Grand Palais
-  addFacadeWing(84, 18.5, 22, px + 2, 9.25, pz - 54, 4.8);
-  addFacadeWing(84, 18.5, 22, px + 2, 9.25, pz + 54, 4.8);
-  addFacadeWing(20, 18.5, 96, px + 38, 9.25, pz, 4.8);
+  // The side wings close in towards the back, as on the map
+  const sideTurn = 0.36;
+  addFacadeWing(68, 18.5, 20, px, 9.25, pz - 45, 4.8, -sideTurn);
+  addFacadeWing(68, 18.5, 20, px, 9.25, pz + 45, 4.8, sideTurn);
+  addFacadeWing(18, 18.4, 80, px + 27, 9.2, pz, 4.8);
 
   // Pitched Beaux-Arts slate mansard roofs with gilded cresting over Petit Palais wings
   addMansard(20.6, 4.2, 130.6, px - 36, 19.5, pz, 2.8);
-  addMansard(84.6, 3.8, 22.6, px + 2, 18.5, pz - 54, 2.6);
-  addMansard(84.6, 3.8, 22.6, px + 2, 18.5, pz + 54, 2.6);
-  addMansard(20.6, 3.8, 96.6, px + 38, 18.5, pz, 2.6);
+  addMansard(68.6, 3.8, 20.6, px, 18.5, pz - 45, 2.6, -sideTurn);
+  addMansard(68.6, 3.8, 20.6, px, 18.5, pz + 45, 2.6, sideTurn);
+  addMansard(18.6, 3.8, 80.6, px + 27, 18.4, pz, 2.6);
 
   // Inner garden floor + semicircular colonnaded peristyle & twin reflecting pools
-  const ppGarden = new THREE.Mesh(new THREE.BoxGeometry(58, 0.8, 86), gardenMat);
-  ppGarden.position.set(px + 2, 0.5, pz);
+  const ppGarden = new THREE.Mesh(new THREE.BoxGeometry(46, 0.8, 66), gardenMat);
+  ppGarden.position.set(px - 4, 0.5, pz);
   root.add(ppGarden);
   for (const sz of [-1, 1]) {
-    const ppPool = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 0.45, 12), poolMat);
-    ppPool.position.set(px + 4, 0.95, pz + sz * 18);
+    const ppPool = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 0.45, 12), poolMat);
+    ppPool.position.set(px - 8, 0.95, pz + sz * 18);
     root.add(ppPool);
   }
   for (let i = 0; i < 9; i++) {
     const a = -Math.PI * 0.44 + (i / 8) * Math.PI * 0.88;
     const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 8.5, 6), stoneMat);
-    pCol.position.set(px - 20 + Math.cos(a) * 26, 4.6, pz + Math.sin(a) * 32);
+    pCol.position.set(px - 22 + Math.cos(a) * 34, 4.6, pz + Math.sin(a) * 27);
     root.add(pCol);
   }
 
@@ -315,6 +321,7 @@ export function buildGrandPetitPalais(getElevation) {
   ppPortal.position.set(px - 45.5, 0, pz);
   ppPortal.castShadow = true;
   root.add(ppPortal);
+  addFoundation(root, stoneMat, 10.5, 32, px - 45.5, pz);
   // Warm lit recessed foyer + gilded wrought-iron Porte Dorée behind the arch
   const ppDoorBack = new THREE.Mesh(new THREE.BoxGeometry(1.0, 17.5, 14.0), recessMat);
   ppDoorBack.position.set(px - 48.6, 8.8, pz);
@@ -339,14 +346,14 @@ export function buildGrandPetitPalais(getElevation) {
   root.add(fanBar);
   // Grand descending entrance staircase facing Avenue Winston-Churchill
   for (let s = 0; s < 3; s++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 22 + s * 3.5), stoneMat);
-    st.position.set(px - 52.0 - s * 2.4, 1.4 - s * 0.55, pz);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4, 22 + s * 3.5), stoneMat);
+    st.position.set(px - 52.0 - s * 2.4, -0.2 - s * 0.55, pz);
     root.add(st);
   }
   // Paired Ionic columns flanking the grand arch
   for (const cz of [-13.5, -10.5, 10.5, 13.5]) {
-    const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.70, 16.5, 6), stoneMat);
-    pCol.position.set(px - 51.2, 10.5, pz + cz);
+    const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.70, 18.5, 6), stoneMat);
+    pCol.position.set(px - 51.2, 9.5, pz + cz);
     root.add(pCol);
   }
   root.add(ppDoorBack, ppGate);

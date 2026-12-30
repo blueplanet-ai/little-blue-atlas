@@ -21,6 +21,8 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.86077, lon: 2.33709, hw: 212, hd: 154, rot: (-18.8 * Math.PI) / 180 }, // Louvre Cour Carrée, Denon & Richelieu
   { lat: 48.86256, lon: 2.33503, hw: 246, hd: 24, rot: (-25.7 * Math.PI) / 180 }, // Louvre range along the Rue de Rivoli
   { lat: 48.85923, lon: 2.33195, hw: 138, hd: 34, rot: (-18.8 * Math.PI) / 180 }, // Louvre Flore western south arm
+  { lat: 48.86071, lon: 2.33232, r: 10 }, // Louvre, mapped river gallery inside our Flore arm
+  { lat: 48.86100, lon: 2.33055, r: 10 }, // Louvre, mapped Pavillon de Flore tower
   { lat: 48.86169, lon: 2.33285, r: 22 }, // Arc de Triomphe du Carrousel
   { lat: 48.87379, lon: 2.29503, r: 44 }, // Arc de Triomphe
   { lat: 48.86200, lon: 2.28868, hw: 205, hd: 58, rot: Math.PI / 4 }, // Trocadéro / Palais de Chaillot
@@ -214,9 +216,15 @@ export function buildOSMBuildings(buildingsData, getElevation, _assets = null, _
     let minElev = baseElev;
     let maxElev = baseElev;
     for (let j = 0; j < outer.length; j++) {
-      const pe = getElevation(outer[j][0], outer[j][1]);
-      if (pe < minElev) minElev = pe;
-      if (pe > maxElev) maxElev = pe;
+      const [x1, z1] = outer[j];
+      const [x2, z2] = outer[(j + 1) % outer.length];
+      // Long walls are checked along their length too, or they would stand clear of a dip between two corners
+      const steps = Math.min(12, Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 15)));
+      for (let k = 0; k < steps; k++) {
+        const pe = getElevation(x1 + ((x2 - x1) * k) / steps, z1 + ((z2 - z1) * k) / steps);
+        if (pe < minElev) minElev = pe;
+        if (k === 0 && pe > maxElev) maxElev = pe;
+      }
     }
     if (minElev < 0.25 && maxElev < 1.2) continue;
 

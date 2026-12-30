@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader } from './shared.js';
+import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader, addFoundation } from './shared.js';
 
 /**
  * Landmark 8: Hôtel National des Invalides & Dôme des Invalides (1671–1706)
  * Verified facts:
  * - Libéral Bruant (Hôtel des Invalides, 1671–1676) & Jules Hardouin-Mansart (Dôme, 1677–1706)
  * - Gilded Baroque dome rises to 107 m above ground, resting on a 56 m square Greek-cross church
- * - Classical limestone Cour d'Honneur complex (~206 m × 140 m) facing north along Esplanade des Invalides
+ * - Classical limestone Cour d'Honneur complex (~200 m × 130 m) facing north along Esplanade des Invalides
  */
 export function buildLesInvalides(getElevation) {
   // Anchored on the exact IGN center of the Dôme des Invalides (-456.2, 832.7)
@@ -67,11 +67,6 @@ export function buildLesInvalides(getElevation) {
     emissiveIntensity: 0.0,
     roughness: 0.35,
   });
-  const plazaMat = new THREE.MeshStandardMaterial({
-    color: 0xd2cab8,
-    roughness: 0.92,
-  });
-
   // =========================================================================
   // 1. DÔME DES INVALIDES (107 m tall gilded Baroque royal chapel at local 0, 0)
   // =========================================================================
@@ -83,6 +78,8 @@ export function buildLesInvalides(getElevation) {
   const churchCornice = new THREE.Mesh(new THREE.BoxGeometry(55.4, 2.0, 55.4), stoneMat);
   churchCornice.position.set(0, 28.4, 0);
   root.add(churchBase, churchCornice);
+  addFoundation(root, stoneMat, 54, 54);
+  addFoundation(root, stoneMat, 27.8, 66);
 
   // Projecting classical south & north temple porticos with triangular pediments
   for (const sz of [-1, 1]) {
@@ -185,21 +182,16 @@ export function buildLesInvalides(getElevation) {
   // 2. HÔTEL DES INVALIDES & COUR D'HONNEUR (north of Dôme: z = -255..-55)
   // =========================================================================
   // Saint-Louis-des-Invalides nave linking the Dôme north to Cour d'Honneur
-  const nave = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(30, 22, 56), 30, 56, 5.0), facadeMat);
-  nave.position.set(0, 11, -55);
+  const nave = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(26, 22, 73), 26, 73, 5.0), facadeMat);
+  nave.position.set(1, 11, -62.5);
   nave.castShadow = true;
   root.add(nave);
-  const naveRoofShape = new THREE.Shape([new THREE.Vector2(-14.5, 0), new THREE.Vector2(14.5, 0), new THREE.Vector2(0, 7.2)]);
-  const naveRoofGeo = new THREE.ExtrudeGeometry(naveRoofShape, { depth: 56, bevelEnabled: false });
+  addFoundation(root, stoneMat, 26, 73, 1, -62.5);
+  const naveRoofShape = new THREE.Shape([new THREE.Vector2(-13.4, 0), new THREE.Vector2(13.4, 0), new THREE.Vector2(0, 7.2)]);
+  const naveRoofGeo = new THREE.ExtrudeGeometry(naveRoofShape, { depth: 73, bevelEnabled: false });
   const naveRoof = new THREE.Mesh(naveRoofGeo, darkLeadMat);
-  naveRoof.position.set(0, 22.0, -83);
+  naveRoof.position.set(1, 22.0, -99);
   root.add(naveRoof);
-
-  // Courtyard paving apron
-  const courPlinth = new THREE.Mesh(new THREE.BoxGeometry(212, 2.2, 195), plazaMat);
-  courPlinth.position.set(0, -0.7, -165);
-  courPlinth.receiveShadow = true;
-  root.add(courPlinth);
 
   const addClassicalWing = (cx, cz, w, d, h = 18.5, roofH = 5.4) => {
     const body = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(w, h, d), w, d, 4.8), facadeMat);
@@ -207,6 +199,7 @@ export function buildLesInvalides(getElevation) {
     body.castShadow = true;
     body.receiveShadow = true;
     root.add(body);
+    addFoundation(root, stoneMat, w, d, cx, cz);
     // Pitched slate mansard roof
     const inset = Math.min(w, d) * 0.16;
     const rGeo = new THREE.CylinderGeometry(1, 1, roofH, 4, 1);
@@ -224,33 +217,54 @@ export function buildLesInvalides(getElevation) {
     root.add(roof);
   };
 
-  // Grand 206 m North Facade facing Esplanade des Invalides (z = -242)
-  addClassicalWing(0, -242, 206, 20, 19.5, 5.6);
+  // The wings follow the mapped outline, in metres from the Dôme. Each is given by its edges.
+  const wing = (x0, x1, z0, z1, h, roofH) => addClassicalWing((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, h, roofH);
+
+  // Grand 200 m North Facade facing Esplanade des Invalides
+  wing(-99, 101, -232, -215.5, 19.5, 5.6);
   // Central triumphal arched entrance pavilion on North Facade (Louis XIV equestrian relief crest)
-  const northPav = new THREE.Mesh(new THREE.BoxGeometry(34, 24.5, 24), stoneMat);
-  northPav.position.set(0, 12.25, -244);
+  const northPav = new THREE.Mesh(new THREE.BoxGeometry(34, 24.5, 20), stoneMat);
+  northPav.position.set(1, 12.25, -224);
   northPav.castShadow = true;
+  addFoundation(root, stoneMat, 34, 20, 1, -224);
   const northArch = new THREE.Mesh(new THREE.BoxGeometry(10.5, 13.5, 1.4), drumWinMat);
-  northArch.position.set(0, 6.8, -255.8);
+  northArch.position.set(1, 6.8, -233.8);
   const northCrest = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1.0, 10), goldMat);
   northCrest.rotation.x = Math.PI / 2;
-  northCrest.position.set(0, 20.5, -256.2);
+  northCrest.position.set(1, 20.5, -234.2);
   const northPed = new THREE.Mesh(new THREE.ConeGeometry(16, 7.5, 3), stoneMat);
   northPed.rotation.y = Math.PI;
   northPed.scale.set(1.0, 1.0, 0.25);
-  northPed.position.set(0, 28.0, -255);
+  northPed.position.set(1, 28.0, -233);
   root.add(northPav, northArch, northCrest, northPed);
 
-  // South, East, West wings enclosing Cour d'Honneur + flanking east/west outer wings
-  addClassicalWing(0, -96, 206, 20, 19.0, 5.4);
-  addClassicalWing(-94, -169, 20, 166, 18.5, 5.2);
-  addClassicalWing(94, -169, 20, 166, 18.5, 5.2);
-  addClassicalWing(-46, -169, 16, 152, 18.5, 5.0);
-  addClassicalWing(46, -169, 16, 152, 18.5, 5.0);
+  // Cour d'Honneur in the middle, two smaller courtyards on each side
+  wing(-98.6, 100.6, -111, -98.5, 19.0, 5.4);
+  wing(-96, -84, -216, -110, 18.5, 5.2);
+  wing(87, 98, -216, -110, 18.5, 5.2);
+  wing(-41, -33, -216, -110, 18.6, 4.2);
+  wing(35, 45, -216, -110, 18.6, 4.2);
+  wing(-85, -40, -170, -158.5, 18.2, 4.6);
+  wing(44, 88, -170, -158.5, 18.2, 4.6);
 
-  // Lower flanking pavilions beside the Dôme
-  addClassicalWing(-84, -36, 46, 86, 12.0, 4.0);
-  addClassicalWing(84, -36, 46, 86, 12.0, 4.0);
+  // Lower courtyard buildings on both sides of the church and the Dôme
+  for (const [x0, x1, z0, z1, h] of [
+    [-136.0, -98, -103, -94, 11.6],
+    [-136.3, -126, -103.3, 22.3, 11.3],
+    [-96.5, -87, -99, 14, 11.1],
+    [-43, -30.5, -99, -44, 11.4],
+    [-47, -38, -44, 21.7, 11.2],
+    [-136.0, -38.3, -44, -35, 11.5],
+    [-136.0, -37.6, 13, 22, 11.7],
+    [100, 136.0, -103, -95, 11.6],
+    [128, 136.3, -103.3, 21.3, 11.3],
+    [84, 93, -99, 14, 11.1],
+    [33.5, 47, -99, -44, 11.4],
+    [42, 54, -45, 20.7, 11.2],
+    [42.3, 136.0, -61, -50, 11.5],
+    [42.3, 136.0, -23, -15, 11.0],
+    [41.7, 136.0, 13, 21, 11.7],
+  ]) wing(x0, x1, z0, z1, h, 3.4 + h / 40);
 
   mergeStatic(root);
 
