@@ -3,6 +3,7 @@ import { LANDMARKS, DISTRICT_LABELS, APPEARANCES, latLonToXZ } from './config.js
 import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { buildShareLink } from './share.js';
+import { BRIDGE_ROT_Y } from './landmarks/harbour_bridge.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -364,9 +365,20 @@ export function initUI(ctx) {
     activeFollow = 'metro';
     followBannerText.textContent = 'Riding the train across the Harbour Bridge';
     followBanner.classList.remove('hidden');
+    const westOut = new THREE.Vector3(-Math.cos(BRIDGE_ROT_Y), 0, Math.sin(BRIDGE_ROT_Y)).normalize();
+    const trainFwd = new THREE.Vector3();
     controller.setMode('follow', {
       target: transit.metro,
-      offset: new THREE.Vector3(-18, 12, -46),
+      getCameraPose(target, outPos, outLook) {
+        trainFwd.set(0, 0, 1).applyQuaternion(target.quaternion);
+        trainFwd.y = 0;
+        if (trainFwd.lengthSq() < 1e-4) trainFwd.set(0, 0, -1);
+        trainFwd.normalize();
+        outPos.copy(target.position).addScaledVector(westOut, 28).addScaledVector(trainFwd, -42);
+        outPos.y = target.position.y + 20;
+        outLook.copy(target.position).addScaledVector(trainFwd, 16);
+        outLook.y = target.position.y + 4;
+      },
     });
   });
 

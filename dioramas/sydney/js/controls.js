@@ -77,6 +77,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
   let mode = 'model'; // 'model' | 'walk' | 'jetpack' | 'follow'
   let followTarget = null;
   let followOffset = new THREE.Vector3(0, 18, -36);
+  let followPoseFn = null;
   let onModeChangeCb = null;
   let onAutoOrbitChangeCb = null;
   let on2DChangeCb = null;
@@ -165,7 +166,10 @@ export function createCameraController(camera, domElement, getElevation, raycast
     modeTransition = null;
     jetVel.set(0, 0, 0);
     stopAutoOrbit();
-    if (mode !== 'follow') followTarget = null;
+    if (mode !== 'follow') {
+      followTarget = null;
+      followPoseFn = null;
+    }
 
     if (mode === 'model') {
       orbit.enabled = true;
@@ -238,6 +242,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
       orbit.enabled = false;
       followTarget = opts.target || null;
       followOffset.copy(opts.offset || new THREE.Vector3(0, 22, -48));
+      followPoseFn = typeof opts.getCameraPose === 'function' ? opts.getCameraPose : null;
     }
 
     grab.refresh();
@@ -712,12 +717,16 @@ export function createCameraController(camera, domElement, getElevation, raycast
         camera.position.y = THREE.MathUtils.clamp(camera.position.y, groundY + 12.0, 900);
       }
     } else if (mode === 'follow' && followTarget) {
-      tmpWorldOff.copy(followOffset).applyQuaternion(followTarget.quaternion);
-      tmpDesired.copy(followTarget.position).add(tmpWorldOff);
+      if (followPoseFn) {
+        followPoseFn(followTarget, tmpDesired, tmpLookAt);
+      } else {
+        tmpWorldOff.copy(followOffset).applyQuaternion(followTarget.quaternion);
+        tmpDesired.copy(followTarget.position).add(tmpWorldOff);
+        tmpLookAt.copy(followTarget.position);
+        tmpLookAt.y += 6;
+      }
       tmpDesired.y = Math.max(tmpDesired.y, getElevation(tmpDesired.x, tmpDesired.z) + 8);
       camera.position.lerp(tmpDesired, Math.min(1, dt * 4.2));
-      tmpLookAt.copy(followTarget.position);
-      tmpLookAt.y += 6;
       camera.lookAt(tmpLookAt);
     }
   }
