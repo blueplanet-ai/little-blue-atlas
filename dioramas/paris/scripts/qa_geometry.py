@@ -201,6 +201,7 @@ def run_qa():
     js_files = sorted(glob.glob(os.path.join(ROOT, "js", "*.js")) + glob.glob(os.path.join(ROOT, "js", "landmarks", "*.js")))
     exports = {}
     contents = {}
+    js_files += sorted(glob.glob(os.path.join(ROOT, "..", "shared", "*.js")))
     for p in js_files:
         rel = os.path.relpath(p, os.path.join(ROOT, "js")).replace("\\", "/")
         with open(p, encoding="utf-8") as fh:

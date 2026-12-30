@@ -1,52 +1,64 @@
 import * as THREE from 'three';
-import { MAP, PIER39_DECK, latLonToXZ } from './config.js';
-import { FLOCKS, PARROTS } from './living.js';
 
 /**
- * City sounds, made in the browser except for fireworks and firecrackers, which are CC0 recordings (sources in
- * README.md) loaded the first time sound is turned on. Off until someone turns them on, and silent while the tab is hidden. Each sound comes from a place in the model, so it has a side and fades with distance.
+ * City sounds, the same file for every city. Each city's js/sounds.js lists what is heard there; this file knows how to
+ * make each sound, how loud it is from where the camera stands, and from which side it comes.
+ * Off until someone turns sound on, and silent while the tab is hidden.
  *
- * Beds play all the time and only change volume: surf, wind, streets, rain, jets, crowd and the vehicle being ridden.
- * Calls are short and start on their own: fireworks, gulls, horns, bells, sea lions and the holiday sounds.
+ * Most sounds are made in the browser. The recordings in shared/sounds/ (all CC0, sources in its README.md) load the
+ * first time sound is turned on, and only those that the city uses.
+ *
+ * Every city has water, wind, rain and thunder. The rest comes from the list, where all but `water` may be left out:
+ *   water    { tone, level }: brightness in Hz and loudness of its waves. The sea is about 520 and 0.6
+ *   inCity   (x, z) => true over land inside the model, for a faint hum of streets
+ *   fireworks true if any theme draws fireworks: a real show is heard while they are in the sky
+ *   cars     [{ position, isOut }] the cars that are heard close by
+ *   rides    [{ object, motor }] what people can ride along with, and its MOTORS name
+ *   hums     sounds that go on: { sound: a name in HUMS, at }
+ *   calls    short sounds that start on their own: { sound: a name in CALLS, at, every: [least, most] seconds }
+ *
+ * A hum or a call may also have:
+ *   season   the theme it belongs to
+ *   when     (cues) => true while it may sound
+ *   within   metres from the camera beyond which it stays out
+ *   reach    metres at which it has half its loudness. Each sound has its own to start with
+ *   level    1 is normal
+ * `at` is a Vector3, a list of them (the nearest is heard), a Line3 (its nearest point), or a function of the cues that
+ * returns one of these. Without `at`, a call is heard everywhere. `any: true` picks one from the list at random.
+ *
+ * The cues come from environment.getSoundCues():
+ *   theme, night 0-1, rain 0-1, fog 0-1, wind (1 is normal), strike { id, age, distance } for thunder
+ *   bursts   the fireworks being drawn: [{ age, originX, originY, originZ }], or an empty list
+ *   flights  jets: [{ on, at: Vector3 }]
+ *   and anything else a theme adds for its own `at` or `when`
  */
 
-const RECORDINGS = ['firework-1', 'firework-2', 'firework-3', 'firework-4', 'rocket', 'firecrackers'];
 const TICK = 0.12; // seconds between updates of the beds
-const at = ({ lat, lon }, y) => { const { x, z } = latLonToXZ(lat, lon); return new THREE.Vector3(x, y, z); };
-const GULL_SPOTS = FLOCKS.map((f) => at(f, f.height));
-const PARROT_SPOT = at(PARROTS[0], PARROTS[0].height);
 const between = (a, b) => a + Math.random() * (b - a);
 
-// K-Dock, measured along Pier 39's own axes in landmarks.js
-const pier = latLonToXZ(37.80979, -122.41024);
-const [cos, sin] = [Math.cos(PIER39_DECK.bearing), Math.sin(PIER39_DECK.bearing)];
-const onPier = (x, z, y) => new THREE.Vector3(pier.x + x * cos + z * sin, y, pier.z - x * sin + z * cos);
-const SEA_LIONS = onPier(-68, -108, 3);
-const TREE = new THREE.Vector3(-307, 15, -1747); // the Christmas view looks at Pier 39's tree
-const CHINATOWN = new THREE.Vector3(84, 40, 223); // the lanterns over Grant Avenue
-const PARADE = new THREE.Line3(new THREE.Vector3(866, 6, 146), new THREE.Vector3(-699, 20, 1705));
-
-// The chorus of "Jingle Bells" (James Pierpont, 1857): [semitones above A4, beats]
+// The chorus of "Jingle Bells" (James Pierpont, 1857), "Vive le vent" in French: [semitones above A4, beats]
 const JINGLE = [[7, 1], [7, 1], [7, 2], [7, 1], [7, 1], [7, 2], [7, 1], [10, 1], [3, 1.5], [5, 0.5], [7, 4]];
 
 // Motor of each vehicle to ride: pitch in Hz, tone level, rumble level, rumble brightness in Hz
 const MOTORS = {
-  Car: [62, 0.05, 0.16, 420],
-  SUV: [54, 0.06, 0.18, 380],
-  Taxi: [62, 0.05, 0.16, 420],
-  'Delivery van': [48, 0.07, 0.18, 340],
-  Robotaxi: [210, 0.018, 0.12, 480],
-  Bus: [150, 0.02, 0.2, 320], // the city's trolley and hybrid buses whine more than they roar
-  'Historic streetcar': [96, 0.035, 0.26, 520],
-  'Cable car': [39, 0.05, 0.28, 760], // no motor: the rattle of the car and the cable
-  'Bay ferry': [41, 0.05, 0.14, 300],
+  car: [62, 0.05, 0.16, 420],
+  suv: [54, 0.06, 0.18, 380],
+  van: [48, 0.07, 0.18, 340],
+  electricCar: [210, 0.018, 0.12, 480],
+  bus: [150, 0.02, 0.2, 320], // trolley and hybrid buses whine more than they roar
+  streetcar: [96, 0.035, 0.26, 520],
+  cableCar: [39, 0.05, 0.28, 760], // no motor: the rattle of the car and the cable
+  ferry: [41, 0.05, 0.14, 300],
+  riverBoat: [52, 0.04, 0.12, 340],
+  metro: [118, 0.022, 0.3, 460],
 };
 
-export function createSound({ camera, controller, environment, transit, state, getElevation }) {
+export function createSound({ city, camera, controller, environment, state, getElevation }) {
   let ctx = null;
   let master = null;
   let noise = null;
   const samples = {};
+  const waiting = {}; // hums made from a recording start when it arrives
   let beds = null;
   let on = false;
   let wait = 0;
@@ -58,11 +70,11 @@ export function createSound({ camera, controller, environment, transit, state, g
   const focus = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const ridePos = new THREE.Vector3();
+  const show = new THREE.Vector3();
+  let heardAge = null;
   let rideOf = null;
-  const cars = transit.vehicles.filter((v) => v.keep);
-  const cableCars = transit.vehicles.filter((v) => v.label === 'Cable car');
-  const streetcars = transit.vehicles.filter((v) => v.label === 'Historic streetcar');
-  const ferries = transit.vehicles.filter((v) => v.label === 'Bay ferry');
+  const { water, inCity = () => false, cars = [], rides = [], calls = [] } = city;
+  const hums = [...(city.hums ?? []), ...(city.fireworks ? [{ sound: 'fireworks', at: showInTheSky }] : [])];
 
   // ---- Building blocks ----
 
@@ -123,20 +135,16 @@ export function createSound({ camera, controller, environment, transit, state, g
 
     noise = buffer(5, (d) => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
     beds = {
-      surf: bed('lowpass', 520),
+      surf: bed('lowpass', water.tone),
       wind: bed('bandpass', 340),
       streets: bed('lowpass', 240),
       tyres: bed('bandpass', 850, 0.5),
       rain: bed('highpass', 2400),
       jets: bed('lowpass', 500),
-      crowd: bed('bandpass', 620, 0.9),
-      voices: bed('bandpass', 1350, 1.6),
       ride: bed('lowpass', 400),
     };
     sway(beds.surf, 0.13, 0.4);
     sway(beds.wind, 0.07, 0.35);
-    sway(beds.crowd, 0.31, 0.3);
-    sway(beds.voices, 0.19, 0.5);
 
     const motor = ctx.createOscillator();
     motor.type = 'sawtooth';
@@ -148,6 +156,8 @@ export function createSound({ camera, controller, environment, transit, state, g
     motor.connect(soft).connect(gain).connect(master);
     motor.start();
     beds.motor = { motor, gain };
+
+    for (const hum of hums) hum.set = HUMS[hum.sound].build();
   }
 
   // ---- Where sounds are ----
@@ -218,12 +228,12 @@ export function createSound({ camera, controller, environment, transit, state, g
 
   /** Fetches the recordings that are still missing. Until one arrives, or if it can't, its sound stays out. */
   function loadRecordings() {
-    for (const name of RECORDINGS) {
+    for (const name of recordings) {
       if (samples[name]) continue;
-      fetch(new URL(`../assets/sounds/${name}.mp3`, import.meta.url))
+      fetch(new URL(`./sounds/${name}.mp3`, import.meta.url))
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
         .then((data) => ctx.decodeAudioData(data))
-        .then((decoded) => { samples[name] = decoded; })
+        .then((decoded) => { samples[name] = decoded; waiting[name]?.(decoded); delete waiting[name]; })
         .catch((e) => console.warn(`Sound ${name} did not load:`, e.message));
     }
   }
@@ -242,21 +252,21 @@ export function createSound({ camera, controller, environment, transit, state, g
 
   // ---- Calls ----
 
-  function gull(pos) {
-    const out = voice(pos, loudness(pos, 260), 2);
-    const calls = 2 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < calls; i++) tone(out, { type: 'triangle', from: between(1500, 1750), to: 850, delay: i * 0.32, length: 0.26, level: 0.13 });
+  function gull(pos, level) {
+    const out = voice(pos, level, 2);
+    const cries = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < cries; i++) tone(out, { type: 'triangle', from: between(1500, 1750), to: 850, delay: i * 0.32, length: 0.26, level: 0.13 });
   }
 
-  function parrots() {
-    const out = voice(PARROT_SPOT, loudness(PARROT_SPOT, 160), 2);
+  function parrots(pos, level) {
+    const out = voice(pos, level, 2);
     for (let i = 0; i < 6; i++) {
       tone(out, { type: 'sawtooth', from: between(2300, 2900), to: between(1500, 1900), delay: i * 0.17 + between(0, 0.08), length: 0.11, level: 0.06, hold: 0.5, filter: ['bandpass', 2500, 2] });
     }
   }
 
-  function foghorn() {
-    const out = voice(null, 1, 6);
+  function foghorn(pos, level) {
+    const out = voice(pos, level, 6);
     tone(out, { type: 'triangle', from: 98, length: 2.6, level: 0.16, hold: 0.7 });
     tone(out, { type: 'triangle', from: 73, delay: 2.3, length: 2.8, level: 0.16, hold: 0.7 });
   }
@@ -271,26 +281,28 @@ export function createSound({ camera, controller, environment, transit, state, g
     hiss(out, { from: 130, to: 48, delay: delay + between(0.8, 1.5), length: 4.4, level: 3.2, attack: 0.6, hold: 0.3 });
   }
 
-  /** `pitch` in Hz: low for a big ship, higher for a ferry. */
-  function shipHorn(pos, pitch, blasts = 1) {
-    const out = voice(pos, loudness(pos, 700), blasts * 2.4);
-    for (let i = 0; i < blasts; i++) {
+  /** `pitch` in Hz: about 100 for a big ship, 165 for a ferry. */
+  function shipHorn(pos, volume, { pitch = () => 165, blasts = () => 1 }) {
+    const hz = pitch();
+    const count = blasts();
+    const out = voice(pos, volume, count * 2.4);
+    for (let i = 0; i < count; i++) {
       for (const [k, level] of [[1, 0.2], [1.5, 0.12], [2.01, 0.06]]) {
-        tone(out, { type: 'sawtooth', from: pitch * k, delay: i * 2.3, length: 1.9, level, attack: 0.16, hold: 0.75, filter: ['lowpass', pitch * 5, 0.7] });
+        tone(out, { type: 'sawtooth', from: hz * k, delay: i * 2.3, length: 1.9, level, attack: 0.16, hold: 0.75, filter: ['lowpass', hz * 5, 0.7] });
       }
     }
   }
 
-  function cableBell(pos) {
-    const out = voice(pos, loudness(pos, 150), 2);
+  function cableBell(pos, level) {
+    const out = voice(pos, level, 2);
     for (const delay of [0, 0.22, 0.62]) {
       tone(out, { from: 1180, delay, length: 0.9, level: 0.26, attack: 0.004 });
       tone(out, { from: 2790, delay, length: 0.5, level: 0.1, attack: 0.004 });
     }
   }
 
-  function streetcarGong(pos) {
-    const out = voice(pos, loudness(pos, 150), 2);
+  function streetcarGong(pos, level) {
+    const out = voice(pos, level, 2);
     for (const delay of [0, 0.34]) {
       tone(out, { from: 690, delay, length: 1.1, level: 0.22, attack: 0.004 });
       tone(out, { from: 1630, delay, length: 0.6, level: 0.09, attack: 0.004 });
@@ -298,11 +310,11 @@ export function createSound({ camera, controller, environment, transit, state, g
   }
 
   /** One sea lion barking a few times: a rough low voice through an open mouth. */
-  function seaLion(level) {
+  function seaLion(pos, level) {
     const barks = 3 + Math.floor(Math.random() * 5);
     const pitch = between(210, 330);
     const pace = between(0.3, 0.42);
-    const out = voice(SEA_LIONS, level * between(1.4, 2.6), barks * pace);
+    const out = voice(pos, level * between(1.4, 2.6), barks * pace);
     for (let i = 0; i < barks; i++) {
       const delay = i * pace + between(0, 0.03);
       const length = between(0.17, 0.23);
@@ -312,34 +324,15 @@ export function createSound({ camera, controller, environment, transit, state, g
     }
   }
 
-  /** Now and then a rocket whistles on its way up. */
-  function launch(pos) {
-    if (Math.random() < 0.35) play(voice(pos, loudness(pos, 900), 1.5), 'rocket', { rate: between(0.9, 1.2), level: 0.16 });
+  /** The drum and cymbals of a lion dance, then a string of firecrackers. */
+  function lunarDrums(pos, level) {
+    const out = voice(pos, level * 1.6, 13);
+    play(out, 'lion-dance');
+    play(out, 'firecrackers', { delay: 8.2, level: 0.55 });
   }
 
-  function boom(pos) {
-    const out = voice(pos, loudness(pos, 1000) * between(0.7, 1), 5);
-    // Sound trails the light. The true gap, near 3 s from the July 4 view, would tie each boom to the wrong burst
-    const delay = Math.min(0.35, pos.distanceTo(camera.position) / 3430);
-    play(out, `firework-${1 + Math.floor(Math.random() * 4)}`, { delay, rate: between(0.72, 1.02), level: 1.6 });
-  }
-
-  /** Lion dance drum with cymbals, then a string of firecrackers. */
-  function lunarDrums() {
-    const out = voice(CHINATOWN, loudness(CHINATOWN, 260) * 1.6, 13);
-    const beat = 0.21;
-    const rhythm = 'D..dD.d.D.ddD...D..dD.d.DdDdD...';
-    [...rhythm].forEach((hit, i) => {
-      if (hit === '.') return;
-      const hard = hit === 'D';
-      tone(out, { from: hard ? 150 : 210, to: hard ? 62 : 120, delay: i * beat, length: 0.34, level: hard ? 0.6 : 0.28, attack: 0.004 });
-      if (hard) hiss(out, { type: 'highpass', from: 4200, delay: i * beat, length: 0.32, level: 0.09 });
-    });
-    play(out, 'firecrackers', { delay: 32 * beat, level: 0.55 });
-  }
-
-  function jingleBells() {
-    const out = voice(TREE, loudness(TREE, 280), 9);
+  function jingleBells(pos, level) {
+    const out = voice(pos, level, 9);
     const beat = 0.34;
     let t = 0;
     for (const [step, beats] of JINGLE) {
@@ -351,7 +344,7 @@ export function createSound({ camera, controller, environment, transit, state, g
     for (let i = 0; i < 18; i++) hiss(out, { type: 'bandpass', from: 6800, q: 5, delay: i * beat, length: 0.14, level: i % 2 ? 0.05 : 0.1 });
   }
 
-  /** The crowd on Market Street: a cheer, or a whistle. */
+  /** From a crowd: a cheer, or a whistle. */
   function cheer(pos, level) {
     const out = voice(pos, level, 3);
     if (Math.random() < 0.3) {
@@ -362,6 +355,91 @@ export function createSound({ camera, controller, environment, transit, state, g
     hiss(out, { type: 'bandpass', from: 700, to: 1250, q: 1.4, length: 2.2, level: 0.5, attack: 0.6, hold: 0.45 });
     hiss(out, { type: 'bandpass', from: 1500, to: 2300, q: 2.5, delay: 0.1, length: 1.9, level: 0.25, attack: 0.5, hold: 0.45 });
   }
+
+  /** The great bell of Notre-Dame, a few strokes. */
+  const notreDame = (pos, level) => play(voice(pos, level, 9), 'notre-dame', { level: 0.6 });
+
+  /** One phrase of a blackbird, never quite the same twice. */
+  const blackbird = (pos, level) => play(voice(pos, level, 3), `blackbird-${1 + Math.floor(Math.random() * 3)}`, { rate: between(0.93, 1.06), level: 0.45 });
+
+  // `reach` in metres, and the recordings a sound needs
+  const CALLS = {
+    gull: { play: gull, reach: 260 },
+    parrots: { play: parrots, reach: 160 },
+    blackbird: { play: blackbird, reach: 200, recordings: ['blackbird-1', 'blackbird-2', 'blackbird-3'] },
+    seaLion: { play: seaLion, reach: 130 },
+    foghorn: { play: foghorn },
+    shipHorn: { play: shipHorn, reach: 700 },
+    cableBell: { play: cableBell, reach: 150 },
+    streetcarGong: { play: streetcarGong, reach: 150 },
+    notreDame: { play: notreDame, reach: 1000, recordings: ['notre-dame'] },
+    cheer: { play: cheer, reach: 200 },
+    lunarDrums: { play: lunarDrums, reach: 260, recordings: ['lion-dance', 'firecrackers'] },
+    jingleBells: { play: jingleBells, reach: 280 },
+  };
+
+  // ---- Hums ----
+
+  /** A recording that repeats without a seam: `length` seconds of it, starting at `start`. */
+  function loop(name, start, length) {
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const pan = ctx.createStereoPanner();
+    gain.connect(pan).connect(master);
+    waiting[name] = (recording) => {
+      const source = ctx.createBufferSource();
+      source.buffer = recording;
+      source.loop = true;
+      source.loopStart = start;
+      source.loopEnd = start + length;
+      source.connect(gain);
+      source.start(0, start);
+    };
+    return { gain, pan };
+  }
+
+  // `build` makes the sound and returns what sets its loudness and place
+  const HUMS = {
+    /** Many people in a street: a murmur with voices over it. */
+    crowd: {
+      reach: 200,
+      build() {
+        const murmur = bed('bandpass', 620, 0.9);
+        const voices = bed('bandpass', 1350, 1.6);
+        sway(murmur, 0.31, 0.3);
+        sway(voices, 0.19, 0.5);
+        return (level, pos) => { setBed(murmur, level * 0.5, pos); setBed(voices, level * 0.26, pos); };
+      },
+    },
+    /** Tables outside a café: talk, cups and chairs. */
+    cafe: {
+      reach: 70,
+      recordings: ['cafe'],
+      build() {
+        const tables = loop('cafe', 0.1, 13);
+        return (level, pos) => setBed(tables, level * 0.9, pos);
+      },
+    },
+    /** A whole fireworks show. Its booms don't belong to single bursts: single booms, played for each burst, sound fake. */
+    fireworks: {
+      reach: 1000,
+      recordings: ['fireworks'],
+      build() {
+        const sky = loop('fireworks', 0.05, 36);
+        return (level, pos) => setBed(sky, level * 3.2, pos);
+      },
+    },
+    /** A train going by on a viaduct. */
+    train: {
+      reach: 90,
+      build() {
+        const rumble = bed('bandpass', 185, 2.2);
+        return (level, pos) => setBed(rumble, level * 0.4, pos, 0.35);
+      },
+    },
+  };
+
+  const recordings = new Set([...hums.map((h) => HUMS[h.sound]), ...calls.map((c) => CALLS[c.sound])].flatMap((s) => s.recordings ?? []));
 
   // ---- Every frame ----
 
@@ -384,17 +462,16 @@ export function createSound({ camera, controller, environment, transit, state, g
     return true;
   }
 
-  /** Booms follow the drawn bursts, so this runs on every frame. */
-  function fireworks(bursts) {
-    for (const b of bursts) {
-      const was = b.heardAge;
-      b.heardAge = b.age;
-      if (was === undefined || was === b.age) continue; // just switched on, or held still by Reduce Motion
-      spot.set(b.originX, b.originY, b.originZ);
-      if (b.age < was) boom(spot);
-      const start = b.period - 0.75;
-      if (was < start && b.age >= start) launch(spot);
-    }
+  /** The middle of the bursts being drawn, or null without any, or while Reduce Motion holds them still. */
+  function showInTheSky({ bursts }) {
+    if (!bursts.length) return null;
+    const { age } = bursts[0];
+    const still = age === heardAge;
+    heardAge = age;
+    if (still) return null;
+    show.set(0, 0, 0);
+    for (const b of bursts) show.add(spot.set(b.originX, b.originY, b.originZ));
+    return show.divideScalar(bursts.length);
   }
 
   function updateJets(flights) {
@@ -418,8 +495,8 @@ export function createSound({ camera, controller, environment, transit, state, g
   function updateRide(passed) {
     controller.getFocusTarget(focus);
     const ride = controller.getMode() === 'follow'
-      ? transit.vehicles.find((v) => v.object.position.distanceToSquared(focus) < 0.01) : null;
-    const [pitch, hum, rumble, bright] = MOTORS[ride?.label] ?? [60, 0, 0, 400];
+      ? rides.find((r) => r.object.position.distanceToSquared(focus) < 0.01) : null;
+    const [pitch, hum, rumble, bright] = MOTORS[ride?.motor] ?? [60, 0, 0, 400];
     if (ride && ride === rideOf) {
       const speed = Math.min(1, focus.distanceTo(ridePos) / Math.max(passed, 0.001) / 12);
       glide(beds.motor.motor.frequency, pitch * (0.72 + 0.5 * speed), 0.3);
@@ -434,11 +511,50 @@ export function createSound({ camera, controller, environment, transit, state, g
     ridePos.copy(focus);
   }
 
+  /** Where a hum or call is heard from: a point, undefined for everywhere, or null for nowhere just now. */
+  function placeOf({ at }, cues) {
+    const found = typeof at === 'function' ? at(cues) : at;
+    if (Array.isArray(found)) return found.length ? nearest(found) : null;
+    return found instanceof THREE.Line3 ? found.closestPointToPoint(camera.position, true, spot) : found;
+  }
+
+  const isOn = ({ season, when }, cues) => (!season || season === cues.theme) && (!when || when(cues));
+
+  /** Loudness at the camera, or 0 where the sound stays out. */
+  function levelOf({ level = 1, within = Infinity, reach }, normalReach, pos) {
+    if (pos === null) return 0;
+    if (!pos) return level;
+    return pos.distanceTo(camera.position) < within ? loudness(pos, reach ?? normalReach) * level : 0;
+  }
+
+  function updateHums(cues) {
+    for (const hum of hums) {
+      const pos = isOn(hum, cues) ? placeOf(hum, cues) : null;
+      // On board, the ride's own motor is heard instead
+      const aboard = pos && rideOf?.object.position === pos;
+      hum.set(aboard ? 0 : levelOf(hum, HUMS[hum.sound].reach, pos), pos);
+    }
+  }
+
+  function updateCalls(cues) {
+    calls.forEach((call, i) => {
+      if (!isOn(call, cues)) return;
+      const { play: start, reach } = CALLS[call.sound];
+      let pos = placeOf(call, cues);
+      if (!levelOf(call, reach, pos) || !isDue(i, ...(typeof call.every === 'function' ? call.every(cues) : call.every))) return;
+      if (call.any) {
+        const places = typeof call.at === 'function' ? call.at(cues) : call.at;
+        pos = places[Math.floor(Math.random() * places.length)];
+      }
+      start(pos ?? null, levelOf(call, reach, pos), call);
+    });
+  }
+
   /** `dt` is the time since the last frame, in seconds. */
   function update(dt) {
     if (!on || !ctx) return;
-    const { theme, night, rain, fog, wind, strike, bursts, flights, ships } = environment.getSoundCues();
-    fireworks(bursts);
+    const cues = environment.getSoundCues();
+    const { rain, wind, strike, flights } = cues;
     if (strike && strike.id !== lastStrike) {
       lastStrike = strike.id;
       if (strike.age < 1) thunder(strike.distance); // not one from before Sound was turned on
@@ -457,52 +573,23 @@ export function createSound({ camera, controller, environment, transit, state, g
     // Waves under the camera, or fainter from the water it looks at
     const under = waterAround(x, z, 160 + height * 0.4) * nearness;
     const ahead = waterAround(focus.x, focus.z, 220) * loudness(focus, 700) * 0.7;
-    setBed(beds.surf, Math.max(under, ahead) * 0.6);
+    setBed(beds.surf, Math.max(under, ahead) * water.level);
     setBed(beds.wind, (0.06 + Math.min(1, height / 900) * 0.16) * THREE.MathUtils.clamp(wind, 0.6, 2));
     setBed(beds.rain, rain * 0.16 * (0.5 + 0.5 * nearness));
 
     // Streets: the moving cars near the camera, all of them quieter when traffic is paused
     let traffic = 0;
     if (state.trafficPlaying) {
-      for (const v of cars) {
-        const d2 = v.object.position.distanceToSquared(camera.position);
-        if (d2 < 360000 && v.isOut()) traffic += 1 / (1 + d2 / 6400);
+      for (const car of cars) {
+        const d2 = car.position.distanceToSquared(camera.position);
+        if (d2 < 360000 && (!car.isOut || car.isOut())) traffic += 1 / (1 + d2 / 6400);
       }
     }
-    const inCity = x > MAP.minX && x < MAP.maxX && z > MAP.minZ && z < MAP.maxZ && getElevation(x, z) > 0.5;
-    setBed(beds.streets, Math.min(1, traffic / 5) * 0.6 + (inCity ? 0.1 * nearness : 0), null, 0.8);
+    setBed(beds.streets, Math.min(1, traffic / 5) * 0.6 + (inCity(x, z) ? 0.1 * nearness : 0), null, 0.8);
     setBed(beds.tyres, Math.min(1, traffic / 5) * 0.1, null, 0.8);
 
-    PARADE.closestPointToPoint(camera.position, true, spot);
-    const crowd = theme === 'pride' ? loudness(spot, 200) : 0;
-    setBed(beds.crowd, crowd * 0.5, spot);
-    setBed(beds.voices, crowd * 0.26, spot);
-    if (crowd > 0.05 && isDue('cheer', 4, 10)) cheer(spot, crowd);
-
-    if (night < 0.7) { // the birds settle for the night
-      const flock = nearest(GULL_SPOTS);
-      if (flock.distanceTo(camera.position) < 1600 && isDue('gull', 7, 19)) gull(flock);
-      if (PARROT_SPOT.distanceTo(camera.position) < 450 && isDue('parrots', 9, 22)) parrots();
-    }
-    if (fog > 0.25 && isDue('foghorn', 20, 45)) foghorn();
-
-    const sea = loudness(SEA_LIONS, 130);
-    if (sea > 0.06 && isDue('seaLion', night > 0.7 ? 3 : 0.8, night > 0.7 ? 9 : 3)) seaLion(sea);
-
-    // A vehicle in the list may be off the map or, in Pride, off the street
-    const cable = nearest(cableCars, (v) => v.object.position).object.position;
-    if (cable.distanceTo(camera.position) < 260 && isDue('cable', 9, 18)) cableBell(cable);
-    const streetcar = streetcars.find((v) => v.isOut() && v.object.position.distanceTo(camera.position) < 260);
-    if (streetcar && isDue('streetcar', 9, 20)) streetcarGong(streetcar.object.position);
-    const ferry = nearest(ferries, (v) => v.object.position).object.position;
-    if (ferry.distanceTo(camera.position) < 1500 && isDue('ferry', 40, 90)) shipHorn(ferry, 165);
-
-    if (ships?.length && isDue('ships', 14, 32)) {
-      const out = ships.filter((s) => s.visible);
-      if (out.length) shipHorn(out[Math.floor(Math.random() * out.length)].position, between(78, 118), Math.random() < 0.3 ? 3 : 1);
-    }
-    if (theme === 'lunar' && CHINATOWN.distanceTo(camera.position) < 1500 && isDue('drums', 15, 25)) lunarDrums();
-    if (theme === 'christmas' && !bursts.length && TREE.distanceTo(camera.position) < 1200 && isDue('jingle', 18, 34)) jingleBells();
+    updateHums(cues);
+    updateCalls(cues);
   }
 
   function toggle() {

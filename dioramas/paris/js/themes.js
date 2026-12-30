@@ -229,14 +229,17 @@ export function buildThemes({ trees, heightAt, isOnRoad, isBuilding, dotTexture 
       flypast.add(new THREE.Mesh(mergeGeometries(jet), painted()), new THREE.Mesh(trailGeo, trailMat));
       flypast.rotation.y = avenue.angle;
       props.add(flypast);
+      const flight = { on: false, at: flypast.position };
       return {
         props,
+        sounds: { flights: [flight] },
         update(elapsed, night) {
           flypast.visible = night < 0.5;
           const d = ((elapsed * 95 + 1500) % 4600) - 900;
           const [x, z] = avenue.at(d);
           flypast.position.set(x, 300, z);
           trailMat.opacity = THREE.MathUtils.clamp(Math.min(d + 900, 3700 - d) / 500, 0, 1);
+          flight.on = flypast.visible && trailMat.opacity > 0;
         },
       };
     },
@@ -265,24 +268,27 @@ export function buildThemes({ trees, heightAt, isOnRoad, isBuilding, dotTexture 
 
       // Warm café lights along the pavements, wherever a house front stands close behind
       const lights = [];
+      const cafes = [];
       for (const [x, y, z, street] of trees) {
         if (!street) continue;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const wall = [3, 4.5, 6, 7.5, 9, 10.5, 12, 13.5].find((d) => isBuilding(x + dx * d, z + dz * d));
           if (!wall || wall === 3) continue;
           const [cx, cz] = [x + dx * (wall - 2), z + dz * (wall - 2)];
+          cafes.push(new THREE.Vector3(cx, y + 2, cz));
           for (const s of [-3, 0, 3]) lights.push({ at: [cx + (dz ? s : 0), y + 3, cz + (dx ? s : 0)], color: 0xffa442 });
           break;
         }
       }
-      const cafes = glowPoints(lights, 8.2, spark);
-      props.add(cafes);
+      const cafeLights = glowPoints(lights, 8.2, spark);
+      props.add(cafeLights);
       return {
         props,
+        sounds: { cafes },
         update(elapsed, night) {
           mistMat.opacity = 0.8 - night * 0.45;
           for (const b of banks) b.sprite.position.set(b.x + Math.sin(elapsed * 0.08 + b.i) * 26, 9 + (b.i % 3) * 2, b.z);
-          cafes.material.opacity = 0.42 + night * 0.58;
+          cafeLights.material.opacity = 0.42 + night * 0.58;
         },
       };
     },
@@ -615,6 +621,8 @@ export function buildThemes({ trees, heightAt, isOnRoad, isBuilding, dotTexture 
       active.props.visible = true;
     },
     update(elapsed, nightFactor) { active?.update?.(elapsed, nightFactor); },
+    /** What a theme adds that can be heard, for shared/sound.js. */
+    getSounds: () => active?.sounds,
   };
 }
 

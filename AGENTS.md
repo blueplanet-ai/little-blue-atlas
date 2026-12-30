@@ -30,10 +30,18 @@ A Python script in `scripts/` downloads map data once and saves small files in `
 **Live weather is part of every city.** It changes the sky, light, ground and water, not only the label on the button. To add it to a new city:
 
 - Copy `js/weather.js` and `js/weather_menu.js` from Paris unchanged. They are the same files in every city, so a fix goes into all of them. The menu's HTML, CSS and icons are the same too, and `ui.js` gives it the city's name, place, time zone and units.
-- Copy the parts of `environment.js`, `main.js`, `terrain.js` (`updateWater`), `ui.js` and `sound.js` that Paris's `HANDOFF.md` lists under "Live weather you can see".
+- Copy the parts of `environment.js`, `main.js`, `terrain.js` (`updateWater`) and `ui.js` that Paris's `HANDOFF.md` lists under "Live weather you can see".
 - Write the city's own `SOAKS` list in `environment.js`: the names of its street, pavement, roof and lawn meshes. A surface that is not listed stays dry in the rain; snow and ice still settle on it where it faces up. Give every mesh of tree crowns a name that ends in `TreeCrowns`, so trees turn white and sway. Name the stand under the model `PlinthCap`, `EarthStrataSkirt` and `StudioFloor`, so it stays clean, and keep the water at 0.65 m.
 - Weather that is not real must always say "Simulated", also on phones and in share links.
 - Pick every weather in the menu, by day and at night, from the opening view and from low in the streets. Also check that everything goes back to normal with "Usual sky".
+
+**Every season has its own view and its own sound.** San Francisco and Paris are the pattern.
+
+- **View:** give each theme in `APPEARANCES` a `view`, the spot where most of its decoration is seen, and call `controller.showView(view)` when its button is pressed. Everyday has none: it goes back to the opening view and its normal hour. People who are walking, flying or riding stay where they are. Check every view at 390 × 844 too, and set `width` if the main thing doesn't fit.
+- **Sound:** don't write a sound file for a city. `dioramas/shared/sound.js` makes all sounds, for every city. Write only `js/sounds.js`, a short list of what is heard, where and in which season, and pass it on in `main.js` as Paris does. The top of `shared/sound.js` explains the list, and `shared/README.md` how to add a sound.
+- **What a city needs:** one or two background sounds that belong to the place, a sound for each ride, and one signature sound for each season, heard from that season's view. Anything more is optional. A sound belongs to something people can see. Leave out a sound that has no place in the model.
+- `environment.js` gives the cues in `getSoundCues()`: hour, weather, lightning, the fireworks being drawn and what a theme adds. Fireworks need an `age` on each burst: a recording of a real show plays while the ages change, and is silent when Reduce Motion holds them still. Don't play a single boom for each burst, which sounds fake.
+- A change to `shared/sound.js` reaches every city. Listen to, or test, all of them.
 
 ## Faults that have happened here. Don't repeat them.
 

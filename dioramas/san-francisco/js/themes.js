@@ -1304,7 +1304,7 @@ export function buildThemes({
       active.open?.();
       active.props.visible = true;
     },
-    /** Moving things that can be heard, for sound.js. */
+    /** Moving things that can be heard, for shared/sound.js. */
     getSounds: () => active?.sounds,
     update(elapsed, nightFactor) {
       active?.update?.(elapsed, nightFactor);

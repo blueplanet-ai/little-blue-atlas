@@ -39,7 +39,7 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
     environment?.setAppearance?.(appearanceParam);
     landmarks?.setAppearance?.(appearanceParam);
     buildings?.setAppearance?.(appearanceParam);
-    if (hourParam === null && APPEARANCES[appearanceParam].defaultHour !== null) {
+    if (hourParam === null) {
       state.timeHours = APPEARANCES[appearanceParam].defaultHour;
       state.timePlaying = false;
     }
