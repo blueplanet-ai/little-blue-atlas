@@ -84,6 +84,11 @@ export function towerStyle(name, style, seed, height = 0) {
     if (known) return { pattern: known[1], stone: known[2], glass: known[3], stepped: Boolean(known[4]) };
   }
 
+  // Timber wharf sheds (Walsh Bay & Woolloomooloo Finger Wharf) always keep their heritage timber cladding
+  if (style === 4) {
+    return { pattern: PATTERN.PAINTED, stone: null, glass: NIGHT, stepped: false };
+  }
+
   // Only apply procedural high-rise curtain/pier/rib shaders on tall/mid-rise commercial/tower stock
   if (height < 36 && style >= 2) {
     return { pattern: PATTERN.PAINTED, stone: null, glass: NIGHT, stepped: false };

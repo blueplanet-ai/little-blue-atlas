@@ -233,29 +233,48 @@ function makeFacadeTexture(style) {
       }
     }
   } else {
-    cols = 3; rows = 4;
-    ctx.fillStyle = '#74543a';
+    // Weathered Australian hardwood vertical board-and-batten timber wharf cladding (Walsh Bay & Finger Wharf)
+    cols = 4; rows = 3;
+    ctx.fillStyle = '#6d4c34';
     ctx.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 6) {
-      ctx.fillStyle = x % 12 === 0 ? 'rgba(34,20,12,0.28)' : 'rgba(220,185,140,0.09)';
-      ctx.fillRect(x, 0, 2, h);
+    for (let x = 0; x < w; x += 4) {
+      ctx.fillStyle = x % 8 === 0 ? 'rgba(28,16,9,0.34)' : 'rgba(218,178,132,0.12)';
+      ctx.fillRect(x, 0, 1.5, h);
     }
     const cw = w / cols, rh = h / rows;
     for (let r = 0; r < rows; r++) {
-      ctx.fillStyle = 'rgba(30,18,10,0.34)';
-      ctx.fillRect(0, r * rh, w, 4);
+      // Heavy horizontal timber stringcourse beam
+      ctx.fillStyle = '#473020';
+      ctx.fillRect(0, r * rh, w, 5);
+      ctx.fillStyle = 'rgba(220,188,148,0.18)';
+      ctx.fillRect(0, r * rh + 5, w, 1.5);
       for (let k = 0; k < cols; k++) {
-        const wx = k * cw + 8, wy = r * rh + 14, ww = cw - 16, wh = rh - 24;
-        ctx.fillStyle = '#2d2c2a';
+        const isCargo = r === 0 && k % 2 === 0;
+        const wx = k * cw + (isCargo ? 6 : 10);
+        const wy = r * rh + (isCargo ? 14 : 16);
+        const ww = cw - (isCargo ? 12 : 20);
+        const wh = rh - (isCargo ? 16 : 28);
+        ctx.fillStyle = isCargo ? '#3b2b20' : '#25282c';
         ctx.fillRect(wx, wy, ww, wh);
-        ctx.fillStyle = '#8b6f50';
-        ctx.fillRect(wx - 2, wy - 2, ww + 4, 2);
-        ctx.fillRect(wx, wy + wh * 0.5, ww, 1.5);
-        rctx.fillStyle = '#3636ff';
-        rctx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
-        if (hash(k, r) > 0.64) {
-          ectx.fillStyle = '#ffc06e';
-          ectx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
+        // Timber sash framing & diagonal cargo braces
+        ctx.strokeStyle = '#9b7b56';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(wx, wy, ww, wh);
+        if (isCargo) {
+          ctx.beginPath();
+          ctx.moveTo(wx, wy); ctx.lineTo(wx + ww, wy + wh);
+          ctx.moveTo(wx + ww, wy); ctx.lineTo(wx, wy + wh);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#9b7b56';
+          ctx.fillRect(wx, wy + wh * 0.5, ww, 1.5);
+          ctx.fillRect(wx + ww * 0.5, wy, 1.5, wh);
+          rctx.fillStyle = '#3636ff';
+          rctx.fillRect(wx + 1, wy + 1, ww - 2, wh - 2);
+          if (hash(k, r) > 0.58) {
+            ectx.fillStyle = '#ffbe6e';
+            ectx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
+          }
         }
       }
     }
@@ -663,12 +682,17 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
     const area = Math.abs(sa);
     if (area < 1.0) continue;
 
+    const isWalshBayWharf = cx >= -965 && cx <= -475 && cz >= -620 && cz <= -240 && rawH <= 16.5;
+    const isWalshShoreBond = i === 2491;
+    const isFingerWharf = (i === 1542 || i === 1543) || (cx >= 685 && cx <= 915 && cz >= 715 && cz <= 1105 && rawH <= 16.5);
+    const forcedStyle = (isWalshBayWharf || isWalshShoreBond || isFingerWharf) ? 4 : Math.max(0, Math.min(4, b.c ?? 1));
+
     records.push({
       rawIdx: i, b, ordered, area,
       minX, maxX, minZ, maxZ,
       spanX: maxX - minX, spanZ: maxZ - minZ,
       cx, cz, baseY, rawH, mh, yBot, yTop,
-      style: Math.max(0, Math.min(4, b.c ?? 1)),
+      style: forcedStyle,
       outset: 0,
       skip: false,
     });
@@ -893,7 +917,7 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
 
     // Collect rooftop mechanical plant units (HVAC, lift overrun, vents) — instanced in 1 draw call
     const maxKit = isLite ? 380 : 880;
-    if (!usePitchedTile && roofKit.length < maxKit && rawH >= 14 && kitSpanX >= 10 && kitSpanZ >= 10) {
+    if (!usePitchedTile && style !== 4 && roofKit.length < maxKit && rawH >= 14 && kitSpanX >= 10 && kitSpanZ >= 10) {
       const nUnits = rawH >= 60 ? 2 : 1;
       for (let u = 0; u < nUnits && roofKit.length < maxKit; u++) {
         const r1 = seeded(i, 7 + u * 13, 29);
