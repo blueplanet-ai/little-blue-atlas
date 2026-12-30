@@ -1,4 +1,5 @@
 import { BRIDGES, bridgeLine } from './bridges.js';
+import { planBridgeEnds } from './bridge_ends.js';
 import { getRoadWidth } from './config.js';
 import { alexandreRoad } from './landmarks/pont_alexandre_iii.js';
 
@@ -133,4 +134,5 @@ export function joinStreets(roadsData, isWater, getElevation) {
       if (line.length > 1) roads.push({ p: line, t: spec.tier, w: half * 2, link: true });
     }
   }
+  planBridgeEnds(roadsData, isWater);
 }

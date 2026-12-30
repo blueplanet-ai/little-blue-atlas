@@ -41,6 +41,34 @@ export function bridgeLine(spec, isWater) {
   return { a: [ax, az], b: [bx, bz], dir: [ux, uz] };
 }
 
+/**
+ * Where the deck meets the river bank, in metres along bridgeLine(). The deck ends just behind the quay wall and
+ * follows the bank: skew0 and skew1 say how much further along it reaches at its left and right edge.
+ */
+export function bankLine(spec, isWater) {
+  const { a, b, dir: [ux, uz] } = bridgeLine(spec, isWater);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const LANDING = 2.4;
+  const wetAt = (s, side) => isWater(a[0] + ux * s - uz * side, a[1] + uz * s + ux * side);
+  const find = (from, step) => {
+    const spots = [-1, -0.5, 0, 0.5, 1].map((k) => {
+      const side = (k * spec.w) / 2;
+      let s = from;
+      if (wetAt(s, side)) for (let i = 0; i < 40 && wetAt(s, side); i++) s -= step * 0.5;
+      else { for (let i = 0; i < 100 && !wetAt(s, side); i++) s += step * 0.5; s -= step * 0.5; }
+      return s;
+    });
+    // A straight edge that is on land all the way across
+    const edge = (k) => spots[0] + ((spots[4] - spots[0]) * (k + 1)) / 2;
+    const over = Math.max(0, ...[-1, -0.5, 0, 0.5, 1].map((k, i) => (edge(k) - spots[i]) * step));
+    const mid = edge(0) - step * (over + LANDING);
+    return [mid, [spots[0] - edge(0), spots[4] - edge(0)]];
+  };
+  const [s0, skew0] = find(0, 1);
+  const [s1, skew1] = find(len, -1);
+  return { s0, s1, skew0, skew1, len };
+}
+
 const BED_Y = -2.2;
 const smooth = (t) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 
@@ -77,13 +105,13 @@ export function createBatch() {
 }
 
 /** Is this point on (or right beside) a modelled bridge deck? */
-export function isOnBridge(x, z, pad = 0) {
+export function isOnBridge(x, z, pad = 0, padAlong = pad) {
   return BRIDGES.some(({ a, b, w }) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
     const along = ((x - a[0]) * dx + (z - a[1]) * dz) / len;
     const side = Math.abs((x - a[0]) * -dz + (z - a[1]) * dx) / len;
-    return along > -pad && along < len + pad && side < w / 2 + pad;
+    return along > -padAlong && along < len + padAlong && side < w / 2 + pad;
   });
 }
 
@@ -91,7 +119,7 @@ export function isOnBridge(x, z, pad = 0) {
  * Builds every bridge. groundY gives the street level on land, pushRoad(tier, corners, v0, v1) lays asphalt.
  * Returns the group and a drivable path for each road bridge.
  */
-export function buildBridges({ isWater, groundY, pushRoad }) {
+export function buildBridges({ isWater, groundY, pushRoad, ends = null }) {
   const group = new THREE.Group();
   group.name = 'SeineBridges';
   const stone = createBatch();
@@ -104,24 +132,38 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
     const { style, w } = spec;
     const half = w / 2;
     const { a: [ax, az], b: [bx, bz], dir: [ux, uz] } = bridgeLine(spec, isWater);
-    const len = Math.hypot(bx - ax, bz - az);
-    const at = (s, side, y) => [ax + ux * s - uz * side, y, az + uz * s + ux * side];
+    const { s0: from0, s1: to0, skew0, skew1, len } = bankLine(spec, isWater);
+    const deckLen = to0 - from0;
+    // Square across the river, turning to the line of the bank at each end
+    const turn = Math.max(10, ...[...skew0, ...skew1].map((v) => Math.abs(v) * 2.2));
+    const slide = (s, side) => {
+      const f = Math.max(-1, Math.min(1, side / half));
+      const [n0, n1] = [Math.max(0, 1 - (s - from0) / turn), Math.max(0, 1 - (to0 - s) / turn)];
+      return ((skew0[0] + ((skew0[1] - skew0[0]) * (f + 1)) / 2) * n0) + ((skew1[0] + ((skew1[1] - skew1[0]) * (f + 1)) / 2) * n1);
+    };
+    const at = (s, side, y) => {
+      const d = s + slide(s, side);
+      return [ax + ux * d - uz * side, y, az + uz * d + ux * side];
+    };
 
     // Street level at both ends, rising to a deck that clears the boats
-    const yA = groundY(ax, az) + 0.32;
-    const yB = groundY(bx, bz) + 0.32;
+    // Level with the highest point of the bank along the deck's edge, so the quay's coping stays under the road
+    const landing = (s) => 0.32 + Math.max(...[-1, -0.5, 0, 0.5, 1].map((k) => { const [x, , z] = at(s, k * half, 0); return groundY(x, z); }));
+    const landY = (s) => groundY(ax + ux * s, az + uz * s) + 0.32;
+    const yA = landing(from0);
+    const yB = landing(to0);
     const yMid = Math.max(len > 90 ? 8.0 : 6.8, (yA + yB) / 2 + 0.4);
-    const ramp = Math.min(42, len * 0.42);
+    const ramp = Math.min(42, deckLen * 0.42);
     const deckY = (s) => {
-      const base = yA + (yB - yA) * (s / len);
-      return base + (yMid - base) * smooth(Math.min(s, len - s) / ramp);
+      const base = yA + (yB - yA) * ((s - from0) / deckLen);
+      return base + (yMid - base) * smooth(Math.min(s - from0, to0 - s) / ramp);
     };
     const thick = style === 'girder' ? 1.3 : 0.8;
 
     // Stretches of water under the centre line, each split into its arches
     const wet = [];
-    for (let s = 0; s <= len; s += 1) {
-      const [x, , z] = at(s, 0, 0);
+    for (let s = from0; s <= to0; s += 1) {
+      const [x, z] = [ax + ux * s, az + uz * s];
       if (!isWater(x, z)) continue;
       const last = wet[wet.length - 1];
       if (last && s - last[1] <= 2) last[1] = s;
@@ -148,8 +190,8 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
       return Math.min(spring + (crown - spring) * rise, deckY(s) - thick);
     };
 
-    const cuts = [0, len];
-    for (let s = 5; s < len; s += 5) cuts.push(s);
+    const cuts = [from0, to0];
+    for (let s = from0 + 5; s < to0; s += 5) cuts.push(s);
     for (const p of spans) for (let k = 0; k <= 12; k++) cuts.push(p.mid - p.r * Math.cos((k / 12) * Math.PI));
     cuts.sort((a, b) => a - b);
 
@@ -158,6 +200,9 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
       const s0 = cuts[i], s1 = cuts[i + 1];
       if (s1 - s0 < 0.05) continue;
       const y0 = deckY(s0), y1 = deckY(s1);
+      // The raised pavements come down to street level over the last metres
+      const kerb = (s) => 0.2 - 0.32 * (1 - smooth(Math.min(s - from0, to0 - s) / 4));
+      const k0 = kerb(s0), k1 = kerb(s1);
       const span = spanAt((s0 + s1) / 2);
 
       if (style === 'stone') {
@@ -188,8 +233,8 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
         const r = half - walk;
         pushRoad(spec.tier, [at(s0, -r, y0 + 0.05), at(s0, r, y0 + 0.05), at(s1, r, y1 + 0.05), at(s1, -r, y1 + 0.05)], s0 / 14, s1 / 14);
         for (const e of [-1, 1]) {
-          floor.quad(at(s0, e * r, y0 + 0.2), at(s1, e * r, y1 + 0.2), at(s1, e * half, y1 + 0.2), at(s0, e * half, y0 + 0.2));
-          floor.quad(at(s0, e * r, y0), at(s1, e * r, y1), at(s1, e * r, y1 + 0.2), at(s0, e * r, y0 + 0.2));
+          floor.quad(at(s0, e * r, y0 + k0), at(s1, e * r, y1 + k1), at(s1, e * half, y1 + k1), at(s0, e * half, y0 + k0));
+          floor.quad(at(s0, e * r, y0), at(s1, e * r, y1), at(s1, e * r, y1 + k1), at(s0, e * r, y0 + k0));
         }
       } else {
         floor.quad(at(s0, -half, y0 + 0.08), at(s1, -half, y1 + 0.08), at(s1, half, y1 + 0.08), at(s0, half, y0 + 0.08));
@@ -208,8 +253,19 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
     }
 
     if (style === 'steel') {
-      for (let s = 2; s < len; s += 4) {
+      for (let s = from0 + 2; s < to0; s += 4) {
         for (const e of [-1, 1]) { const [x, , z] = at(s, e * half, 0); steel.add(new THREE.BoxGeometry(0.1, 1.2, 0.1), x, deckY(s) + 0.6, z); }
+      }
+    }
+
+    // Stone posts where the railings end at the quay wall
+    const face = Math.atan2(ux, uz);
+    for (const s of [from0 + 0.5, to0 - 0.5]) {
+      for (const e of [-1, 1]) {
+        const [x, , z] = at(s, e * (half - 0.1), 0);
+        const y = deckY(s);
+        trim.add(new THREE.BoxGeometry(1.0, 2.5, 1.0), x, y + 0.45, z, face);
+        trim.add(new THREE.BoxGeometry(1.25, 0.22, 1.25), x, y + 1.8, z, face);
       }
     }
 
@@ -238,13 +294,19 @@ export function buildBridges({ isWater, groundY, pushRoad }) {
     }
 
     if (walk) {
+      // The cars' way runs on over the bank to the end of the mapped bridge
       const pts = [];
-      for (let k = 0; k <= 16; k++) {
-        const s = (len * k) / 16;
-        const [x, , z] = at(s, 0, 0); pts.push({ x, y: deckY(s) + 0.08, z }); }
+      const n = Math.ceil(len / 6);
+      for (let k = 0; k <= n; k++) {
+        const s = (len * k) / n;
+        const y = s < from0 || s > to0 ? landY(s) : deckY(s);
+        pts.push({ x: ax + ux * s, y: y + 0.08, z: az + uz * s });
+      }
       paths.push({ points: pts, halfW: half - walk });
     }
   }
+
+  ends?.(stone);
 
   const stoneMat = new THREE.MeshStandardMaterial({
     color: 0xb5a991, roughness: 0.9, metalness: 0.03, side: THREE.DoubleSide,

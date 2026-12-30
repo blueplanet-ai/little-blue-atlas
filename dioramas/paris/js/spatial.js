@@ -38,7 +38,7 @@ function pointInPoly(x, z, pts) {
 export function createRoadIndex(roadsData, inBounds = null) {
   const cellSize = 25;
   const grid = new Map();
-  const roads = roadsData?.roads || [];
+  const roads = [...(roadsData?.roads || []), ...(roadsData?.strips || [])];
 
   for (let rIdx = 0; rIdx < roads.length; rIdx++) {
     const r = roads[rIdx];

@@ -165,3 +165,18 @@ San Francisco's live weather, now in Paris. Future cities copy it from here.
 | --- | --- | --- |
 | Desktop 1440 x 900 | 265 calls, 2,262,145 tris | 263 calls, 2,240,335 tris |
 | Lite 390 x 844 | 265 calls, 1,787,688 tris | 263 calls, 1,765,908 tris |
+
+## Bridge ends and junctions (Claude, 2026-12-30)
+- `js/bridge_ends.js` joins every bridge to its street. `planBridgeEnds()` runs at the end of `joinStreets()`; `layBridgeEnds()` lays a road, pavement or path that narrows smoothly from the bridge to the street; `closeScraps()` closes small holes in the asphalt near bridges and hides pavement or ground that shows through.
+- `bankLine()` in `js/bridges.js` ends each deck just behind the quay wall, at the angle of the bank, with a stone post at each corner. `bridgeLine()` is still the mapped line, used for streets and cars. Bridge widths are unchanged.
+- Pont Alexandre III has no ramps or road color of its own any more. Its road and lane lines are part of the street sheets.
+- Quay walls follow the drawn ground (`drawnHeight()` in `js/terrain.js`) and are wide enough to cover the edge of the water. Before, blue slivers showed behind them.
+- **Checked** (Chromium, software WebGL): both ends of all 21 bridges from close by and from above, 10 simulated minutes of traffic (no jumps, U-turns or height steps), river boat clearance at every bridge, nothing standing on the road at bridge ends, every theme, night, rain, hail, ice, snow, 1,500 moving frames, 390 x 844. `qa_geometry.py` passes.
+- **Not checked:** Safari, a real phone, a real graphics card, frame rates.
+
+| Opening view | Before | After |
+| --- | --- | --- |
+| Desktop 1440 x 900 | 281 calls, 2,319,161 tris | 280 calls, 2,330,103 tris |
+| Lite 390 x 844 | 274 calls, 1,789,144 tris | 273 calls, 1,799,760 tris |
+
+The lite view is now right at its limit of 1.8 million triangles. The next addition to Paris needs a saving first.

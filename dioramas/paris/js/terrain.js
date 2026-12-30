@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isOnBridge } from './bridges.js';
 import { isLite } from './device.js';
 import { latLonToXZ } from './config.js';
 
@@ -236,6 +237,17 @@ export function buildTerrain(terrainData, context = {}) {
   /** Rounded banks, for cameras that glide over them. */
   const getSmoothElevation = (x, z) => sampleGrid(smoothHeights, x, z);
 
+  // The drawn ground is a mesh of 10 m triangles, up to half a metre off the smooth height between its points
+  const drawnHeight = (x, z) => {
+    const fx = Math.max(0, Math.min(grid_x - 1.001, ((x + hw) / width_m) * (grid_x - 1)));
+    const fz = Math.max(0, Math.min(grid_z - 1.001, ((z + hd) / depth_m) * (grid_z - 1)));
+    const [ix, iz] = [Math.floor(fx), Math.floor(fz)];
+    const [u, v] = [fx - ix, fz - iz];
+    const i = iz * grid_x + ix;
+    const [a, d, b, c] = [landHeights[i], landHeights[i + 1], landHeights[i + grid_x], landHeights[i + grid_x + 1]];
+    return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  };
+
   // 1. Main Terrain Mesh (Paris urban limestone/paving palette)
   const geo = new THREE.PlaneGeometry(width_m, depth_m, grid_x - 1, grid_z - 1);
   geo.rotateX(-Math.PI / 2);
@@ -328,27 +340,70 @@ export function buildTerrain(terrainData, context = {}) {
     const cWallTop = new THREE.Color(0xb6ad9d);
     const cWallBot = new THREE.Color(0x6e695e);
 
-    for (const chain of quayChains) {
-      if (!chain || chain.length < 2) continue;
+    const STEP = 5; // short pieces, so the wall follows the ground behind it
+    const quayTop = (x, z, lx, lz) => Math.max(
+      getLandElevation(x + lx, z + lz) + 0.3,
+      ...[0.2, 1.2, 2.3].map((d) => drawnHeight(x + lx * d, z + lz * d) + 0.12)
+    );
+
+    for (const mapped of quayChains) {
+      if (!mapped || mapped.length < 2) continue;
+      const chain = [mapped[0]];
+      for (let i = 1; i < mapped.length; i++) {
+        const [[xa, za], [xb, zb]] = [mapped[i - 1], mapped[i]];
+        const n = Math.max(1, Math.ceil(Math.hypot(xb - xa, zb - za) / STEP));
+        for (let k = 1; k <= n; k++) chain.push([xa + ((xb - xa) * k) / n, za + ((zb - za) * k) / n]);
+      }
+      // Inland direction of each piece, then the height of the wall at each point: never below the ground, and even
+      const inland = chain.slice(1).map((q, i) => {
+        const p = chain[i];
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        const [nx, nz] = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+        const e = isWater((p[0] + q[0]) / 2 + nx * 6, (p[1] + q[1]) / 2 + nz * 6) ? -1 : 1;
+        return [nx * e, nz * e];
+      });
+      const own = chain.map(([x, z], i) => Math.max(...[inland[i - 1], inland[i]].filter(Boolean).map(([lx, lz]) => quayTop(x, z, lx, lz))));
+      const nearby = (list, i) => list.slice(Math.max(0, i - 3), i + 4);
+      const level = own.map((_, i) => Math.max(...nearby(own, i)));
+      const tops = chain.map(([x, z], i) => {
+        // Under a bridge the wall stays below the road
+        if (isOnBridge(x, z, 0, 8)) return getLandElevation(x, z) + 0.1;
+        const list = nearby(level, i);
+        return list.reduce((sum, h) => sum + h, 0) / list.length;
+      });
+      // Width of the stone top: 2.2 m, more where the drawn water reaches further in than the mapped bank
+      const reach = chain.map(([x, z], i) => Math.max(...[inland[i - 1], inland[i]].filter(Boolean).map(([lx, lz]) => {
+        let d = 0.6;
+        while (d < 4 && isWater(x + lx * d, z + lz * d)) d += 0.4;
+        return d + 2.1;
+      })));
+      const widths = reach.map((_, i) => Math.max(2.2, ...reach.slice(Math.max(0, i - 1), i + 2)));
+      // Join straight pieces again where the top is as good as straight
+      const joined = (from, to) => {
+        const [lx, lz] = inland[from];
+        const [ax, az] = chain[from];
+        const whole = Math.hypot(chain[to][0] - ax, chain[to][1] - az) || 1;
+        for (let j = from + 1; j < to; j++) {
+          if (inland[j][0] * lx + inland[j][1] * lz < 0.9999) return false;
+          const t = Math.hypot(chain[j][0] - ax, chain[j][1] - az) / whole;
+          if (Math.abs(tops[from] + (tops[to] - tops[from]) * t - tops[j]) > 0.05) return false;
+          if (widths[from] + (widths[to] - widths[from]) * t < widths[j] - 0.1) return false;
+        }
+        return true;
+      };
+      let corner = null;
       let distAcc = 0;
-      for (let i = 0; i < chain.length - 1; i++) {
+      for (let i = 0, next; i < chain.length - 1; i = next) {
+        next = i + 1;
+        while (next < chain.length - 1 && joined(i, next + 1)) next++;
         const [x1, z1] = chain[i];
-        const [x2, z2] = chain[i + 1];
+        const [x2, z2] = chain[next];
         const dx = x2 - x1;
         const dz = z2 - z1;
         const len = Math.hypot(dx, dz);
-        if (len < 0.5) continue;
-        // The wall rises to the street just behind it
-        const nx = -dz / len;
-        const nz = dx / len;
-        const mx = (x1 + x2) * 0.5;
-        const mz = (z1 + z2) * 0.5;
-        const sideSign = isWater(mx + nx * 6, mz + nz * 6) ? -1 : 1;
-        const lx = nx * sideSign;
-        const lz = nz * sideSign;
-
-        const e1 = getLandElevation(x1 + lx, z1 + lz) + 0.3;
-        const e2 = getLandElevation(x2 + lx, z2 + lz) + 0.3;
+        if (len < 0.05) continue;
+        const [lx, lz] = inland[i];
+        const [e1, e2] = [tops[i], tops[next]];
         const yBot = riverbedY;
         const u0 = distAcc * 0.12;
         const u1 = (distAcc + len) * 0.12;
@@ -369,16 +424,29 @@ export function buildTerrain(terrainData, context = {}) {
           cWallTop.r, cWallTop.g, cWallTop.b
         );
 
-        // Horizontal stone coping top strip (2.2 m wide into the quay)
-        const cw = 2.2;
-        const x1i = x1 + lx * cw, z1i = z1 + lz * cw;
-        const x2i = x2 + lx * cw, z2i = z2 + lz * cw;
+        // Horizontal stone coping top strip
+        const [w1, w2] = [widths[i], widths[next]];
+        const x1i = x1 + lx * w1, z1i = z1 + lz * w1;
+        const x2i = x2 + lx * w2, z2i = z2 + lz * w2;
         qPos.push(
           x1, e1, z1,  x2, e2, z2,  x2i, e2, z2i,
           x1, e1, z1,  x2i, e2, z2i, x1i, e1, z1i
         );
         qUv.push(u0, 0, u1, 0, u1, 0.3, u0, 0, u1, 0.3, u0, 0.3);
-        for (let k = 0; k < 6; k++) qCol.push(cCoping.r, cCoping.g, cCoping.b);
+        // Closes the wedge that opens at an outer corner
+        if (corner && Math.hypot(corner[0] - x1i, corner[1] - z1i) > 0.05) {
+          qPos.push(x1, e1, z1, corner[0], e1, corner[1], x1i, e1, z1i);
+          qUv.push(u0, 0, u0, 0.3, u0, 0.3);
+          for (let k = 0; k < 3; k++) qCol.push(cCoping.r, cCoping.g, cCoping.b);
+        }
+        corner = [x2i, z2i];
+        // Its back edge, down into the ground
+        qPos.push(
+          x1i, e1, z1i,  x2i, e2, z2i,  x2i, e2 - 1, z2i,
+          x1i, e1, z1i,  x2i, e2 - 1, z2i,  x1i, e1 - 1, z1i
+        );
+        qUv.push(u0, 0.3, u1, 0.3, u1, 0.4, u0, 0.3, u1, 0.4, u0, 0.4);
+        for (let k = 0; k < 12; k++) qCol.push(cCoping.r, cCoping.g, cCoping.b);
       }
     }
 
@@ -733,6 +801,7 @@ diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
     studioFloor,
     getElevation,
     getLandElevation,
+    drawnHeight,
     getSmoothElevation,
     isWater,
     updateWater,

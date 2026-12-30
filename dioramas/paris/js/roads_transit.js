@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD_WIDTH, WORLD_DEPTH } from './config.js';
 import { createPolylinePath } from './spatial.js';
-import { buildStreets } from './streets.js';
+import { buildStreets, STREET_LEVELS } from './streets.js';
 import { buildTraffic } from './traffic.js';
 import { TUNNEL_MOUTHS } from './junctions.js';
-import { alexandreRoad } from './landmarks/pont_alexandre_iii.js';
+import { alexandreRoad, ALEXANDRE_DECK_Y } from './landmarks/pont_alexandre_iii.js';
 import { buildBridges } from './bridges.js';
+import { closeScraps, layBridgeEnds } from './bridge_ends.js';
 import { buildMetroLine } from './metro.js';
 import { isLite, prefersCalm } from './device.js';
 import { buildBoatLoop, createSeineBoat as createDetailedSeineBoat, METRO_HALF_TRAIN, createMetro6Train as createDetailedMetro6Train } from './rides.js';
@@ -35,7 +36,7 @@ export const boatWaypoints = [
  * - Street surfaces and markings are in streets.js
  * - The Seine bridges are in bridges.js, the raised Métro and its stations in metro.js
  */
-export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null, isWater = null, getLandElevation = getElevation, gardens = null) {
+export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null, isWater = null, getLandElevation = getElevation, gardens = null, drawnHeight = getLandElevation) {
   const group = new THREE.Group();
   group.name = 'ParisRoadsTransitGroup';
 
@@ -62,22 +63,42 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     return false;
   };
   const isSeineBridge = (r) => Boolean(r.b) && crossesWater(r);
-  const streets = buildStreets({ roads, gardens, heightAt: roadYAt, inBounds, isWater: isOverWater, skip: isSeineBridge });
+  const streets = buildStreets({ roads, gardens, heightAt: roadYAt, inBounds, isWater: isOverWater, skip: (r) => r.under || isSeineBridge(r) });
 
+  const bridgeEnds = roadsData?.bridgeEnds || [];
   const bridges = buildBridges({
     isWater: isOverWater,
     groundY: roadYAt,
     pushRoad: (tier, corners) => streets.asphalt.quad(...corners),
+    ends: (stone) => layBridgeEnds({
+      ends: bridgeEnds,
+      streets,
+      heightAt: roadYAt,
+      levels: STREET_LEVELS,
+      deckYAt: (edge, name) => (name === 'Pont Alexandre III' ? ALEXANDRE_DECK_Y : 0.37 + Math.max(...edge.map(([x, z]) => roadYAt(x, z)))),
+      skirt: stone,
+    }),
   });
+  closeScraps({ ends: bridgeEnds, asphalt: streets.asphalt, pavement: streets.pavement, heightAt: roadYAt, drawnHeight, level: STREET_LEVELS.asphalt });
   group.add(bridges.group);
-  for (const { points } of bridges.paths) {
+  // Pont Alexandre III: the same asphalt and lane lines as everywhere else, on the landmark's deck
+  const alexandre = alexandreRoad(getElevation);
+  const level = alexandre.points.filter((p) => p.y > ALEXANDRE_DECK_Y);
+  for (let i = 0, [a, b] = [level[0], level[level.length - 1]]; i < 13; i++) {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const [dx, dz] = [(b.x - a.x) / len, (b.z - a.z) / len];
+    const spot = (f, side) => [a.x + (b.x - a.x) * f - dz * side, ALEXANDRE_DECK_Y, a.z + (b.z - a.z) * f + dx * side];
+    streets.asphalt.quad(spot(i / 13, -13), spot(i / 13, 13), spot((i + 1) / 13, 13), spot((i + 1) / 13, -13));
+  }
+  const lined = [...bridges.paths.map(({ points }) => [points, 0]), ...[-6.4, 0, 6.4].map((side) => [side ? level : alexandre.points, side])];
+  for (const [points, side] of lined) {
     let due = 6;
     for (let i = 0; i < points.length - 1; i++) {
       const [a, b] = [points[i], points[i + 1]];
       const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const [dx, dz, slope] = [(b.x - a.x) / len, (b.z - a.z) / len, (b.y - a.y) / len];
       for (; due < len; due += 9) {
-        const spot = (l, e) => [a.x + dx * (due + l) - dz * e, a.y + slope * (due + l) + 0.05, a.z + dz * (due + l) + dx * e];
+        const spot = (l, off) => { const e = off + side; return [a.x + dx * (due + l) - dz * e, a.y + slope * (due + l) + 0.05, a.z + dz * (due + l) + dx * e]; };
         streets.marking.quad(spot(-1.5, -0.12), spot(-1.5, 0.12), spot(1.5, 0.12), spot(1.5, -0.12));
       }
       due -= len;
@@ -98,7 +119,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
   // 3. Cars that drive on from street to street, on the right (3 draw calls)
   const traffic = buildTraffic({
     roads,
-    bridgePaths: [...bridges.paths, alexandreRoad(getElevation)],
+    bridgePaths: [...bridges.paths, alexandre],
     heightAt: roadYAt,
     inBounds: (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 && Math.abs(z) <= WORLD_DEPTH / 2,
     isWater: isOverWater,
