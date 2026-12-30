@@ -6,6 +6,7 @@ import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
 import { buildThemes } from './themes.js';
 import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { clipPolyToBox } from './ground.js';
 
 // What gets wet or white in live weather: [mesh or material names, how much darker, how much it mirrors the sky, how white in snow]
 const SOAKS = [
@@ -15,7 +16,7 @@ const SOAKS = [
   [/^ParisRoofDecks/, 0.26, 0.45],
   [/^LandmarkRoof/, 0.24, 0.2, 0.8],
   [/^ParisMansardRoofs/, 0.24, 0.2, 0.6], // too steep to hold much snow
-  [/^TerrainMesh|^ParisGardenPaths/, 0.26, 0.3],
+  [/^TerrainMesh|^ParisGardenPaths|^ParkBasinRims/, 0.26, 0.3],
   [/^OSMParkLawns/, 0.34, 0],
 ];
 
@@ -24,7 +25,17 @@ const SOAKS = [
  * live weather, drifting river mist, winter snow, autumn falling leaves, and 14 July fireworks by the Eiffel Tower.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, pathIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
+  const {
+    roadIndex = null,
+    pathIndex = null,
+    buildingIndex = null,
+    isBuilt = () => false,
+    ground = null,
+    planting = null,
+    places = null,
+    solidIndex = null,
+    obstacleIndex = null,
+  } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -231,8 +242,10 @@ void main() {
   const maxParkZ = WORLD_DEPTH / 2 - 2.0;
   const lawns = createSheet();
   for (const park of parksData?.parks || []) {
-    const pts = park.p;
-    if (!pts || pts.length < 3 || pts.some(([x, z]) => Math.abs(x) > maxParkX || Math.abs(z) > maxParkZ)) continue;
+    const rawPts = park.p;
+    if (!rawPts || rawPts.length < 3) continue;
+    const pts = clipPolyToBox(rawPts, -maxParkX, maxParkX, -maxParkZ, maxParkZ);
+    if (pts.length < 3) continue;
     const middle = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]);
     if (getElevation(...middle) < 0.8) continue;
     layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, getElevation(x, z)) + 0.16);
@@ -247,7 +260,9 @@ void main() {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  group.add(lawns.mesh('OSMParkLawns', parkMat, 25));
+  const lawnMesh = lawns.mesh('OSMParkLawns', parkMat, 25);
+  if (ground) ground.patchMaterial(lawnMesh, true);
+  group.add(lawnMesh);
 
   // 3. Street and park trees mapped in OpenStreetMap, kept off roads, buildings, landmarks and the Métro
   const eiffelPt = latLonToXZ(48.85837, 2.29448);
@@ -265,7 +280,9 @@ void main() {
     const ty = getElevation(tx, tz);
     if (ty < 1.6) continue;
     if (buildingIndex && buildingIndex.isInsideBuilding(tx, tz, 2)) continue;
+    if (solidIndex && solidIndex.isSolid(tx, tz, 1.5)) continue;
     if (isBuilt(tx, tz)) continue;
+    if (places && places.replacesTree(tx, tz)) continue;
     taken.add(key);
     const street = Boolean(roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 9));
     spots.push([tx, ty, tz, street]);
@@ -274,6 +291,9 @@ void main() {
   const maxTrees = isLite ? 4500 : 11900;
   const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
+  if (obstacleIndex) {
+    for (let i = 0; i < treeCoords.length; i++) obstacleIndex.addCircle(treeCoords[i][0], treeCoords[i][2], 1.8);
+  }
 
   const treeCount = treeCoords.length;
   const paintShade = (rawGeo, shade) => {
@@ -349,6 +369,9 @@ void main() {
     }
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
     parkMat.color.setHex(themeObj.parkColor);
+    if (ground) ground.setParkColor(themeObj.parkColor);
+    if (planting) planting.setTreePalette(themeObj.treePalette);
+    if (places) places.setTreePalette(themeObj.treePalette);
   }
   applyTreePalette(APPEARANCES.normal);
 
@@ -735,6 +758,7 @@ void main() {
     }
 
     themes.update(elapsed, nightFactor);
+    if (planting && cameraPos) planting.update(cameraPos);
 
     fireworksGroup.visible = Boolean(activeTheme.fireworks) && nightFactor > 0.45;
     if (fireworksGroup.visible) {

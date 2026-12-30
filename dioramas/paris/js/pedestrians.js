@@ -16,7 +16,7 @@ const WARDROBE = {
  * Animated Paris pedestrians on pavements, squares (Trocadéro, Champ de Mars, Tuileries,
  * Louvre, Place de la Concorde, Parvis Notre-Dame), parks, and Seine quays.
  */
-export function buildPedestrians(roadsData, getElevation, parksData = null, sharedRoadIndex = null, _pierIndex = null, basins = []) {
+export function buildPedestrians(roadsData, getElevation, parksData = null, sharedRoadIndex = null, _pierIndex = null, basins = [], obstacleIndex = null) {
   const group = new THREE.Group();
   group.name = 'PedestriansGroup';
 
@@ -27,6 +27,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   const roads = roadsData?.roads || [];
   const roadIndex = sharedRoadIndex || createRoadIndex(roadsData, inBounds);
   const isOnRoadAsphalt = (x, z) => roadIndex.isOnRoadAsphalt(x, z, 0.5);
+  const isBlocked = (x, z) => Boolean(obstacleIndex && obstacleIndex.isBlocked(x, z, 0.45));
 
   function isInBasin(x, z) {
     return basins.some(({ o }) => {
@@ -42,7 +43,9 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   function crossesBasin(x1, z1, x2, z2) {
     const steps = Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 2);
     for (let i = 0; i <= steps; i++) {
-      if (isInBasin(x1 + ((x2 - x1) * i) / steps, z1 + ((z2 - z1) * i) / steps)) return true;
+      const x = x1 + ((x2 - x1) * i) / steps;
+      const z = z1 + ((z2 - z1) * i) / steps;
+      if (isInBasin(x, z) || isBlocked(x, z)) return true;
     }
     return false;
   }
@@ -52,9 +55,11 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
     if (getElevation(x1, z1) < 1.6 || getElevation(x2, z2) < 1.6 || getElevation(mx, mz) < 1.6) return false;
     if (isOnRoadAsphalt(x1, z1) || isOnRoadAsphalt(x2, z2) || isOnRoadAsphalt(mx, mz)) return false;
+    if (isBlocked(x1, z1) || isBlocked(x2, z2) || isBlocked(mx, mz)) return false;
     const q1x = x1 + (x2 - x1) * 0.25, q1z = z1 + (z2 - z1) * 0.25;
     const q3x = x1 + (x2 - x1) * 0.75, q3z = z1 + (z2 - z1) * 0.75;
     if (isOnRoadAsphalt(q1x, q1z) || isOnRoadAsphalt(q3x, q3z)) return false;
+    if (isBlocked(q1x, q1z) || isBlocked(q3x, q3z)) return false;
     return true;
   }
 
