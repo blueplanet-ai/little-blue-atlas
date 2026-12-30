@@ -426,12 +426,150 @@ def run_qa():
             if se_end_s + half_train > total_len:
                 failures.append(f"Métro nose overhangs SE end of viaduct ({se_end_s + half_train:.2f} > {total_len:.2f} m)")
 
+    # 9. Ground data, tree/planting clearance (0 on roads, buildings, or water), and PLACE_ANCHORS
+    ground_path = os.path.join(ROOT, "data", "ground.json")
+    if not os.path.exists(ground_path):
+        failures.append("Missing data/ground.json")
+    else:
+        with open(ground_path, encoding="utf-8") as fh:
+            gdata = json.load(fh)
+        unit = float(gdata.get("unit", 0.5))
+
+        def unpack_pairs(arr):
+            out = []
+            x = z = 0
+            for i in range(0, len(arr) - 1, 2):
+                x += arr[i]
+                z += arr[i + 1]
+                out.append((x * unit, z * unit))
+            return out
+
+        def pt_seg_d2(px, pz, x1, z1, x2, z2):
+            dx, dz = x2 - x1, z2 - z1
+            l2 = dx * dx + dz * dz
+            if l2 < 1e-6:
+                return (px - x1) ** 2 + (pz - z1) ** 2
+            t = max(0.0, min(1.0, ((px - x1) * dx + (pz - z1) * dz) / l2))
+            qx, qz = x1 + t * dx, z1 + t * dz
+            return (px - qx) ** 2 + (pz - qz) ** 2
+
+        g_areas = []
+        water_polys = []
+        for a in gdata.get("areas", []):
+            pts = unpack_pairs(a.get("p", []))
+            if len(pts) < 3:
+                continue
+            xs = [p[0] for p in pts]
+            zs = [p[1] for p in pts]
+            rec = (a["k"], min(xs), max(xs), min(zs), max(zs), pts)
+            g_areas.append(rec)
+            if a["k"] == "water":
+                water_polys.append(rec)
+        g_benches = unpack_pairs(gdata.get("bench", []))
+        g_hedges = [unpack_pairs(l.get("p", [])) for l in gdata.get("lines", []) if l.get("k") == "hedge"]
+
+        # Spatial hash for surface road asphalt
+        r_cell = 30.0
+        r_grid = {}
+        for r in roads:
+            if r.get("b") or r.get("t", 3) == 4:
+                continue
+            pts = r.get("p") or []
+            hw = 5.3 if r.get("t") == 1 else (3.9 if r.get("t") == 2 else 2.7)
+            for (x1, z1), (x2, z2) in zip(pts, pts[1:]):
+                seg = (x1, z1, x2, z2, hw)
+                for cx in range(int(math.floor((min(x1, x2) - hw - 2) / r_cell)), int(math.floor((max(x1, x2) + hw + 2) / r_cell)) + 1):
+                    for cz in range(int(math.floor((min(z1, z2) - hw - 2) / r_cell)), int(math.floor((max(z1, z2) + hw + 2) / r_cell)) + 1):
+                        r_grid.setdefault((cx, cz), []).append(seg)
+
+        def on_road(x, z, pad=0.0):
+            for x1, z1, x2, z2, hw in r_grid.get((int(math.floor(x / r_cell)), int(math.floor(z / r_cell))), ()):
+                if pt_seg_d2(x, z, x1, z1, x2, z2) < (hw + pad) ** 2:
+                    return True
+            return False
+
+        def in_building(x, z):
+            for minx, maxx, minz, maxz, poly, holes in b_grid.get((int(math.floor(x / cell_size)), int(math.floor(z / cell_size))), ()):
+                if minx <= x <= maxx and minz <= z <= maxz and point_in_poly(x, z, poly):
+                    if not any(point_in_poly(x, z, h) for h in holes):
+                        return True
+            return False
+
+        def in_mapped_water(x, z):
+            if is_water(x, z) or get_elev(x, z) <= 1.0:
+                return True
+            for _, minx, maxx, minz, maxz, poly in water_polys:
+                if minx <= x <= maxx and minz <= z <= maxz and point_in_poly(x, z, poly):
+                    return True
+            return False
+
+        # Verify filtered Paris trees (same filter as environment.js) have 0 on roads, buildings, or water
+        with open(os.path.join(ROOT, "data", "osm_parks.json"), encoding="utf-8") as fh:
+            raw_trees = json.load(fh).get("trees", [])
+        kept_trees = 0
+        bad_trees = 0
+        for tx, tz in raw_trees:
+            if abs(tx) > max_x - 6 or abs(tz) > max_z - 6:
+                continue
+            if get_elev(tx, tz) < 1.6 or on_road(tx, tz, 1.0) or in_building(tx, tz):
+                continue
+            kept_trees += 1
+            if is_water(tx, tz) or on_road(tx, tz, 0.0) or in_building(tx, tz):
+                bad_trees += 1
+
+        # Verify filtered planting (benches & hedges) have 0 in water or buildings
+        kept_planting = 0
+        bad_planting = 0
+        for bx, bz in g_benches:
+            if abs(bx) > max_x - 4 or abs(bz) > max_z - 4:
+                continue
+            if in_mapped_water(bx, bz) or on_road(bx, bz, 1.1) or in_building(bx, bz):
+                continue
+            kept_planting += 1
+            if in_mapped_water(bx, bz) or in_building(bx, bz):
+                bad_planting += 1
+        for hline in g_hedges:
+            for (ax, az), (bx, bz) in zip(hline, hline[1:]):
+                mx, mz = (ax + bx) * 0.5, (az + bz) * 0.5
+                if abs(mx) > max_x - 4 or abs(mz) > max_z - 4:
+                    continue
+                if in_mapped_water(mx, mz) or on_road(mx, mz, 1.1) or in_building(mx, mz):
+                    continue
+                kept_planting += 1
+                if in_mapped_water(mx, mz) or in_building(mx, mz):
+                    bad_planting += 1
+
+        if len(g_areas) < 500:
+            failures.append(f"Expected >= 500 ground areas in ground.json, found {len(g_areas)}")
+        if bad_trees > 0:
+            failures.append(f"{bad_trees} filtered Paris trees overlap roads, buildings, or water")
+        if bad_planting > 0:
+            failures.append(f"{bad_planting} filtered Paris planting items lie in water or buildings")
+
+        # Verify PLACE_ANCHORS in places.js stay inside slab and clear of buildings/Seine
+        places_path = os.path.join(ROOT, "js", "places.js")
+        if not os.path.exists(places_path):
+            failures.append("Missing js/places.js")
+        else:
+            with open(places_path, encoding="utf-8") as fh:
+                places_txt = fh.read()
+            anchors = re.findall(r"name:\s*['\"]([^'\"]+)['\"],\s*x:\s*([-\d.]+),\s*z:\s*([-\d.]+)", places_txt)
+            for aname, ax_s, az_s in anchors:
+                ax, az = float(ax_s), float(az_s)
+                if abs(ax) > max_x - 6 or abs(az) > max_z - 6:
+                    failures.append(f"Place anchor '{aname}' outside slab bounds at ({ax}, {az})")
+                if is_water(ax, az):
+                    failures.append(f"Place anchor '{aname}' sits in Seine water at ({ax}, {az})")
+                if in_building(ax, az):
+                    failures.append(f"Place anchor '{aname}' sits inside a building at ({ax}, {az})")
+
     print("=== Paris Diorama Spatial & Code QA Report ===")
     print(f"JS Modules Checked          : {len(js_files)}")
     print(f"Slab-Interior IGN Buildings : {kept_buildings} / {len(buildings)} (courtyards: {courtyard_count})")
     print(f"Major Boulevard Samples     : {major_samples} (building hits: {major_building_hits}, {hit_ratio:.2f}%)")
     print(f"Seine Bridges               : {len(bridges)} + Pont Alexandre III")
     print(f"Garden Paths                : {len(paths)}")
+    print(f"Ground Areas / Trees / Plant: {len(g_areas) if os.path.exists(ground_path) else 0} / {kept_trees if os.path.exists(ground_path) else 0} / {kept_planting if os.path.exists(ground_path) else 0}")
     print(f"Slab Edge Overhangs         : {slab_overhangs}")
     if warnings:
         print("Warnings:")

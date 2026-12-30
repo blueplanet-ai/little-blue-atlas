@@ -380,13 +380,14 @@ export function buildParisPlaces(groundData, getElevation, options) {
   const prYaw = Math.atan2(prUx, prUz);
 
   // 2a. Colonnes de Buren (Les Deux Plateaux) in Cour d'Honneur
+  // Note: Cour d'Honneur is an open courtyard inside Palais-Royal's IGN outer ring, so test courHonneur.p instead of buildingIndex
   const courHonneur = groundData.areas.find((a) => /Cour d'Honneur/i.test(a.n) && a.cx > 1300 && a.cx < 1380);
   const bCx = 1338.7;
   const bCz = -106.1;
   const colsU = isLite ? 5 : 8;
   const colsV = isLite ? 5 : 7;
-  const stepU = isLite ? 6.2 : 4.2;
-  const stepV = isLite ? 6.0 : 4.2;
+  const stepU = isLite ? 6.0 : 4.2;
+  const stepV = isLite ? 5.8 : 4.2;
   for (let iu = 0; iu < colsU; iu++) {
     for (let iv = 0; iv < colsV; iv++) {
       const lu = (iu - (colsU - 1) * 0.5) * stepU;
@@ -394,10 +395,11 @@ export function buildParisPlaces(groundData, getElevation, options) {
       const px = bCx + prUx * lu + prNx * lv;
       const pz = bCz + prUz * lu + prNz * lv;
       if (courHonneur && !pointInPoly(px, pz, courHonneur.p)) continue;
-      if (!isClear(px, pz, 0.2)) continue;
-      // Stepped height wave matching Daniel Buren's terraced grid (0.55 m to 2.75 m)
-      const h = 0.60 + 2.15 * (0.5 + 0.5 * Math.sin(iu * 0.72 + iv * 0.45));
-      burenSpots.push([px, getElevation(px, pz) + 0.04, pz, prYaw, 1, h, 1]);
+      if (!inBox(px, pz) || (roadIndex && roadIndex.isOnRoadAsphalt(px, pz, 1.0))) continue;
+      if (solidIndex && solidIndex.isSolid(px, pz, 0.5)) continue;
+      // Stepped height wave matching Daniel Buren's terraced grid (0.65 m to 2.95 m)
+      const h = 0.65 + 2.30 * (0.5 + 0.5 * Math.sin(iu * 0.72 + iv * 0.45));
+      burenSpots.push([px, getElevation(px, pz) + 0.04, pz, prYaw, 1.15, h, 1.15]);
       if (obstacleIndex) obstacleIndex.addCircle(px, pz, 0.8);
     }
   }
@@ -462,13 +464,13 @@ export function buildParisPlaces(groundData, getElevation, options) {
   // =========================================================================
   {
     const cPos = _concorde;
-    const cY = Math.max(4.5, getElevation(cPos.x, cPos.z)) + 0.08;
+    const cY = Math.max(4.5, getElevation(cPos.x, cPos.z)) + 0.40;
     const cRot = (-25.8 * Math.PI) / 180;
     const cosC = Math.cos(cRot);
     const sinC = Math.sin(cRot);
     const toConcordeWorld = (lx, lz) => [cPos.x + lx * cosC + lz * sinC, cPos.z - lx * sinC + lz * cosC];
 
-    // Radial compass star & concentric granite rings around Obelisk & twin fountains
+    // Radial compass star & concentric granite rings flush atop Concorde's Obelisk & fountain pads
     const ringGeo = (rIn, rOut, segs, cx, cz, hex) => {
       const g = new THREE.RingGeometry(rIn, rOut, segs);
       g.rotateX(-Math.PI / 2);
@@ -479,10 +481,10 @@ export function buildParisPlaces(groundData, getElevation, options) {
     };
     staticParts.push(ringGeo(10.4, 11.4, 24, 0, 0, 0x9c9589));
     staticParts.push(ringGeo(17.5, 19.0, 24, 0, 0, 0x9c9589));
-    staticParts.push(ringGeo(21.4, 22.4, 24, 0, 0, 0x8a8275));
+    staticParts.push(ringGeo(21.2, 22.1, 24, 0, 0, 0x8a8275));
     for (const fz of [-64, 64]) {
       staticParts.push(ringGeo(13.0, 14.2, 20, 0, fz, 0x9c9589));
-      staticParts.push(ringGeo(16.8, 17.8, 20, 0, fz, 0x8c8478));
+      staticParts.push(ringGeo(15.6, 16.5, 20, 0, fz, 0x8c8478));
     }
     // 8 radial granite rays around the Obelisk compass rose
     for (let k = 0; k < 8; k++) {
@@ -543,11 +545,17 @@ export function buildParisPlaces(groundData, getElevation, options) {
   // =========================================================================
   const BOUQUINISTE_QUAIS = /Quai (Voltaire|Malaquais|de Conti|des Grands Augustins|de Montebello|du Louvre|de la Mégisserie|de Gesvres|de l'Hôtel de Ville)/i;
   const placedBouq = new Set();
+  const hasWaterAlong = (mx, mz, nx, nz) => {
+    for (let d = 16; d <= 44; d += 7) {
+      if (isWater && isWater(mx + nx * d, mz + nz * d)) return true;
+    }
+    return false;
+  };
   for (const r of roads) {
     if (r.b || r.t !== 1 || !r.p || r.p.length < 2) continue;
     if (!BOUQUINISTE_QUAIS.test(r.n || '')) continue;
     const halfW = getRoadWidth(r) * 0.5;
-    const offset = halfW + 3.4;
+    const offset = halfW + 4.4;
     const step = isLite ? 11.0 : 4.8;
     for (let i = 0; i < r.p.length - 1; i++) {
       const [ax, az] = r.p[i];
@@ -561,8 +569,8 @@ export function buildParisPlaces(groundData, getElevation, options) {
       // Pick the normal pointing toward the Seine water
       const mx = (ax + bx) * 0.5;
       const mz = (az + bz) * 0.5;
-      const waterPos = isWater && isWater(mx + nx * 24, mz + nz * 24);
-      const waterNeg = isWater && isWater(mx - nx * 24, mz - nz * 24);
+      const waterPos = hasWaterAlong(mx, mz, nx, nz);
+      const waterNeg = hasWaterAlong(mx, mz, -nx, -nz);
       if (waterPos === waterNeg) continue;
       const dir = waterPos ? 1 : -1;
       const rnx = nx * dir;
@@ -578,12 +586,12 @@ export function buildParisPlaces(groundData, getElevation, options) {
         if (!inBox(px, pz)) continue;
         if (isWater && isWater(px, pz)) continue;
         const py = getElevation(px, pz);
-        if (py < 2.2) continue;
-        if (roadIndex && roadIndex.isOnRoadAsphalt(px, pz, 1.0)) continue;
+        if (py < 1.8) continue;
+        if (roadIndex && roadIndex.isOnRoadAsphalt(px, pz, 0.8)) continue;
         if (buildingIndex && buildingIndex.isInsideBuilding(px, pz, 1.0)) continue;
         if (solidIndex && solidIndex.isSolid(px, pz, 1.0)) continue;
         placedBouq.add(key);
-        bouquinisteSpots.push([px, py + 0.05, pz, yaw, 1, 1, 1]);
+        bouquinisteSpots.push([px, Math.max(2.1, py) + 0.05, pz, yaw, 1, 1, 1]);
         if (obstacleIndex) obstacleIndex.addCircle(px, pz, 1.2);
       }
     }
@@ -624,8 +632,9 @@ export function buildParisPlaces(groundData, getElevation, options) {
           if (obstacleIndex) obstacleIndex.addCircle(px, pz, 1.0);
         }
 
-        // Skip monumental traffic/museum plazas for café umbrellas; place on lively neighborhood squares
+        // Skip monumental traffic/museum plazas (including Concorde) for café umbrellas
         if (/Concorde|Carrousel|Vendôme|Trocadéro|Alma|Cour d'Honneur/i.test(a.n)) continue;
+        if (Math.hypot(a.cx - _concorde.x, a.cz - _concorde.z) < 145) continue;
         if (a.area >= 600 && a.area <= 14000) {
           const nCafes = Math.min(5, Math.floor(a.area / 1800));
           for (let i = 0; i < nCafes; i++) {
