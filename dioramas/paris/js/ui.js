@@ -577,8 +577,18 @@ export function initUI(ctx) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.appearance;
       setAppearance(id);
-      const { defaultHour } = APPEARANCES[id];
-      if (defaultHour !== null && !weather.isLive()) setHour(defaultHour);
+      const { defaultHour, view } = APPEARANCES[id];
+      if (!weather.isLive()) setHour(defaultHour);
+      // Show the season's main sight. People who are walking, flying or riding stay where they are
+      if (controller.getMode() !== 'model') return;
+      if (!view) {
+        doResetOverview();
+        return;
+      }
+      stopAutoTour();
+      activeLandmarkIdx = -1;
+      updateActiveBar(null);
+      controller.showView(view);
     });
   });
 
@@ -731,7 +741,7 @@ export function initUI(ctx) {
   function applySharedView({ camera: view, hour, appearance: season, weather: simulated }) {
     if (season) setAppearance(season);
     if (hour !== null) setHour(hour);
-    else if (season && APPEARANCES[season].defaultHour !== null) setHour(APPEARANCES[season].defaultHour);
+    else if (season) setHour(APPEARANCES[season].defaultHour);
     if (simulated) {
       weather.pick(simulated);
       noteSimulated();

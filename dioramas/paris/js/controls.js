@@ -338,6 +338,17 @@ export function createCameraController(camera, domElement, getElevation, raycast
     flyTo(DEFAULT_TARGET.clone(), DEFAULT_CAM.clone(), 1.0);
   }
 
+  /** Flies to a fixed view, leaving the flat map view if that is on. On narrow screens it backs off until `width` meters fit. */
+  function showView({ target, position, width = 0 }) {
+    is2DMode = false;
+    if (on2DChangeCb) on2DChangeCb(false);
+    const tgt = new THREE.Vector3(...target);
+    const offset = new THREE.Vector3(...position).sub(tgt);
+    const fits = width / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    offset.setLength(Math.max(offset.length(), fits));
+    flyTo(tgt, tgt.clone().add(offset), 1.6);
+  }
+
   function levelHorizon() {
     if (mode !== 'model') setMode('model');
     is2DMode = false;
@@ -785,6 +796,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
     getMode: () => mode,
     setMode,
     flyTo,
+    showView,
     teleportFP,
     resetNorth,
     resetOverview,

@@ -243,6 +243,10 @@ The ideas came from looking at smallsf.com. No code, picture or model was copied
 
 The call and triangle limits were already exceeded before this change.
 
+## Shared sound (Claude, 2026-12-30)
+- `js/sound.js` became `../shared/sound.js`, one file for every city, and its recordings moved to `../shared/sounds/`. What is heard here is now a list in `js/sounds.js`. The section below still holds; read `shared/sound.js` where it says `js/sound.js`.
+- **Checked:** the old and the new code were run on the same scripted camera, vehicles and random numbers for two minutes in each of 11 scenes (every theme, fog and rain at night, two rides). They asked for exactly the same sounds at the same moments, pitches and loudness.
+
 ## Sound upgrade (Claude, 2026-12-29)
 
 ### What changed

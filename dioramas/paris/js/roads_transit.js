@@ -178,7 +178,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex = null,
     }
   }
 
-  return { group, boat, metro, updateTransit, isNearMetro: metroLine ? metroLine.isNear : () => false };
+  return { group, boat, metro, cars: traffic?.cars ?? [], updateTransit, isNearMetro: metroLine ? metroLine.isNear : () => false };
 }
 
 /** Low walls around the end of a street that goes underground, with the roadway fading into the dark. */
