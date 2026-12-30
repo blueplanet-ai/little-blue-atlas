@@ -22,7 +22,7 @@ const SOAKS = [
  * Karl the Fog cloud deck, live weather, dynamic shadows & attenuated night reflections.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, buildingIndex = null, ground = null, terrainMesh = null } = spatial;
+  const { roadIndex = null, buildingIndex = null, ground = null, planting = null, terrainMesh = null } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -250,13 +250,8 @@ void main() {
   // 2. OSM Parks as crisp draped green lawn patches + Lush Multi-Clustered Organic Trees
   const parkPos = [];
   const parkUV = [];
-  const treeCoords = [];
-  const hpFtnPt = latLonToXZ(37.792174, -122.412176);
   const usqPt = latLonToXZ(37.78793, -122.40751);
   const chPt = latLonToXZ(37.77919, -122.41924);
-  const ghirPt = latLonToXZ(37.80587, -122.42290);
-  const bathPt = latLonToXZ(37.80641, -122.42395);
-  const fairmontPt = latLonToXZ(37.79240, -122.41012);
   const ccpCos = Math.cos(0.156);
   const ccpSin = Math.sin(0.156);
   const toCivicLocal = (x, z) => {
@@ -273,19 +268,6 @@ void main() {
     // Exact Fulton Street Mall (Larkin..Hyde between Asian Art & Main Library)
     if (lx >= 222 && lx <= 365 && lz >= -28 && lz <= 38) return true;
     return false;
-  };
-  const isClearForTree = (x, z) => {
-    if (roadIndex && roadIndex.isOnRoadAsphalt(x, z, 1.5)) return false;
-    if (buildingIndex && buildingIndex.isInsideBuilding(x, z, 2.0)) return false;
-    // Keep Huntington Park fountain, Union Square plaza, Fairmont block, SF City Hall, Civic Center Plaza, War Memorial Court, Fulton Mall, Ghirardelli & Bathhouse unobstructed
-    if (Math.hypot(x - hpFtnPt.x, z - hpFtnPt.z) < 15.5) return false;
-    if (Math.hypot(x - usqPt.x, z - usqPt.z) < 64.0) return false;
-    if (Math.hypot(x - fairmontPt.x, z - fairmontPt.z) < 66.0) return false;
-    if (Math.hypot(x - chPt.x, z - chPt.z) < 76.0) return false;
-    if (isInsideCivicCustomPlaza(x, z)) return false;
-    if (Math.hypot(x - ghirPt.x, z - ghirPt.z) < 54.0) return false;
-    if (Math.hypot(x - bathPt.x, z - bathPt.z) < 34.0) return false;
-    return true;
   };
 
   const SKIP_LAWN_NAMES = /Salesforce Park|Rooftop Park|Embarcadero Plaza|United Nations Plaza|Hallidie Plaza|Union Square|Civic Center Plaza|War Memorial Court|Fulton Plaza/i;
@@ -367,14 +349,7 @@ void main() {
       }
     }
 
-    // Dense organic clusters inside parks (filtered clear of roads & buildings)
-    if (isClearForTree(cx, cz)) treeCoords.push([cx, cy, cz]);
-    for (let i = 0; i < pts.length; i++) {
-      const tx = pts[i][0] * 0.65 + cx * 0.35;
-      const tz = pts[i][1] * 0.65 + cz * 0.35;
-      const ty = getElevation(tx, tz);
-      if (ty > 0.7 && isClearForTree(tx, tz)) treeCoords.push([tx, ty, tz]);
-    }
+
   }
 
   let parkMat = null;
@@ -400,90 +375,8 @@ void main() {
     group.add(parkMesh);
   }
 
-  // Lush hillside groves on Telegraph Hill, Russian Hill, Nob Hill (> 36 m, clear of roads/buildings)
-  for (let i = 0; i < 650; i++) {
-    const h1 = Math.sin(i * 78.233 + 1.7) * 43758.5453;
-    const h2 = Math.sin(i * 19.193 + 9.3) * 23421.631;
-    const u = h1 - Math.floor(h1);
-    const v = h2 - Math.floor(h2);
-    const x = (u - 0.5) * 3278;
-    const z = (v - 0.5) * 3830;
-    const y = getElevation(x, z);
-    if (y > 36 && isClearForTree(x, z)) treeCoords.push([x, y, z]);
-  }
-
-  // Build multi-clustered organic tree geometry (3 overlapping puffs per tree!)
-  const treeCount = Math.min(1800, treeCoords.length);
-  const puffGeo = new THREE.DodecahedronGeometry(4.4, QUALITY.treeDetail);
-  const canopyMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.86,
-    metalness: 0.02,
-  });
-  // 3 puffs per tree -> treeCount * 3 instances
-  const canopyInst = new THREE.InstancedMesh(puffGeo, canopyMat, Math.max(1, treeCount * 3));
-  canopyInst.name = 'ParkTreeCrowns'; // weather.js finds it by this name
-  canopyInst.castShadow = true;
-  canopyInst.receiveShadow = true;
-
-  const trunkGeo = new THREE.CylinderGeometry(0.55, 0.95, 4.4, 5);
-  trunkGeo.translate(0, 2.2, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4e38, roughness: 0.95 });
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, treeCount));
-
-  const dummy = new THREE.Object3D();
-  const treeSpecies = []; // 0..3 greens, 4 = flowering cherry/magnolia accent
-
-  for (let i = 0; i < treeCount; i++) {
-    const [tx, ty, tz] = treeCoords[i];
-    const sc = 0.72 + ((i * 37) % 11) * 0.065;
-    const rot = (i * 2.1) % (Math.PI * 2);
-
-    dummy.position.set(tx, ty - 0.3, tz);
-    dummy.scale.set(sc, sc, sc);
-    dummy.rotation.set(0, rot, 0);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(i, dummy.matrix);
-
-    const isBlossom = i % 9 === 0;
-    const species = isBlossom ? 4 : i % 4;
-    treeSpecies.push(species);
-
-    // 3 organic crown clusters per tree
-    const offsets = [
-      [0, 7.2, 0, 1.05],
-      [Math.cos(rot) * 2.4, 5.8, Math.sin(rot) * 2.4, 0.78],
-      [-Math.cos(rot + 1.1) * 2.1, 6.2, -Math.sin(rot + 1.1) * 2.1, 0.72],
-    ];
-    for (let p = 0; p < 3; p++) {
-      const [ox, oy, oz, ps] = offsets[p];
-      dummy.position.set(tx + ox * sc, ty + oy * sc, tz + oz * sc);
-      dummy.scale.set(sc * ps, sc * ps * 0.92, sc * ps);
-      dummy.rotation.set(p * 0.6, rot + p, p * 0.4);
-      dummy.updateMatrix();
-      canopyInst.setMatrixAt(i * 3 + p, dummy.matrix);
-    }
-  }
-
-  if (treeCount > 0) {
-    group.add(canopyInst, trunkInst);
-  }
-
-  const tmpTreeCol = new THREE.Color();
-  const tmpPuffCol = new THREE.Color();
-
   function applyTreePalette(themeObj) {
-    const pal = themeObj.treePalette;
-    for (let i = 0; i < treeCount; i++) {
-      const sp = treeSpecies[i];
-      tmpTreeCol.setHex(pal[sp]);
-      for (let p = 0; p < 3; p++) {
-        // Subtle brightness variation across canopy puffs
-        tmpPuffCol.copy(tmpTreeCol).multiplyScalar(p === 0 ? 1.05 : p === 1 ? 0.94 : 0.88);
-        canopyInst.setColorAt(i * 3 + p, tmpPuffCol);
-      }
-    }
-    if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+    if (planting) planting.setTreePalette(themeObj.treePalette);
     if (ground) ground.setParkColor(themeObj.parkColor);
     else if (parkMat) parkMat.color.setHex(themeObj.parkColor);
   }
@@ -567,7 +460,7 @@ void main() {
   const newYearFireworks = addFireworks('NewYearFireworks', [[37.7988, -122.3903], [37.7962, -122.3885]], [0xffd24c, 0xffffff, 0xff5fa2, 0x5fe0ff, 0x9d7bff]);
 
   const themes = buildThemes({
-    trees: treeCoords,
+    trees: planting?.treeCoords || [],
     roadsData: spatial.roadsData,
     heightAt: getElevation,
     isOnRoad: (x, z, pad = 0.55) => Boolean(roadIndex?.isOnRoadAsphalt(x, z, pad)),

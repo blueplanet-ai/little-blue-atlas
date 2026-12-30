@@ -19,7 +19,7 @@ const WARDROBE = {
  * 3. Real OpenStreetMap park interiors
  * Every walker path is checked against a shared spatial road-asphalt index so zero pedestrians walk in car lanes.
  */
-export function buildPedestrians(roadsData, getElevation, parksData = null, sharedRoadIndex = null, pierIndex = null) {
+export function buildPedestrians(roadsData, getElevation, parksData = null, sharedRoadIndex = null, pierIndex = null, obstacleIndex = null) {
   const group = new THREE.Group();
   group.name = 'PedestriansGroup';
 
@@ -44,6 +44,10 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     const q1x = x1 + (x2 - x1) * 0.25, q1z = z1 + (z2 - z1) * 0.25;
     const q3x = x1 + (x2 - x1) * 0.75, q3z = z1 + (z2 - z1) * 0.75;
     if (isOnRoadAsphalt(q1x, q1z) || isOnRoadAsphalt(q3x, q3z)) return false;
+    if (obstacleIndex) {
+      if (obstacleIndex.isBlocked(x1, z1, 0.3) || obstacleIndex.isBlocked(x2, z2, 0.3) || obstacleIndex.isBlocked(mx, mz, 0.3)) return false;
+      if (obstacleIndex.isBlocked(q1x, q1z, 0.3) || obstacleIndex.isBlocked(q3x, q3z, 0.3)) return false;
+    }
     return true;
   }
 

@@ -718,3 +718,675 @@ export function buildWaterBasins(groundData, options) {
 
   return { group, rimGeoms, waterGeoms, rimsMesh, waterMesh, activeWaterAreas };
 }
+
+// ---- Shared spatial obstacle index for pedestrians & placement ----
+
+/** Fast 2D spatial index of circles (trees, benches, hedges, fixtures) and polygons (beds, water, playgrounds). */
+export function createObstacleIndex(cellSize = 20) {
+  const circleGrid = new Map();
+  const polyGrid = new Map();
+
+  function addCircle(x, z, r) {
+    const entry = [x, z, r];
+    const gx0 = Math.floor((x - r - 1) / cellSize);
+    const gx1 = Math.floor((x + r + 1) / cellSize);
+    const gz0 = Math.floor((z - r - 1) / cellSize);
+    const gz1 = Math.floor((z + r + 1) / cellSize);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = `${gx},${gz}`;
+        let arr = circleGrid.get(key);
+        if (!arr) { arr = []; circleGrid.set(key, arr); }
+        arr.push(entry);
+      }
+    }
+  }
+
+  function addPolygon(area, pad = 0.5) {
+    if (!area?.p || area.p.length < 3) return;
+    const entry = { p: area.p, minX: area.minX - pad, maxX: area.maxX + pad, minZ: area.minZ - pad, maxZ: area.maxZ + pad, pad };
+    const gx0 = Math.floor(entry.minX / cellSize);
+    const gx1 = Math.floor(entry.maxX / cellSize);
+    const gz0 = Math.floor(entry.minZ / cellSize);
+    const gz1 = Math.floor(entry.maxZ / cellSize);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const key = `${gx},${gz}`;
+        let arr = polyGrid.get(key);
+        if (!arr) { arr = []; polyGrid.set(key, arr); }
+        arr.push(entry);
+      }
+    }
+  }
+
+  function isBlocked(x, z, extraPad = 0) {
+    const key = `${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`;
+    const circles = circleGrid.get(key);
+    if (circles) {
+      for (let i = 0; i < circles.length; i++) {
+        const c = circles[i];
+        const r = c[2] + extraPad;
+        const dx = x - c[0];
+        const dz = z - c[1];
+        if (dx * dx + dz * dz < r * r) return true;
+      }
+    }
+    const polys = polyGrid.get(key);
+    if (polys) {
+      for (let i = 0; i < polys.length; i++) {
+        const a = polys[i];
+        if (x < a.minX - extraPad || x > a.maxX + extraPad || z < a.minZ - extraPad || z > a.maxZ + extraPad) continue;
+        if (pointInPoly(x, z, a.p)) return true;
+      }
+    }
+    return false;
+  }
+
+  return { addCircle, addPolygon, isBlocked };
+}
+
+// ---- Trees (dynamic camera-driven near/far LOD), shrubs, flowers, hedges and benches ----
+
+function detHash(i, k) {
+  const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function buildSoftCrownGeometry(lobes, centerY, shadeLow, shadeHigh, wobble = 0) {
+  const parts = [];
+  const tmpN = new THREE.Vector3();
+  for (const [px, py, pz, r, sy, ws, hs] of lobes) {
+    let g = new THREE.SphereGeometry(r, ws, hs);
+    g = g.index ? g.toNonIndexed() : g;
+    g.deleteAttribute('uv');
+    const pos = g.attributes.position;
+    const nor = new Float32Array(pos.count * 3);
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      if (wobble > 0) {
+        const phi = Math.atan2(z, x);
+        const lenXZ = Math.hypot(x, z);
+        const theta = Math.atan2(lenXZ, y);
+        const mod = 1 + wobble * (0.65 * Math.sin(3 * phi) * Math.sin(theta) + 0.35 * Math.cos(2 * phi + 1.1) * Math.sin(2 * theta));
+        x *= mod;
+        y *= mod;
+        z *= mod;
+      }
+      y *= sy;
+      const wx = x + px;
+      const wy = y + py;
+      const wz = z + pz;
+      pos.setXYZ(i, wx, wy, wz);
+      // Soft outward radial normal from the canopy core blends lobes smoothly like a painted tree
+      tmpN.set(wx * 0.85, (wy - centerY) * 0.95 + 0.9, wz * 0.85).normalize();
+      nor[i * 3] = tmpN.x;
+      nor[i * 3 + 1] = tmpN.y;
+      nor[i * 3 + 2] = tmpN.z;
+      const v = shadeLow + (shadeHigh - shadeLow) * Math.min(1, Math.max(0, (wy - (centerY - r)) / (r * 2.1)));
+      col[i * 3] = v;
+      col[i * 3 + 1] = v;
+      col[i * 3 + 2] = v;
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g);
+  }
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+function buildHedgeGeometry() {
+  // Tapered clipped hedge segment with soft top-lit vertex colors
+  const g = new THREE.CylinderGeometry(0.46, 0.56, 1.25, 4, 1, false);
+  g.rotateY(Math.PI / 4);
+  g.scale(1.0, 1.0, 1.65);
+  g.translate(0, 0.625, 0);
+  const ng = g.index ? g.toNonIndexed() : g;
+  ng.deleteAttribute('uv');
+  const pos = ng.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const v = 0.72 + 0.30 * Math.min(1, Math.max(0, pos.getY(i) / 1.25));
+    col[i * 3] = v;
+    col[i * 3 + 1] = v;
+    col[i * 3 + 2] = v;
+  }
+  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  ng.computeVertexNormals();
+  return ng;
+}
+
+function buildBenchGeometry() {
+  // Park bench facing +Z: warm wooden slats + angled backrest + dark cast-iron side legs/armrests
+  const wood = new THREE.Color(0x8e5c3a);
+  const iron = new THREE.Color(0x2c333a);
+  const paint = (geo, c) => {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.deleteAttribute('uv');
+    const n = g.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return g;
+  };
+  const seat = new THREE.BoxGeometry(1.85, 0.09, 0.50);
+  seat.translate(0, 0.46, 0.04);
+  const back = new THREE.BoxGeometry(1.85, 0.40, 0.08);
+  back.rotateX(-0.20);
+  back.translate(0, 0.76, -0.22);
+  const legL = new THREE.BoxGeometry(0.10, 0.56, 0.56);
+  legL.translate(-0.78, 0.28, 0.0);
+  const legR = new THREE.BoxGeometry(0.10, 0.56, 0.56);
+  legR.translate(0.78, 0.28, 0.0);
+  const parts = [paint(seat, wood), paint(back, wood), paint(legL, iron), paint(legR, iron)];
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+/**
+ * Builds city trees (with dynamic camera-driven near/far LOD when `replaceTrees` is true),
+ * plus shrubs, flowers, hedges and benches (hidden beyond ~900 m desktop / ~550 m lite).
+ */
+export function buildPlanting(groundData, options) {
+  const t0 = performance.now();
+  const {
+    box,
+    getElevation,
+    ground,
+    pathIndex,
+    replaceTrees = true,
+    isClearForTree,
+    isClearForPlanting,
+    skipParkFill = null,
+    treePalette = [0x589b44, 0x6db04d, 0x3d7d43, 0x7cb856, 0xeca0ba],
+    initialCamera = [0, 800, 0],
+    nearDist = isLite ? 240 : 380,
+    smallDist = isLite ? 550 : 900,
+    obstacleIndex = null,
+  } = options;
+
+  const group = new THREE.Group();
+  group.name = 'GroundPlantingGroup';
+
+  const inBox = (x, z) => x > box.minX + 4 && x < box.minX + box.width - 4 && z > box.minZ + 4 && z < box.minZ + box.depth - 4;
+
+  // 1. Collect trees (OSM mapped + tree rows + city street trees + hillside woods + sparse park fill)
+  const treeList = []; // [x, y, z, scale, sx, sy, sz, rot, species, shade]
+  const treeCoords = []; // [x, y, z] for themes.js clearance
+  if (replaceTrees) {
+    const seen = new Set();
+    const addTree = (x, z, baseScale, isWoodland = false) => {
+      if (!inBox(x, z)) return;
+      const cellKey = `${Math.round(x / 4)},${Math.round(z / 4)}`;
+      if (seen.has(cellKey)) return;
+      const y = getElevation(x, z);
+      if (y <= 1.0) return;
+      if (isClearForTree && !isClearForTree(x, z)) return;
+      seen.add(cellKey);
+      const i = treeList.length;
+      const r1 = detHash(i, 1);
+      const r2 = detHash(i, 2);
+      const r3 = detHash(i, 3);
+      const r4 = detHash(i, 4);
+      const r5 = detHash(i, 5);
+      const sc = baseScale * (0.82 + 0.36 * r1);
+      const sx = sc * (0.88 + 0.24 * r4);
+      const sy = sc * (isWoodland ? 0.96 + 0.32 * r5 : 0.85 + 0.30 * r5);
+      const sz = sc * (0.88 + 0.24 * detHash(i, 6));
+      const rot = r3 * Math.PI * 2;
+      const isBlossom = !isWoodland && r2 > 0.91;
+      const species = isBlossom ? 4 : Math.floor(detHash(i, 7) * 4);
+      const shade = 0.90 + 0.20 * detHash(i, 8);
+      treeList.push([x, y, z, sc, sx, sy, sz, rot, species, shade]);
+      treeCoords.push([x, y, z]);
+      if (obstacleIndex) obstacleIndex.addCircle(x, z, 1.8);
+    };
+
+    for (const [x, z] of groundData.trees) addTree(x, z, 1.06, false);
+    for (const l of groundData.lines) {
+      if (l.k !== 'row' || l.p.length < 2) continue;
+      for (let i = 0; i < l.p.length - 1; i++) {
+        const [ax, az] = l.p[i];
+        const [bx, bz] = l.p[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        for (let s = 2; s < len; s += 9.5) {
+          addTree(ax + ((bx - ax) * s) / len, az + ((bz - az) * s) / len, 0.98, false);
+        }
+      }
+    }
+    for (const [x, z] of groundData.street) addTree(x, z, 0.78, false);
+
+    // Scatter woods inside large mapped `bed` areas (e.g. Telegraph Hill slopes & Fort Mason bluffs)
+    // and sparse trees inside mapped `park` areas that have few mapped OSM trees
+    const scatterInPoly = (a, areaPerTree, cb) => {
+      const w = a.maxX - a.minX;
+      const d = a.maxZ - a.minZ;
+      const n = Math.min(900, Math.floor((w * d) / areaPerTree));
+      const seed = Math.round(a.area) * 13;
+      for (let i = 0; i < n; i++) {
+        const x = a.minX + detHash(i + seed, 11) * w;
+        const z = a.minZ + detHash(i + seed, 12) * d;
+        if (pointInPoly(x, z, a.p)) cb(x, z, i);
+      }
+    };
+
+    // Quick count of existing OSM trees per park using a coarse hash
+    for (const a of groundData.areas) {
+      if (a.k === 'bed' && a.area >= 1800) {
+        scatterInPoly(a, 185, (x, z) => addTree(x, z, 1.05, true));
+      } else if (a.k === 'park' && a.area >= 600 && !(skipParkFill && skipParkFill(a))) {
+        let existing = 0;
+        for (let i = 0; i < groundData.trees.length; i++) {
+          const [tx, tz] = groundData.trees[i];
+          if (tx >= a.minX && tx <= a.maxX && tz >= a.minZ && tz <= a.maxZ && pointInPoly(tx, tz, a.p)) {
+            existing++;
+          }
+        }
+        if (existing < a.area / 900) {
+          scatterInPoly(a, 420, (x, z) => {
+            if (!ground || ground.at(x, z) === 2) addTree(x, z, 1.08, false);
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Collect shrubs, flowers, hedges, and benches
+  const bushes = []; // [x, y, z, scale, rot, colorIdx]
+  const flowers = []; // [x, y, z, scale, rot, colorIdx]
+  const hedges = []; // [x, y, z, scale, rot, colorIdx]
+  const benches = []; // [x, y, z, scale, rot, colorIdx]
+
+  const okPlant = (x, z, pad = 0.6) => {
+    if (!inBox(x, z)) return false;
+    if (getElevation(x, z) <= 1.0) return false;
+    if (isClearForPlanting && !isClearForPlanting(x, z, pad)) return false;
+    return true;
+  };
+
+  const bushStepMul = isLite ? 1.8 : 1.0;
+  for (const a of groundData.areas) {
+    if (a.k === 'bed' && a.p.length >= 3) {
+      if (obstacleIndex) obstacleIndex.addPolygon(a, 0.4);
+      const w = a.maxX - a.minX;
+      const d = a.maxZ - a.minZ;
+      const per = (a.area > 1200 ? 75 : 14) * bushStepMul;
+      const n = Math.min(isLite ? 450 : 900, Math.floor((w * d) / per));
+      const seed = Math.round(a.area) * 17;
+      for (let i = 0; i < n; i++) {
+        const x = a.minX + detHash(i + seed, 21) * w;
+        const z = a.minZ + detHash(i + seed, 22) * d;
+        if (!pointInPoly(x, z, a.p) || !okPlant(x, z, 0.4)) continue;
+        const y = getElevation(x, z);
+        const rot = detHash(i + seed, 23) * Math.PI * 2;
+        if (a.area < 1200 && i % 3 === 0) {
+          flowers.push([x, y, z, 0.72 + 0.35 * detHash(i + seed, 24), rot, i % 6]);
+        } else {
+          bushes.push([x, y, z, 0.80 + 0.45 * detHash(i + seed, 24), rot, i % 4]);
+        }
+      }
+    } else if ((a.k === 'park' || a.k === 'grass') && a.p.length >= 3 && a.area >= 120) {
+      let run = 0;
+      const step = (a.k === 'grass' ? 7.5 : 6.0) * bushStepMul;
+      for (let i = 0; i < a.p.length; i++) {
+        const [ax, az] = a.p[i];
+        const [bx, bz] = a.p[(i + 1) % a.p.length];
+        const L = Math.hypot(bx - ax, bz - az);
+        for (; run < L; run += step) {
+          const ex = ax + ((bx - ax) * run) / L;
+          const ez = az + ((bz - az) * run) / L;
+          const q = Math.hypot(a.cx - ex, a.cz - ez) || 1;
+          const px = ex + ((a.cx - ex) / q) * 2.1;
+          const pz = ez + ((a.cz - ez) / q) * 2.1;
+          const k = ground ? ground.at(px, pz) : 2;
+          if ((k === 2 || k === 3) && okPlant(px, pz, 0.6) && detHash(run + i * 31, 9) > 0.42) {
+            const y = getElevation(px, pz);
+            const rot = detHash(run + i * 17, 10) * Math.PI * 2;
+            if (detHash(run + i * 13, 8) > 0.78) {
+              flowers.push([px, y, pz, 0.65 + 0.3 * detHash(i + run, 14), rot, Math.floor(detHash(i + run, 15) * 6)]);
+            } else {
+              bushes.push([px, y, pz, 0.70 + 0.35 * detHash(i + run, 14), rot, Math.floor(detHash(i + run, 15) * 4)]);
+            }
+          }
+        }
+        run -= L;
+      }
+    }
+  }
+
+  // Hedges along mapped barrier=hedge polylines
+  for (const l of groundData.lines) {
+    if (l.k !== 'hedge' || l.p.length < 2) continue;
+    for (let i = 0; i < l.p.length - 1; i++) {
+      const [ax, az] = l.p[i];
+      const [bx, bz] = l.p[i + 1];
+      const L = Math.hypot(bx - ax, bz - az);
+      const yaw = Math.atan2(bx - ax, bz - az);
+      for (let s = 0.8; s < L; s += 1.65) {
+        const x = ax + ((bx - ax) * s) / L;
+        const z = az + ((bz - az) * s) / L;
+        if (!okPlant(x, z, 0.25)) continue;
+        hedges.push([x, getElevation(x, z) - 0.14, z, 1.0, yaw, Math.floor(detHash(hedges.length, 31) * 2)]);
+        if (obstacleIndex) obstacleIndex.addCircle(x, z, 1.3);
+      }
+    }
+  }
+
+  // Mapped benches, turned towards the nearest path
+  for (let i = 0; i < groundData.bench.length; i++) {
+    const [x, z] = groundData.bench[i];
+    if (!okPlant(x, z, 0.3)) continue;
+    const near = pathIndex ? pathIndex.nearestPathPoint(x, z, 18) : null;
+    const yaw = near ? Math.atan2(near[0] - x, near[1] - z) : detHash(i, 41) * Math.PI * 2;
+    benches.push([x, getElevation(x, z) + 0.05, z, 1.0, yaw, 0]);
+    if (obstacleIndex) obstacleIndex.addCircle(x, z, 1.5);
+  }
+
+  // 3. Build tree InstancedMeshes with precomputed matrices for fast dynamic LOD partitioning
+  const dummy = new THREE.Object3D();
+  const tmpCol = new THREE.Color();
+  const nTrees = treeList.length;
+  const treeMatrices = new Float32Array(nTrees * 16);
+  const trunkMatrices = new Float32Array(nTrees * 16);
+  const treeColors = new Float32Array(nTrees * 3);
+  const treeNearFlag = new Uint8Array(nTrees);
+  const treePosXZ = new Float32Array(nTrees * 2);
+  const treePosY = new Float32Array(nTrees);
+
+  for (let i = 0; i < nTrees; i++) {
+    const [x, y, z, sc, sx, sy, sz, rot] = treeList[i];
+    treePosXZ[i * 2] = x;
+    treePosXZ[i * 2 + 1] = z;
+    treePosY[i] = y;
+
+    dummy.position.set(x, y - 0.15, z);
+    dummy.rotation.set(0, rot, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    treeMatrices.set(dummy.matrix.elements, i * 16);
+
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    trunkMatrices.set(dummy.matrix.elements, i * 16);
+  }
+
+  // Round, soft crowns: 2-lobe gently-undulated near crown (100 tris) + smooth 7-sided far dome (14 tris desktop / 12 lite)
+  const nearCrownGeo = buildSoftCrownGeometry(
+    [
+      [0, 6.7, 0, 3.05, 0.90, 8, 5],
+      [1.45, 5.5, 0.70, 2.15, 0.86, 6, 4],
+    ],
+    6.1,
+    0.66,
+    1.04,
+    0.08
+  );
+  const farCrownGeo = buildSoftCrownGeometry(
+    [[0, 6.2, 0, 3.30, 0.86, isLite ? 6 : 7, 2]],
+    5.6,
+    0.68,
+    1.04,
+    0
+  );
+  const trunkGeo = new THREE.CylinderGeometry(0.20, 0.40, 4.6, 5, 1, true);
+  trunkGeo.translate(0, 2.3, 0);
+
+  const nearCap = Math.min(nTrees, isLite ? 1800 : 3200);
+  let nearCrowns = null;
+  let farCrowns = null;
+  let nearTrunks = null;
+
+  if (nTrees > 0) {
+    const nearMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 });
+    const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.90, metalness: 0.02 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4e38, roughness: 0.95 });
+
+    nearCrowns = new THREE.InstancedMesh(nearCrownGeo, nearMat, Math.max(1, nearCap));
+    nearCrowns.name = 'NearTreeCrowns'; // ends in TreeCrowns for weather.js snow/ice/sway
+    nearCrowns.castShadow = true;
+    nearCrowns.receiveShadow = true;
+    nearCrowns.frustumCulled = false;
+    nearCrowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, nearCap) * 3), 3);
+
+    farCrowns = new THREE.InstancedMesh(farCrownGeo, farMat, nTrees);
+    farCrowns.name = 'FarTreeCrowns'; // ends in TreeCrowns for weather.js snow/ice/sway
+    farCrowns.castShadow = true;
+    farCrowns.receiveShadow = true;
+    farCrowns.frustumCulled = false;
+    farCrowns.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nTrees * 3), 3);
+
+    nearTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, nearCap));
+    nearTrunks.name = 'NearTreeTrunks';
+    nearTrunks.castShadow = !isLite;
+    nearTrunks.receiveShadow = true;
+    nearTrunks.frustumCulled = false;
+
+    group.add(nearCrowns, farCrowns, nearTrunks);
+  }
+
+  // 4. Build distance-culled small-planting layers (bushes, flowers, hedges, benches)
+  function makeCulledLayer(name, geo, items, palette, castShadow = true, useInstanceColor = true) {
+    const n = items.length;
+    if (!n) return null;
+    const cap = Math.min(n, isLite ? 2500 : 6000);
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: Boolean(geo.attributes.color),
+      roughness: 0.90,
+      metalness: 0.02,
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, cap);
+    mesh.name = name;
+    mesh.castShadow = castShadow && !isLite;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    if (useInstanceColor) {
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    }
+    mesh.count = 0;
+    mesh.visible = false;
+    group.add(mesh);
+
+    const mats = new Float32Array(n * 16);
+    const cols = useInstanceColor ? new Float32Array(n * 3) : null;
+    const xz = new Float32Array(n * 2);
+    const ys = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z, sc, rot, cIdx] = items[i];
+      xz[i * 2] = x;
+      xz[i * 2 + 1] = z;
+      ys[i] = y;
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, rot, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      mats.set(dummy.matrix.elements, i * 16);
+      if (cols) {
+        tmpCol.setHex(palette[cIdx % palette.length]);
+        cols[i * 3] = tmpCol.r;
+        cols[i * 3 + 1] = tmpCol.g;
+        cols[i * 3 + 2] = tmpCol.b;
+      }
+    }
+    return { mesh, n, cap, mats, cols, xz, ys, palette, items };
+  }
+
+  // Lush multi-tuft shrub geometry (4 irregular leafy tufts, never looks like a stone!)
+  const bushGeo = buildSoftCrownGeometry(
+    [
+      [0.0, 0.55, 0.0, 0.72, 0.72, 5, 3],
+      [0.48, 0.44, 0.30, 0.54, 0.68, 5, 3],
+      [-0.44, 0.46, 0.25, 0.50, 0.70, 5, 3],
+      [0.10, 0.42, -0.45, 0.52, 0.68, 5, 3],
+    ],
+    0.40,
+    0.58,
+    1.04,
+    0.06
+  );
+  // Multi-blossom flower cluster geometry (low clustered tufts nestled along beds & park borders)
+  const flowerGeo = buildSoftCrownGeometry(
+    [
+      [0.0, 0.36, 0.0, 0.34, 0.65, 5, 2],
+      [0.36, 0.30, 0.24, 0.28, 0.65, 5, 2],
+      [-0.34, 0.32, 0.22, 0.28, 0.65, 5, 2],
+      [0.18, 0.28, -0.34, 0.26, 0.65, 5, 2],
+      [-0.24, 0.29, -0.28, 0.26, 0.65, 5, 2],
+    ],
+    0.25,
+    0.72,
+    1.06,
+    0
+  );
+  const hedgeGeo = buildHedgeGeometry();
+  const benchGeo = buildBenchGeometry();
+
+  const bushLayer = makeCulledLayer('GroundBushes', bushGeo, bushes, [0x4c7c36, 0x5c8c3f, 0x3b6832, 0x6c9848], true, true);
+  const flowerLayer = makeCulledLayer('GroundFlowers', flowerGeo, flowers, [0xd97d96, 0xe8b948, 0xd4624c, 0xf2eadc, 0x9c82c4, 0x7ca2d6], false, true);
+  const hedgeLayer = makeCulledLayer('GroundHedges', hedgeGeo, hedges, [0x3d6b34, 0x47763c], true, true);
+  const benchLayer = makeCulledLayer('GroundBenches', benchGeo, benches, [0xffffff], true, false);
+  const smallLayers = [bushLayer, flowerLayer, hedgeLayer, benchLayer].filter(Boolean);
+
+  function setTreePalette(palette) {
+    if (!palette || palette.length < 5) return;
+    for (let i = 0; i < nTrees; i++) {
+      const species = treeList[i][8];
+      const shade = treeList[i][9];
+      tmpCol.setHex(palette[species]).multiplyScalar(shade);
+      treeColors[i * 3] = tmpCol.r;
+      treeColors[i * 3 + 1] = tmpCol.g;
+      treeColors[i * 3 + 2] = tmpCol.b;
+    }
+    // Also tint shrubs harmonically with theme greens
+    if (bushLayer) {
+      for (let i = 0; i < bushLayer.n; i++) {
+        const cIdx = bushLayer.items[i][5] % 4;
+        tmpCol.setHex(palette[cIdx]).multiplyScalar(0.86);
+        bushLayer.cols[i * 3] = tmpCol.r;
+        bushLayer.cols[i * 3 + 1] = tmpCol.g;
+        bushLayer.cols[i * 3 + 2] = tmpCol.b;
+      }
+    }
+    update(lastValidCam, true);
+  }
+
+  let lastCamX = Infinity;
+  let lastCamY = Infinity;
+  let lastCamZ = Infinity;
+  let lastValidCam = [initialCamera[0] ?? initialCamera.x ?? 0, initialCamera[1] ?? initialCamera.y ?? 800, initialCamera[2] ?? initialCamera.z ?? 0];
+  const nearIn2 = nearDist * nearDist;
+  const nearOut2 = (nearDist * 1.08) ** 2;
+  const smallMax2 = smallDist * smallDist;
+
+  function update(camPos, force = false) {
+    if (!camPos) return;
+    const cx = camPos.x ?? camPos[0];
+    const cy = camPos.y ?? camPos[1];
+    const cz = camPos.z ?? camPos[2];
+    if (!force) {
+      const moved2 = (cx - lastCamX) ** 2 + (cy - lastCamY) ** 2 + (cz - lastCamZ) ** 2;
+      if (moved2 < 400) return; // 20 m threshold avoids redundant buffer uploads
+    }
+    lastCamX = cx;
+    lastCamY = cy;
+    lastCamZ = cz;
+    lastValidCam = [cx, cy, cz];
+
+    // 1. Update tree near/far LOD
+    if (nTrees > 0) {
+      let nNear = 0;
+      let nFar = 0;
+      const nearM = nearCrowns.instanceMatrix.array;
+      const nearC = nearCrowns.instanceColor.array;
+      const trunkM = nearTrunks.instanceMatrix.array;
+      const farM = farCrowns.instanceMatrix.array;
+      const farC = farCrowns.instanceColor.array;
+      for (let i = 0; i < nTrees; i++) {
+        const dx = treePosXZ[i * 2] - cx;
+        const dz = treePosXZ[i * 2 + 1] - cz;
+        const dy = cy - treePosY[i];
+        const d2 = dx * dx + dz * dz + dy * dy;
+        const lim = treeNearFlag[i] ? nearOut2 : nearIn2;
+        const isNear = d2 < lim && nNear < nearCap;
+        treeNearFlag[i] = isNear ? 1 : 0;
+        const mOff = i * 16;
+        const cOff = i * 3;
+        if (isNear) {
+          nearM.set(treeMatrices.subarray(mOff, mOff + 16), nNear * 16);
+          trunkM.set(trunkMatrices.subarray(mOff, mOff + 16), nNear * 16);
+          nearC[nNear * 3] = treeColors[cOff];
+          nearC[nNear * 3 + 1] = treeColors[cOff + 1];
+          nearC[nNear * 3 + 2] = treeColors[cOff + 2];
+          nNear++;
+        } else {
+          farM.set(treeMatrices.subarray(mOff, mOff + 16), nFar * 16);
+          farC[nFar * 3] = treeColors[cOff];
+          farC[nFar * 3 + 1] = treeColors[cOff + 1];
+          farC[nFar * 3 + 2] = treeColors[cOff + 2];
+          nFar++;
+        }
+      }
+      nearCrowns.count = nNear;
+      nearCrowns.visible = nNear > 0;
+      nearCrowns.instanceMatrix.needsUpdate = true;
+      nearCrowns.instanceColor.needsUpdate = true;
+
+      nearTrunks.count = nNear;
+      nearTrunks.visible = nNear > 0;
+      nearTrunks.instanceMatrix.needsUpdate = true;
+
+      farCrowns.count = nFar;
+      farCrowns.visible = nFar > 0;
+      farCrowns.instanceMatrix.needsUpdate = true;
+      farCrowns.instanceColor.needsUpdate = true;
+    }
+
+    // 2. Distance-cull small planting (hidden beyond ~900 m desktop / ~550 m lite)
+    for (let s = 0; s < smallLayers.length; s++) {
+      const L = smallLayers[s];
+      if (cy > smallDist + 135) {
+        if (L.mesh.visible) { L.mesh.count = 0; L.mesh.visible = false; }
+        continue;
+      }
+      let used = 0;
+      const dstM = L.mesh.instanceMatrix.array;
+      const dstC = L.cols ? L.mesh.instanceColor.array : null;
+      for (let i = 0; i < L.n && used < L.cap; i++) {
+        const dx = L.xz[i * 2] - cx;
+        const dz = L.xz[i * 2 + 1] - cz;
+        const dy = cy - L.ys[i];
+        if (dx * dx + dz * dz + dy * dy < smallMax2) {
+          dstM.set(L.mats.subarray(i * 16, i * 16 + 16), used * 16);
+          if (dstC) {
+            dstC[used * 3] = L.cols[i * 3];
+            dstC[used * 3 + 1] = L.cols[i * 3 + 1];
+            dstC[used * 3 + 2] = L.cols[i * 3 + 2];
+          }
+          used++;
+        }
+      }
+      L.mesh.count = used;
+      L.mesh.visible = used > 0;
+      if (used > 0) {
+        L.mesh.instanceMatrix.needsUpdate = true;
+        if (dstC) L.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+
+  setTreePalette(treePalette);
+
+  const placeMs = performance.now() - t0;
+  return {
+    group,
+    treeCoords,
+    counts: { trees: nTrees, bushes: bushes.length, flowers: flowers.length, hedges: hedges.length, benches: benches.length },
+    setTreePalette,
+    update,
+    placeMs,
+  };
+}
