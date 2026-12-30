@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader } from './shared.js';
+import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader, addFoundation } from './shared.js';
 
 /**
  * Landmark 11: Palais Garnier (Opéra National de Paris, Charles Garnier, 1861–1875)
@@ -76,45 +76,56 @@ export function buildPalaisGarnier(getElevation) {
     roughness: 0.72,
   });
 
-  // 1. Stepped grand stone base & south entrance staircase (154 m N-S × 72 m main width)
-  const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(74, 3.0, 152), stoneMat);
-  basePlinth.position.set(0, 1.0, 0);
+  // The south front is drawn 72 m wide and stands 10 m further out than on the map, so it is set back here
+  const FRONT_X = 0.84;
+  const FRONT_Z = -10.5;
+  const front = new THREE.Group();
+  front.scale.x = FRONT_X;
+  front.position.z = FRONT_Z;
+  root.add(front);
+
+  // 1. Stepped grand stone base & south entrance staircase (the mapped outline is about 150 m × 68 m)
+  const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(69, 6.0, 128), stoneMat);
+  basePlinth.position.set(0.8, -0.5, -7);
   basePlinth.receiveShadow = true;
   root.add(basePlinth);
+  const facadePlinth = new THREE.Mesh(new THREE.BoxGeometry(74, 6.0, 14), stoneMat);
+  facadePlinth.position.set(0, -0.55, 69.5);
+  front.add(facadePlinth);
   for (let s = 0; s < 3; s++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(64 + s * 3.2, 0.75, 2.8), stoneMat);
-    st.position.set(0, 2.2 - s * 0.58, 76.6 + s * 2.2);
-    root.add(st);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(64 + s * 3.2, 4, 2.8), stoneMat);
+    st.position.set(0, 0.57 - s * 0.58, 76.6 + s * 2.2);
+    front.add(st);
   }
 
   // Main Palais body (south foyer to north administrative block) with scaled Beaux-Arts bays
-  const mainBody = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(68, 28, 144), 68, 144, 5.2), facadeMat);
-  mainBody.position.set(0, 15.5, 0);
+  const mainBody = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(67, 28, 126), 67, 126, 5.2), facadeMat);
+  mainBody.position.set(0.8, 15.5, -7);
   mainBody.castShadow = true;
   mainBody.receiveShadow = true;
-  const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(68.6, 1.4, 144.6), slateMat);
-  mainRoof.position.set(0, 29.8, 0);
+  const mainRoof = new THREE.Mesh(new THREE.BoxGeometry(67.6, 1.4, 126.6), slateMat);
+  mainRoof.position.set(0.8, 29.8, -7);
   root.add(mainBody, mainRoof);
 
   // 2. Side Rotunda Pavilions (Pavillon de l'Empereur west & Pavillon des Abonnés east -> 101.2 m total width!)
   for (const sx of [-1, 1]) {
-    const rotBase = new THREE.Mesh(new THREE.CylinderGeometry(16.5, 17.5, 21, 16), stoneMat);
-    rotBase.position.set(sx * 36, 12.0, 2);
+    const rotBase = new THREE.Mesh(new THREE.CylinderGeometry(12.6, 13.2, 26, 16), stoneMat);
+    rotBase.position.set(sx * 36, 10.0, -1);
     rotBase.castShadow = true;
-    const rotCornice = new THREE.Mesh(new THREE.CylinderGeometry(17.6, 17.2, 1.8, 16), stoneMat);
-    rotCornice.position.set(sx * 36, 22.8, 2);
-    const rotDome = new THREE.Mesh(new THREE.SphereGeometry(16.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), copperMat);
-    rotDome.position.set(sx * 36, 23.2, 2);
+    const rotCornice = new THREE.Mesh(new THREE.CylinderGeometry(13.8, 13.4, 1.8, 16), stoneMat);
+    rotCornice.position.set(sx * 36, 22.8, -1);
+    const rotDome = new THREE.Mesh(new THREE.SphereGeometry(12.6, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), copperMat);
+    rotDome.position.set(sx * 36, 23.2, -1);
     const rotFin = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.8, 6), goldMat);
-    rotFin.position.set(sx * 36, 32.2, 2);
+    rotFin.position.set(sx * 36, 37.0, -1);
     root.add(rotBase, rotCornice, rotDome, rotFin);
   }
 
-  // 3. Monumental South Facade facing Place de l'Opéra (z = +72, height 32 m)
+  // 3. Monumental South Facade facing Place de l'Opéra (32 m high)
   const southCore = new THREE.Mesh(new THREE.BoxGeometry(72, 31.5, 10.5), stoneMat);
   southCore.position.set(0, 17.2, 68.5);
   southCore.castShadow = true;
-  root.add(southCore);
+  front.add(southCore);
 
   // Continuous 7-arch ground-floor entrance arcade wall over warm recessed foyer
   const arcShape = new THREE.Shape();
@@ -133,7 +144,7 @@ export function buildPalaisGarnier(getElevation) {
   const arcGeo = new THREE.ExtrudeGeometry(arcShape, { depth: 2.2, bevelEnabled: false, curveSegments: 8 });
   const arcMesh = new THREE.Mesh(arcGeo, stoneMat);
   arcMesh.position.set(0, 2.2, 73.6);
-  root.add(arcMesh);
+  front.add(arcMesh);
 
   // Warm recessed ground foyer & upper loggia glass behind the 7 bays
   const foyerRecess = new THREE.Mesh(new THREE.BoxGeometry(62, 10.5, 0.8), recessMat);
@@ -142,7 +153,7 @@ export function buildPalaisGarnier(getElevation) {
   loggiaBack.position.set(0, 21.2, 73.9);
   const midBalcony = new THREE.Mesh(new THREE.BoxGeometry(73.8, 1.6, 3.6), stoneMat);
   midBalcony.position.set(0, 15.2, 74.6);
-  root.add(foyerRecess, loggiaBack, midBalcony);
+  front.add(foyerRecess, loggiaBack, midBalcony);
 
   // 8 pairs of rose-marble Corinthian columns across the grand upper loggia + 7 gilded composer medallions
   for (let i = -3; i <= 3; i++) {
@@ -151,11 +162,11 @@ export function buildPalaisGarnier(getElevation) {
     const med = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.8, 10), goldMat);
     med.rotation.x = Math.PI / 2;
     med.position.set(ax, 25.8, 75.3);
-    root.add(med);
+    front.add(med);
     // Warm foyer lantern hanging in each ground arch
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 5), goldMat);
     lamp.position.set(ax, 8.6, 74.6);
-    root.add(lamp);
+    front.add(lamp);
   }
   for (let i = -4; i <= 3; i++) {
     const px = i * 8.8 + 4.4;
@@ -164,7 +175,7 @@ export function buildPalaisGarnier(getElevation) {
       col.position.set(px + dx, 21.4, 75.6);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 1.4), goldMat);
       cap.position.set(px + dx, 27.3, 75.6);
-      root.add(col, cap);
+      front.add(col, cap);
     }
   }
   // Gilded frieze & attic balustrade + sculpted gilded corner Harmony & Poetry winged groups
@@ -172,7 +183,7 @@ export function buildPalaisGarnier(getElevation) {
   goldFrieze.position.set(0, 29.2, 75.4);
   const topAttic = new THREE.Mesh(new THREE.BoxGeometry(73.0, 2.8, 4.2), stoneMat);
   topAttic.position.set(0, 32.0, 73.6);
-  root.add(goldFrieze, topAttic);
+  front.add(goldFrieze, topAttic);
 
   for (const sx of [-1, 1]) {
     const gx = sx * 32.2;
@@ -180,30 +191,30 @@ export function buildPalaisGarnier(getElevation) {
     ped.position.set(gx, 34.0, 72.8);
     const fig = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.25, 5.0, 6), goldMat);
     fig.position.set(gx, 37.4, 72.8);
-    root.add(ped, fig);
+    front.add(ped, fig);
     for (const ws of [-1, 1]) {
       const w = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.6, 2.2), goldMat);
       w.position.set(gx + ws * 1.4, 38.6, 72.2);
       w.rotation.z = ws * -0.5;
-      root.add(w);
+      front.add(w);
     }
   }
 
-  // 4. Iconic Green Patinated Copper Auditorium Dome (z = +16, rising to ~47 m) with 12 ribs
+  // 4. Iconic Green Patinated Copper Auditorium Dome (z = +13, rising to ~47 m) with 12 ribs
   const audDrum = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21.5, 9.0, 20), stoneMat);
-  audDrum.position.set(0, 32.5, 16);
+  audDrum.position.set(0, 32.5, 13);
   const audDome = new THREE.Mesh(new THREE.SphereGeometry(20.2, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), copperMat);
-  audDome.position.set(0, 36.8, 16);
+  audDome.position.set(0, 36.8, 13);
   audDome.castShadow = true;
   const domeCrown = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 5.2, 2.4, 12), goldMat);
-  domeCrown.position.set(0, 47.2, 16);
+  domeCrown.position.set(0, 47.2, 13);
   const domeFinial = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3.6, 8), goldMat);
-  domeFinial.position.set(0, 50.0, 16);
+  domeFinial.position.set(0, 50.0, 13);
   root.add(audDrum, audDome, domeCrown, domeFinial);
   for (let i = 0; i < 6; i++) {
     const rib = new THREE.Mesh(new THREE.TorusGeometry(20.35, 0.36, 4, 16, Math.PI), goldMat);
     rib.rotation.y = (i / 6) * Math.PI;
-    rib.position.set(0, 36.8, 16);
+    rib.position.set(0, 36.8, 13);
     root.add(rib);
   }
 
@@ -247,9 +258,18 @@ export function buildPalaisGarnier(getElevation) {
     root.add(pBody, pNeck, pWing);
   }
 
+  // Administration wing at the north end, narrower than the main body
+  const northWing = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(54, 24, 12), 54, 12, 5.2), facadeMat);
+  northWing.position.set(1, 12.5, -74);
+  northWing.castShadow = true;
+  const northWingRoof = new THREE.Mesh(new THREE.BoxGeometry(54.6, 1.4, 12.6), slateMat);
+  northWingRoof.position.set(1, 25.0, -74);
+  root.add(northWing, northWingRoof);
+  addFoundation(root, stoneMat, 54.6, 12.6, 1, -74);
+
   // Dark slate roofs over northern administration wing
-  const northRoof = new THREE.Mesh(new THREE.BoxGeometry(62, 5.0, 28), slateMat);
-  northRoof.position.set(0, 31.8, -56);
+  const northRoof = new THREE.Mesh(new THREE.BoxGeometry(60, 5.0, 26), slateMat);
+  northRoof.position.set(0.8, 31.8, -55);
   root.add(northRoof);
 
   mergeStatic(root);

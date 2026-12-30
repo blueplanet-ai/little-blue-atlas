@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
-import { getAshlarTexture, applyUplightShader } from './shared.js';
+import { getAshlarTexture, applyUplightShader, addFoundation } from './shared.js';
 
 /**
  * District Landmark Accents (ultra-lightweight merged static landmarks):
@@ -45,8 +45,8 @@ export function buildColonneVendome(getElevation) {
   const bronzeUplight = applyUplightShader(bronzeMat, { height: 44, span: 6, baseBoost: 1.10, topKeep: 0.45, roofDamp: 0.70 });
 
   // Stepped circular granite curb & square bronze-clad pedestal (y = 0..7.2 m)
-  const curb = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 0.9, 12), stoneMat);
-  curb.position.y = 0.45;
+  const curb = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 1.9, 12), stoneMat);
+  curb.position.y = -0.05;
   const pedBase = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.8, 6.2), stoneMat);
   pedBase.position.y = 1.6;
   const pedBody = new THREE.Mesh(new THREE.BoxGeometry(5.0, 4.8, 5.0), bronzeMat);
@@ -161,6 +161,7 @@ export function buildSainteChapelle(getElevation) {
   const apseGlass = new THREE.Mesh(new THREE.CylinderGeometry(7.3, 7.3, 14.5, 8, 1, false, 0, Math.PI), stainedGlassMat);
   apseGlass.position.set(16.2, 15.0, 0);
   root.add(lowerBody, glassCore, apseGlass);
+  addFoundation(root, stoneMat, 38, 18.6, -0.5, 0);
 
   // Exterior Gothic buttresses & pointed pinnacles framing the 15 m tall stained-glass bays
   for (let bx = -15; bx <= 15; bx += 6) {

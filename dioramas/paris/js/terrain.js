@@ -1,5 +1,55 @@
 import * as THREE from 'three';
 import { isLite } from './device.js';
+import { latLonToXZ } from './config.js';
+
+// The elevation data is a radar surface, so it has a hill of 5 to 13 m where a big building really stands on
+// level ground. Hand-built landmarks have one floor, and on such a hill their edges hung in the air.
+// Each entry is the outline of a landmark in its own axes, the level of its ground and how far that fades out.
+const LANDMARK_GROUND = [
+  { lat: 48.85994, lon: 2.32673, rot: -24.1, x: [-98, 86], z: [-34, 46], level: 9, fade: 60 }, // Musée d'Orsay
+  { lat: 48.87196, lon: 2.33172, rot: 15, x: [-52, 52], z: [-86, 74], level: 21, fade: 35 }, // Palais Garnier
+  { lat: 48.85502, lon: 2.31251, rot: -4.5, x: [-138, 138], z: [-238, 36], level: 9.5, fade: 60 }, // Les Invalides
+  { lat: 48.86618, lon: 2.31255, rot: -4.5, x: [-142, 226], z: [-121, 124], level: 10, fade: 35 }, // Grand Palais & Petit Palais
+  { lat: 48.86102, lon: 2.33585, rot: -18.8, x: [-386, 300], z: [-176, 146], level: 11, fade: 60 }, // The Louvre
+  { lat: 48.85298, lon: 2.35003, rot: -26.2, x: [-70, 70], z: [-30, 48], level: 9, fade: 35 }, // Notre-Dame
+];
+
+/** Levels the ground under each landmark. The river banks (cells next to `known` = 0) keep their height. */
+function levelLandmarkGround(landHeights, known, { grid_x, grid_z, width_m, depth_m }) {
+  const MARGIN = 10; // one grid cell, so that every cell under a wall is level
+  const smooth = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+  const cellX = width_m / (grid_x - 1);
+  const cellZ = depth_m / (grid_z - 1);
+  const riverDistance = (ix, iz) => {
+    let best = Infinity;
+    for (let dz = -3; dz <= 3; dz++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const jx = ix + dx, jz = iz + dz;
+        if (jx < 0 || jz < 0 || jx >= grid_x || jz >= grid_z || known[jz * grid_x + jx]) continue;
+        best = Math.min(best, Math.hypot(dx * cellX, dz * cellZ));
+      }
+    }
+    return best;
+  };
+  for (const g of LANDMARK_GROUND) {
+    const at = latLonToXZ(g.lat, g.lon);
+    const cos = Math.cos((g.rot * Math.PI) / 180);
+    const sin = Math.sin((g.rot * Math.PI) / 180);
+    for (let iz = 0; iz < grid_z; iz++) {
+      for (let ix = 0; ix < grid_x; ix++) {
+        const dx = ix * cellX - width_m / 2 - at.x;
+        const dz = iz * cellZ - depth_m / 2 - at.z;
+        const lx = dx * cos - dz * sin;
+        const lz = dx * sin + dz * cos;
+        const d = Math.hypot(Math.max(g.x[0] - lx, 0, lx - g.x[1]), Math.max(g.z[0] - lz, 0, lz - g.z[1]));
+        if (d >= MARGIN + g.fade) continue;
+        const w = smooth((MARGIN + g.fade - d) / g.fade) * smooth((riverDistance(ix, iz) - 6) / 20);
+        const i = iz * grid_x + ix;
+        landHeights[i] += (g.level - landHeights[i]) * w;
+      }
+    }
+  }
+}
 
 /**
  * Watertight Paris architectural museum-diorama terrain:
@@ -101,6 +151,7 @@ export function buildTerrain(terrainData, context = {}) {
     landHeights[i] = Math.max(landHeights[i], h);
     known[i] = 1;
   }
+  const known0 = known;
   for (let pass = 0; pass < 6; pass++) {
     const next = known.slice();
     for (let iz = 0; iz < grid_z; iz++) {
@@ -122,6 +173,8 @@ export function buildTerrain(terrainData, context = {}) {
     known = next;
   }
   for (let i = 0; i < known.length; i++) if (!known[i]) landHeights[i] = MIN_QUAY;
+
+  levelLandmarkGround(landHeights, known0, { grid_x, grid_z, width_m, depth_m });
 
   // Level the ground under and around each park basin. On sloping ground half of the water was buried.
   // Basins on a steep hillside (the Trocadéro cascades) keep their slope, and landmarks build their own.

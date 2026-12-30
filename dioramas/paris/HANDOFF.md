@@ -1,5 +1,12 @@
 # Paris Diorama — Handoff
 
+## Level ground under the landmarks (Claude, 2026-12-30)
+- **Cause of the hovering buildings:** `data/terrain.json` is a radar surface, so big buildings are hills of 5 to 13 m in it. A landmark has one floor, set from the middle of that hill, and its edges hung in the air: about 12 m at the north front of Les Invalides, about 10 m at the Grand Palais, 4 m or more at Musée d'Orsay and the Louvre.
+- **Fix:** `LANDMARK_GROUND` in `terrain.js` levels the ground under six landmarks and fades out over 35 to 60 m; river banks keep their height. `addFoundation()` in `shared.js` carries walls below the floor. Trocadéro stands on a real hill, so it only has foundations. Ordinary buildings now check the ground along their long walls too.
+- **Set back to the mapped outline:** Palais Garnier (its front stood 10 m too far south, its round pavilions were too wide; it covered three streets), Musée d'Orsay (moved 7 m south, 5 m west, off the Quai Anatole-France), Les Invalides (north front 20 m too far out; courtyards and side buildings now follow the map), Petit Palais (18 m too far west, wings now taper).
+- **Louvre:** two ordinary buildings stood inside the river gallery and the Pavillon de Flore; both are left out now.
+- **Weak:** the Palais de Chaillot stands about 26 m nearer the Seine than on the map (it covers footpaths, no street), and people on its stairs sink into the steps. The streets around the landmarks still slope up to their neighbours, because the rest of the city keeps the radar surface.
+
 ## Ground upgrade: review fixes (2026-12-30)
 These change what the section below says:
 - **Bookstalls** stand on the quay wall (1.3 m from the drop), turned along it. They follow the wall, not the road: before, they lined the kerb and one stood on a traffic island. 433 on desktop.

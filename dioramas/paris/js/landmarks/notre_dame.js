@@ -143,7 +143,9 @@ export function buildNotreDame(getElevation) {
   };
 
   // Grounding stone plinth (Parvis terrace)
-  addBox(132, 3.6, 54, 0, -1.2, 0, stoneTrimMat);
+  addBox(132, 7, 59, 0, -2.9, 0, stoneTrimMat);
+  addBox(24.5, 4, 11.2, 24, -1.95, 38, stoneTrimMat);
+  for (const x of [13.5, 34.5]) addBox(3.4, 4, 12.5, x, -1.95, 29.5, stoneTrimMat);
 
   // 1. Main Nave + Choir Body (x = -46 to +40, height 35 m, width 24 m central clerestory + 48 m lower aisles)
   addBox(86, 35, 22, -3, 17.5, 0, stoneMat);

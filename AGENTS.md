@@ -61,6 +61,7 @@ A Python script in `scripts/` downloads map data once and saves small files in `
 - People walked through a kiosk, flower beds and a statue. Add new objects to what walkers avoid.
 - Walk mode treated large boxes around the wharves as solid ground, so people walked on water. Use the outline of the deck that is drawn.
 - A filter skipped a whole road because one point matched the bridge box. Clip segments to the box instead of dropping the whole polyline.
+- Landmarks hovered by up to 12 m, because the elevation data has a hill where a big building stands. Level the ground under each landmark first (`LANDMARK_GROUND` in Paris's `terrain.js`), and compare the bottom of its walls with the ground along the whole outline.
 - A landmark stood off its mapped outline. Place and extrude landmarks directly from the mapped ring and part coordinates.
 
 **Look**

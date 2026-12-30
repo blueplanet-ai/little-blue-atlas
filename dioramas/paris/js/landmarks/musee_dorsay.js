@@ -17,9 +17,12 @@ export function buildMuseeDOrsay(getElevation) {
 
   const root = new THREE.Group();
   root.name = 'Landmark_MuseeDOrsay';
-  root.position.set(pos.x, baseY, pos.z);
+  // The model's own middle lies 5 m west and 7 m south of that point; there its walls meet the mapped outline
+  // and leave the Quai Anatole-France free
+  const turn = (-24.1 * Math.PI) / 180;
+  root.position.set(pos.x - 5 * Math.cos(turn) + 7 * Math.sin(turn), baseY, pos.z + 5 * Math.sin(turn) + 7 * Math.cos(turn));
   // Aligns along Quai Anatole-France (runs ESE +24.1 deg -> Three.js ry = -24.1 deg)
-  root.rotation.y = (-24.1 * Math.PI) / 180;
+  root.rotation.y = turn;
 
   const { map: facadeMap, emissiveMap: facadeEmissive } = getScaledPalaceFacadeTextures();
   const ashlarTex = getAshlarTexture();
@@ -179,26 +182,26 @@ export function buildMuseeDOrsay(getElevation) {
   root.add(southWing, southRoof);
 
   // Western entrance pavilion (Place Henry-de-Montherlant) with grand clock gable
-  const westWing = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(24, 23, 76), 24, 76, 5.0), facadeMat);
-  westWing.position.set(-78, 11.5, 0);
+  const westWing = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(23, 23, 76), 23, 76, 5.0), facadeMat);
+  westWing.position.set(-77.5, 11.5, 0);
   westWing.castShadow = true;
   const westRoof = new THREE.Mesh(new THREE.BoxGeometry(21, 6.2, 72), slateMat);
   westRoof.position.set(-78, 25.8, 0);
   // Great bronze-and-glass west nave end clock (visible from Parvis)
   const westClockRim = new THREE.Mesh(new THREE.CylinderGeometry(5.1, 5.1, 1.1, 16), goldMat);
   westClockRim.rotation.z = Math.PI / 2;
-  westClockRim.position.set(-90.1, 17.5, -2);
+  westClockRim.position.set(-89.1, 17.5, -2);
   const westClock = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 1.3, 16), clockFaceMat);
   westClock.rotation.z = Math.PI / 2;
-  westClock.position.set(-90.22, 17.5, -2);
+  westClock.position.set(-89.22, 17.5, -2);
   root.add(westWing, westRoof, westClockRim, westClock);
 
   // Eastern end wing
-  const eastWing = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(18, 21, 74), 18, 74, 5.0), facadeMat);
-  eastWing.position.set(78, 10.5, 0);
+  const eastWing = new THREE.Mesh(applyBoxBayUVs(new THREE.BoxGeometry(14, 21, 74), 14, 74, 5.0), facadeMat);
+  eastWing.position.set(76, 10.5, 0);
   eastWing.castShadow = true;
-  const eastRoof = new THREE.Mesh(new THREE.BoxGeometry(18.6, 2.2, 74.6), slateMat);
-  eastRoof.position.set(78, 21.8, 0);
+  const eastRoof = new THREE.Mesh(new THREE.BoxGeometry(14.4, 2.2, 74.6), slateMat);
+  eastRoof.position.set(76, 21.8, 0);
   root.add(eastWing, eastRoof);
 
   // 3. Iconic 138 m × 40 m × 32 m Glazed Barrel-Vaulted Train-Shed Nave!
@@ -225,8 +228,8 @@ export function buildMuseeDOrsay(getElevation) {
   root.add(ridge);
 
   // 4. Lower museum nave floor & Parvis entrance apron
-  const parvis = new THREE.Mesh(new THREE.BoxGeometry(176, 1.8, 86), stoneMat);
-  parvis.position.set(-4, -0.5, 0);
+  const parvis = new THREE.Mesh(new THREE.BoxGeometry(172, 6, 77.5), stoneMat);
+  parvis.position.set(-3.5, -2.6, -0.75);
   parvis.receiveShadow = true;
   root.add(parvis);
 
