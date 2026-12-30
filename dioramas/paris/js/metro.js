@@ -110,6 +110,7 @@ export function buildMetroLine({ track, twin, groundY, isWater }) {
   const light = new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xffdf9c, emissiveIntensity: 0.15, roughness: 0.4 });
   const nightMats = [light];
   const stops = [];
+  const stationPositions = [];
 
   for (const st of STATIONS) {
     let best = PLATFORM / 2 + 1, bestD = Infinity;
@@ -119,6 +120,8 @@ export function buildMetroLine({ track, twin, groundY, isWater }) {
       if (d < bestD) { bestD = d; best = s; }
     }
     stops.push(best);
+    const tp = at(best, (-side * TRACK_GAP) / 2);
+    stationPositions.push({ name: st.name, x: tp.x, z: tp.z, s: best });
     const p = at(best);
     const y = deckY(best);
     const g = new THREE.Group();
@@ -197,12 +200,17 @@ export function buildMetroLine({ track, twin, groundY, isWater }) {
     const p = at(s, (-side * TRACK_GAP) / 2);
     path.push({ x: p.x, y: deckY(s) + 0.05, z: p.z });
   }
+  if (total % STEP > 0.5) {
+    const pEnd = at(total, (-side * TRACK_GAP) / 2);
+    path.push({ x: pEnd.x, y: deckY(total) + 0.05, z: pEnd.z });
+  }
   const centre = [];
   for (let s = 0; s <= total; s += 10) centre.push(at(s));
   return {
     group,
     path,
     stops,
+    stationPositions,
     total,
     nightMats,
     isNear: (x, z, pad) => centre.some((p) => Math.abs(p.x - x) < pad + 6 && Math.abs(p.z - z) < pad + 6 && Math.hypot(p.x - x, p.z - z) < pad + 5),

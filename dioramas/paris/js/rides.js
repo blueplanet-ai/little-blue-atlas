@@ -804,3 +804,321 @@ export function createSeineBoat(nightMats, isLite = false) {
 
   return { group: g, update };
 }
+
+// ---- Métro Line 6: 5-car articulated refurbished MP 89 CC on rubber tyres ----
+// Real MP 73 fleet was withdrawn from Line 6 on 8 July 2026 (last run train 6545).
+// MP 89 CC (S+N+N+N+S, 75 m real / 72.2 m here to fit PLATFORM = 74 m with 0.9 m clearance per end).
+const METRO_CAR_PITCH = 14.3;
+export const METRO_HALF_TRAIN = 36.1;
+const METRO_BOGIE_Z = 4.4;
+
+function addMetroBogie(parts, bogieZ, lowDetail) {
+  const seg = lowDetail ? 6 : 8;
+  // Dark steel bogie frame & bolster
+  pushPart(parts, new THREE.BoxGeometry(1.66, 0.24, 2.30), 0x262b30, { x: 0, y: 0.50, z: bogieZ });
+  for (const side of [-1, 1]) {
+    pushPart(parts, new THREE.BoxGeometry(0.14, 0.22, 2.60), 0x353b42, { x: side * 0.78, y: 0.44, z: bogieZ });
+    // Two thick matte-black rubber tyres per side + metallic hubs
+    for (const wz of [-0.90, 0.90]) {
+      pushPart(parts, new THREE.CylinderGeometry(0.41, 0.41, 0.26, seg), 0x16181b, {
+        x: side * 0.96, y: 0.42, z: bogieZ + wz, rz: Math.PI / 2,
+      });
+      pushPart(parts, new THREE.CylinderGeometry(0.19, 0.19, 0.28, seg), 0x8a929b, {
+        x: side * 0.96, y: 0.42, z: bogieZ + wz, rz: Math.PI / 2,
+      });
+    }
+    // Horizontal rubber guide wheels at bogie corners (characteristic of Paris rubber-tyre bogies)
+    if (!lowDetail) {
+      for (const gz of [-1.24, 1.24]) {
+        pushPart(parts, new THREE.CylinderGeometry(0.16, 0.16, 0.08, 6), 0x1e2226, {
+          x: side * 1.04, y: 0.26, z: bogieZ + gz,
+        });
+      }
+    }
+  }
+}
+
+function buildMetroCarGeometry(isEnd, isLite) {
+  const bodyParts = [];
+  const winParts = [];
+  const zBack = -6.7;
+  const zFront = isEnd ? 6.5 : 6.7;
+  const bodyLen = zFront - zBack;
+  const bodyMidZ = (zBack + zFront) * 0.5;
+
+  // Refurbished IDFM Line 6 livery colours
+  const cWhite = 0xf0f2f4;
+  const cSilver = 0xb2bac2;
+  const cBlue = 0x44b0e6;
+  const cBand = 0x1d2228;
+  const cRoof = 0x3e454d;
+  const cRoofPod = 0x525a63;
+  const cCab = 0x171c22;
+  const cLine6 = 0x6eca97;
+
+  // Lower chassis beam & recessed centre skirt between bogies (keeps tyres clearly visible)
+  pushPart(bodyParts, new THREE.BoxGeometry(1.94, 0.28, bodyLen - 0.1), 0x262b30, { x: 0, y: 0.78, z: bodyMidZ });
+  pushPart(bodyParts, new THREE.BoxGeometry(2.44, 0.26, 6.2), cSilver, { x: 0, y: 0.85, z: -0.1 });
+  // Main metallic silver lower side skirt above wheel wells
+  pushPart(bodyParts, new THREE.BoxGeometry(2.46, 0.76, bodyLen), cSilver, { x: 0, y: 1.36, z: bodyMidZ });
+  // White upper side hull & anthracite window band core
+  pushPart(bodyParts, new THREE.BoxGeometry(2.46, 1.02, bodyLen), cBand, { x: 0, y: 2.25, z: bodyMidZ });
+  pushPart(bodyParts, new THREE.BoxGeometry(2.46, 0.50, bodyLen), cWhite, { x: 0, y: 3.01, z: bodyMidZ });
+  // IDFM sky-blue horizontal roof cantrail stripe
+  for (const side of [-1, 1]) {
+    pushPart(bodyParts, new THREE.BoxGeometry(0.03, 0.16, bodyLen + 0.02), cBlue, { x: side * 1.24, y: 3.16, z: bodyMidZ });
+    // Thin white lower sill pinstripe
+    pushPart(bodyParts, new THREE.BoxGeometry(0.025, 0.08, bodyLen + 0.02), cWhite, { x: side * 1.24, y: 1.73, z: bodyMidZ });
+  }
+  // White end bulkheads
+  pushPart(bodyParts, new THREE.BoxGeometry(2.42, 2.22, 0.08), cSilver, { x: 0, y: 2.15, z: zBack });
+  if (!isEnd) pushPart(bodyParts, new THREE.BoxGeometry(2.42, 2.22, 0.08), cSilver, { x: 0, y: 2.15, z: zFront });
+
+  // Slightly arched charcoal roof + low HVAC/equipment pods (max y = 3.60 m, well below station canopies at 4.42 m)
+  pushPart(bodyParts, new THREE.BoxGeometry(2.38, 0.14, bodyLen + 0.04), cRoof, { x: 0, y: 3.33, z: bodyMidZ });
+  pushPart(bodyParts, new THREE.BoxGeometry(1.96, 0.09, bodyLen - 0.3), cRoof, { x: 0, y: 3.43, z: bodyMidZ });
+  for (const pz of isEnd ? [-3.4, 2.0] : [-3.8, 0, 3.8]) {
+    pushPart(bodyParts, new THREE.BoxGeometry(1.32, 0.13, 2.1), cRoofPod, { x: 0, y: 3.53, z: pz });
+  }
+
+  // 3 pairs of double sliding doors per side (white leaves, vertical seam, slim blue ticks, door panes)
+  const doorZs = isEnd ? [-4.2, 0.0, 4.0] : [-4.2, 0.0, 4.2];
+  for (const side of [-1, 1]) {
+    const sx = side * 1.245;
+    for (const dz of doorZs) {
+      pushPart(bodyParts, new THREE.BoxGeometry(0.04, 1.98, 1.38), cWhite, { x: sx, y: 2.01, z: dz });
+      pushPart(bodyParts, new THREE.BoxGeometry(0.05, 1.96, 0.04), 0x808892, { x: side * 1.252, y: 2.01, z: dz });
+      // Thin vertical IDFM sky-blue door-edge stripes
+      for (const ds of [-0.66, 0.66]) {
+        pushPart(bodyParts, new THREE.BoxGeometry(0.05, 1.96, 0.08), cBlue, { x: side * 1.250, y: 2.01, z: dz + ds });
+      }
+      // Twin recessed door window panes
+      for (const dw of [-0.34, 0.34]) {
+        pushPart(winParts, new THREE.BoxGeometry(0.03, 0.72, 0.44), 0xffffff, { x: side * 1.262, y: 2.26, z: dz + dw });
+      }
+    }
+    // Distinct separated side passenger windows between doors and near ends
+    const sideWins = isEnd
+      ? [[-5.78, 1.04], [-2.1, 1.88], [2.0, 1.72], [5.48, 0.86]]
+      : [[-5.78, 1.04], [-2.1, 1.88], [2.1, 1.88], [5.78, 1.04]];
+    for (const [wz, ww] of sideWins) {
+      pushPart(winParts, new THREE.BoxGeometry(0.03, 0.82, ww), 0xffffff, { x: side * 1.248, y: 2.25, z: wz });
+    }
+  }
+
+  // Roger Tallon raked black driver's cab front on S end cars (spans z = +6.5 -> +7.48)
+  if (isEnd) {
+    // Side transition cheeks (white/silver)
+    pushPart(bodyParts, new THREE.BoxGeometry(2.44, 1.04, 0.66), cSilver, { x: 0, y: 1.50, z: 6.80 });
+    pushPart(bodyParts, new THREE.BoxGeometry(2.44, 0.46, 0.46), cWhite, { x: 0, y: 3.03, z: 6.70 });
+    // Lower dark bumper & Scharfenberg coupler
+    pushPart(bodyParts, new THREE.BoxGeometry(2.38, 0.40, 0.56), cCab, { x: 0, y: 0.96, z: 6.96 });
+    pushPart(bodyParts, new THREE.BoxGeometry(0.56, 0.24, 0.56), 0x3b4148, { x: 0, y: 0.78, z: 7.36 });
+    pushPart(bodyParts, new THREE.CylinderGeometry(0.11, 0.11, 0.30, 6), 0x4f565e, { x: 0, y: 0.78, z: 7.52, rx: Math.PI / 2 });
+    // Glossy black raked cab mask + angled panoramic windscreen frame
+    pushPart(bodyParts, new THREE.BoxGeometry(2.28, 2.02, 0.44), cCab, { x: 0, y: 2.06, z: 7.00, rx: -0.14 });
+    pushPart(bodyParts, new THREE.BoxGeometry(2.28, 0.34, 0.50), cCab, { x: 0, y: 3.16, z: 6.88, rx: 0.22 });
+    // Mint-green Line 6 destination & route bar across brow + nose accent
+    pushPart(bodyParts, new THREE.BoxGeometry(1.76, 0.15, 0.08), cLine6, { x: 0, y: 3.07, z: 7.15, rx: 0.22 });
+    pushPart(bodyParts, new THREE.BoxGeometry(2.26, 0.09, 0.08), cLine6, { x: 0, y: 1.15, z: 7.36 });
+    // IDFM sky-blue corner trim strips framing cab face
+    for (const side of [-1, 1]) {
+      pushPart(bodyParts, new THREE.BoxGeometry(0.11, 1.48, 0.42), cBlue, { x: side * 1.18, y: 2.48, z: 6.72 });
+      pushPart(bodyParts, new THREE.BoxGeometry(0.24, 0.22, 0.10), 0x2a3038, { x: side * 0.82, y: 1.38, z: 7.30 });
+    }
+    // Dark tinted cab windscreen (stays unlit at night so headlights/taillights read cleanly)
+    pushPart(bodyParts, new THREE.BoxGeometry(1.94, 0.88, 0.05), 0x243647, { x: 0, y: 2.34, z: 7.20, rx: -0.14 });
+    // Driver side cab window
+    for (const side of [-1, 1]) {
+      pushPart(bodyParts, new THREE.BoxGeometry(0.03, 0.72, 0.52), 0x243647, { x: side * 1.248, y: 2.32, z: 6.32 });
+    }
+  }
+
+  // Rubber-tyred CL449 bogies (2 per car at z = +/-4.4 m)
+  addMetroBogie(bodyParts, -METRO_BOGIE_Z, isLite);
+  addMetroBogie(bodyParts, METRO_BOGIE_Z, isLite);
+
+  const bodyGeo = mergeGeometries(bodyParts, false);
+  bodyParts.forEach((p) => p.dispose());
+  const winGeo = mergeGeometries(winParts, false);
+  winParts.forEach((p) => p.dispose());
+  return { bodyGeo, winGeo };
+}
+
+function buildGangwayGeo(isLite) {
+  const parts = [];
+  if (isLite) {
+    pushPart(parts, new THREE.BoxGeometry(1.88, 2.38, 1.24), 0x2a3038, { x: 0, y: 2.12, z: 0 });
+  } else {
+    pushPart(parts, new THREE.BoxGeometry(1.82, 2.32, 1.32), 0x22272e, { x: 0, y: 2.12, z: 0 });
+    for (const gz of [-0.38, 0, 0.38]) {
+      pushPart(parts, new THREE.BoxGeometry(1.96, 2.42, 0.22), 0x323942, { x: 0, y: 2.12, z: gz });
+    }
+  }
+  const geo = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return geo;
+}
+
+/**
+ * Builds the 5-car articulated refurbished MP 89 CC Métro Line 6 trainset (72.2 m nose-to-nose,
+ * fits PLATFORM = 74 m). Keeps one parent Group (`MetroLine6Train`) centered on the train for
+ * follow cameras & ride motors while articulating every car and bellows around viaduct curves.
+ */
+export function createMetro6Train(nightMats, isLite = false) {
+  const g = new THREE.Group();
+  g.name = 'MetroLine6Train';
+
+  const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.44, metalness: 0.16 });
+  const midWinMat = new THREE.MeshStandardMaterial({
+    color: 0x223344,
+    emissive: 0xffdfa0,
+    emissiveIntensity: 0.12,
+    roughness: 0.18,
+    metalness: 0.35,
+  });
+  const endWinMat = midWinMat.clone();
+  nightMats.push(midWinMat, endWinMat);
+
+  const mid = buildMetroCarGeometry(false, isLite);
+  const end = buildMetroCarGeometry(true, isLite);
+  const gangGeo = buildGangwayGeo(isLite);
+  const gangMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.08 });
+
+  const midBodies = new THREE.InstancedMesh(mid.bodyGeo, bodyMat, 3);
+  midBodies.name = 'MetroMidBodies';
+  const midWins = new THREE.InstancedMesh(mid.winGeo, midWinMat, 3);
+  midWins.name = 'MetroMidWindows';
+  const endBodies = new THREE.InstancedMesh(end.bodyGeo, bodyMat, 2);
+  endBodies.name = 'MetroEndBodies';
+  const endWins = new THREE.InstancedMesh(end.winGeo, endWinMat, 2);
+  endWins.name = 'MetroEndWindows';
+  const gangways = new THREE.InstancedMesh(gangGeo, gangMat, 4);
+  gangways.name = 'MetroGangways';
+
+  // Paired cab headlight / tail light lenses (2 separate materials so ends swap cleanly on reversal)
+  const lensParts = [];
+  for (const side of [-1, 1]) {
+    pushPart(lensParts, new THREE.BoxGeometry(0.22, 0.16, 0.08), 0xffffff, { x: side * 0.82, y: 1.38, z: 7.35 });
+  }
+  const lensGeo = mergeGeometries(lensParts, false);
+  lensParts.forEach((p) => p.dispose());
+  lensGeo.deleteAttribute('color');
+
+  const cabAMat = new THREE.MeshStandardMaterial({ color: 0xff2b2b, emissive: 0xff1e1e, emissiveIntensity: 2.0, roughness: 0.2 });
+  const cabBMat = new THREE.MeshStandardMaterial({ color: 0xfff8e6, emissive: 0xfff2cc, emissiveIntensity: 2.2, roughness: 0.2 });
+  const cabALights = new THREE.Mesh(lensGeo, cabAMat);
+  cabALights.name = 'MetroCabALights';
+  const cabBLights = new THREE.Mesh(lensGeo, cabBMat);
+  cabBLights.name = 'MetroCabBLights';
+
+  for (const mesh of [midBodies, midWins, endBodies, endWins, gangways, cabALights, cabBLights]) {
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh === midBodies || mesh === endBodies;
+    mesh.receiveShadow = mesh === midBodies || mesh === endBodies;
+    g.add(mesh);
+  }
+
+  // Preallocated scratch math (zero allocations per frame)
+  const UP = new THREE.Vector3(0, 1, 0);
+  const pRear = new THREE.Vector3();
+  const pFront = new THREE.Vector3();
+  const pCenter = new THREE.Vector3();
+  const pNext = new THREE.Vector3();
+  const vFwd = new THREE.Vector3();
+  const vRight = new THREE.Vector3();
+  const vUp = new THREE.Vector3();
+  const mBasis = new THREE.Matrix4();
+  const qInvParent = new THREE.Quaternion();
+  const qLocal = new THREE.Quaternion();
+  const vLocal = new THREE.Vector3();
+  const mInst = new THREE.Matrix4();
+  const vScale1 = new THREE.Vector3(1, 1, 1);
+
+  const carWorldPos = Array.from({ length: 5 }, () => new THREE.Vector3());
+  const carDirS = Array.from({ length: 5 }, () => new THREE.Vector3());
+  const carWorldQuat = Array.from({ length: 5 }, () => new THREE.Quaternion());
+  const pEndA = new THREE.Vector3();
+  const pEndB = new THREE.Vector3();
+
+  function setDirection(dir) {
+    // dir >= 0 travels toward +S (Car 4 / cabB leads); dir < 0 toward -S (Car 0 / cabA leads)
+    const aLeads = dir < 0;
+    cabAMat.color.setHex(aLeads ? 0xfff8e6 : 0xff2b2b);
+    cabAMat.emissive.setHex(aLeads ? 0xfff2cc : 0xff1e1e);
+    cabAMat.emissiveIntensity = aLeads ? 2.2 : 2.0;
+    cabBMat.color.setHex(aLeads ? 0xff2b2b : 0xfff8e6);
+    cabBMat.emissive.setHex(aLeads ? 0xff1e1e : 0xfff2cc);
+    cabBMat.emissiveIntensity = aLeads ? 2.0 : 2.2;
+  }
+
+  function updatePose(metroPath, metroS, metroDir) {
+    const total = metroPath.length;
+    const tCenter = THREE.MathUtils.clamp(metroS / total, 0, 1);
+    metroPath.getSegmentHeadingAt(tCenter, metroDir, pCenter, pNext);
+    g.position.copy(pCenter);
+    g.lookAt(pNext);
+    qInvParent.copy(g.quaternion).invert();
+
+    for (let c = 0; c < 5; c++) {
+      const carS = metroS + (c - 2) * METRO_CAR_PITCH;
+      const tRear = THREE.MathUtils.clamp((carS - METRO_BOGIE_Z) / total, 0, 1);
+      const tFront = THREE.MathUtils.clamp((carS + METRO_BOGIE_Z) / total, 0, 1);
+      metroPath.getPointAt(tRear, pRear);
+      metroPath.getPointAt(tFront, pFront);
+
+      carWorldPos[c].addVectors(pRear, pFront).multiplyScalar(0.5);
+      carDirS[c].subVectors(pFront, pRear).normalize();
+
+      // Car 0's cab faces -S; Cars 1..4 face +S
+      if (c === 0) vFwd.copy(carDirS[c]).negate();
+      else vFwd.copy(carDirS[c]);
+      vRight.crossVectors(UP, vFwd).normalize();
+      vUp.crossVectors(vFwd, vRight).normalize();
+      mBasis.makeBasis(vRight, vUp, vFwd);
+      carWorldQuat[c].setFromRotationMatrix(mBasis);
+
+      vLocal.subVectors(carWorldPos[c], g.position).applyQuaternion(qInvParent);
+      qLocal.multiplyQuaternions(qInvParent, carWorldQuat[c]);
+      mInst.compose(vLocal, qLocal, vScale1);
+
+      if (c === 0) {
+        endBodies.setMatrixAt(0, mInst);
+        endWins.setMatrixAt(0, mInst);
+        cabALights.position.copy(vLocal);
+        cabALights.quaternion.copy(qLocal);
+      } else if (c === 4) {
+        endBodies.setMatrixAt(1, mInst);
+        endWins.setMatrixAt(1, mInst);
+        cabBLights.position.copy(vLocal);
+        cabBLights.quaternion.copy(qLocal);
+      } else {
+        midBodies.setMatrixAt(c - 1, mInst);
+        midWins.setMatrixAt(c - 1, mInst);
+      }
+    }
+
+    // Articulated bellows bridging adjacent car inner ends (zero daylight gap on curves)
+    for (let i = 0; i < 4; i++) {
+      pEndA.copy(carWorldPos[i]).addScaledVector(carDirS[i], 6.65);
+      pEndB.copy(carWorldPos[i + 1]).addScaledVector(carDirS[i + 1], -6.65);
+      vFwd.subVectors(pEndB, pEndA).normalize();
+      vRight.crossVectors(UP, vFwd).normalize();
+      vUp.crossVectors(vFwd, vRight).normalize();
+      mBasis.makeBasis(vRight, vUp, vFwd);
+      qLocal.setFromRotationMatrix(mBasis);
+      qLocal.premultiply(qInvParent);
+      vLocal.addVectors(pEndA, pEndB).multiplyScalar(0.5).sub(g.position).applyQuaternion(qInvParent);
+      mInst.compose(vLocal, qLocal, vScale1);
+      gangways.setMatrixAt(i, mInst);
+    }
+
+    midBodies.instanceMatrix.needsUpdate = true;
+    midWins.instanceMatrix.needsUpdate = true;
+    endBodies.instanceMatrix.needsUpdate = true;
+    endWins.instanceMatrix.needsUpdate = true;
+    gangways.instanceMatrix.needsUpdate = true;
+  }
+
+  return { group: g, updatePose, setDirection };
+}

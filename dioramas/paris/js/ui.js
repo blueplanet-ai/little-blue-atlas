@@ -367,7 +367,8 @@ export function initUI(ctx) {
     followBanner.classList.remove('hidden');
     controller.setMode('follow', {
       target: transit.metro,
-      offset: new THREE.Vector3(0, 15, -40),
+      offset: new THREE.Vector3(4.2, 18, -56),
+      lookY: 3.5,
     });
   });
 
