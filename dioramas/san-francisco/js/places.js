@@ -238,6 +238,8 @@ export function buildSFPlaces(groundData, getElevation, spatial) {
     pierIndex = null,
     pathIndex = null,
     waterIndex = null,
+    solidIndex = null,
+    ground = null,
     isClearForPlanting = null,
     obstacleIndex = null,
     cafeSpots = [],
@@ -351,6 +353,7 @@ export function buildSFPlaces(groundData, getElevation, spatial) {
     if (buildingIndex?.isInsideBuilding(x, z, 1.0 + pad)) return false;
     if (pierIndex?.isOnPier(x, z)) return false;
     if (waterIndex?.contains(x, z, 1.1 + pad)) return false;
+    if (solidIndex?.isSolid(x, z, 0.8 + pad)) return false;
     return true;
   };
 
@@ -370,6 +373,7 @@ export function buildSFPlaces(groundData, getElevation, spatial) {
 
   const pushCafe = (x, z, yaw = 0, scale = 1.0) => {
     if (!okSpot(x, z, 0.7)) return false;
+    if (ground && (ground.at(x, z) & 6) === 2) return false; // café tables stand on paving, not on lawns or beds
     const y = getElevation(x, z);
     cafeItems.push([x, y, z, scale, yaw]);
     if (obstacleIndex) obstacleIndex.addCircle(x, z, 1.5);
@@ -435,11 +439,16 @@ export function buildSFPlaces(groundData, getElevation, spatial) {
       const by = getElevation(bx, bz);
       const yaw = 0.25;
       addSolid(new THREE.BoxGeometry(5.6, 1.25, 2.3), 0x3b6e8c, bx, by + 0.45, bz, yaw);
-      addSolid(new THREE.ConeGeometry(1.62, 2.4, 4), 0xc95a42, bx + Math.sin(yaw) * 3.1, by + 0.48, bz + Math.cos(yaw) * 3.1, yaw + Math.PI / 4, Math.PI / 2);
+      // The hull runs along the boat's own x axis, so bow and sail follow (cos, -sin)
+      const bow = new THREE.ConeGeometry(1.62, 2.2, 4);
+      bow.rotateY(Math.PI / 4);
+      bow.rotateZ(-Math.PI / 2);
+      bow.scale(1, 0.55, 1);
+      addSolid(bow, 0xc95a42, bx + Math.cos(yaw) * 3.9, by + 0.45, bz - Math.sin(yaw) * 3.9, yaw);
       addSolid(new THREE.BoxGeometry(5.8, 0.16, 2.5), 0xd8c39e, bx, by + 1.08, bz, yaw);
       addSolid(new THREE.CylinderGeometry(0.10, 0.12, 3.6, 6), 0x5c4632, bx, by + 2.4, bz, yaw);
-      addSolid(new THREE.BoxGeometry(0.08, 1.8, 1.9), 0xf4ede0, bx + Math.sin(yaw) * 0.85, by + 2.8, bz + Math.cos(yaw) * 0.85, yaw);
-      if (obstacleIndex) obstacleIndex.addCircle(bx, bz, 3.4);
+      addSolid(new THREE.BoxGeometry(1.7, 1.8, 0.08), 0xf4ede0, bx + Math.cos(yaw) * 0.98, by + 2.8, bz - Math.sin(yaw) * 0.98, yaw);
+      if (obstacleIndex) obstacleIndex.addCircle(bx, bz, 4.8);
       // Extra benches along mapped playground perimeter
       addBenchSolid(936, -238.2, 0.05);
       addBenchSolid(950, -237.8, -0.05);
@@ -552,23 +561,19 @@ export function buildSFPlaces(groundData, getElevation, spatial) {
       addSolid(new THREE.BoxGeometry(1.4, 0.85, len + 0.3), 0x676661, mx + nx * 1.35, base + 0.22, mz + nz * 1.35, yaw);
       // Walk-behind frosted glass memorial alcove band on the SE back face
       addSolid(new THREE.BoxGeometry(0.18, 2.6, len * 0.78), 0x9abed0, mx - nx * 1.12, base + 1.9, mz - nz * 1.12, yaw, 0, 0, 0.92, 1.06);
-      // Vertical cascading water sheet on the NW face into the mapped pool (ParkWaterBasins)
-      const wx = ax + nx * 1.32;
-      const wz = az + nz * 1.32;
-      const wx2 = bx + nx * 1.32;
-      const wz2 = bz + nz * 1.32;
-      addWaterQuad(
-        wx, base + 0.50, wz,
-        wx2, base + 0.50, wz2,
-        wx2 - nx * 0.18, base + wallH - 0.1, wz2 - nz * 0.18,
-        wx - nx * 0.18, base + wallH - 0.1, wz - nz * 0.18
-      );
-      // Vertical white-water foam ribbons + frothy splash apron along the cascade base
-      for (const f of [0.16, 0.34, 0.52, 0.70, 0.86]) {
-        const fx = ax + (bx - ax) * f + nx * 1.36;
-        const fz = az + (bz - az) * f + nz * 1.36;
-        const fw = 0.55 + detHash(i * 10 + f * 100, 3) * 0.55;
-        addSolid(new THREE.BoxGeometry(0.14, wallH - 0.45, fw), f % 0.34 < 0.18 ? 0xdeeff5 : 0xc4e3ee, fx, base + wallH * 0.5 + 0.05, fz, yaw, 0, 0, 0.92, 1.05);
+      // Falling water: many uneven white strands over the dark granite, which shows between them
+      const strands = Math.round(len / 0.42);
+      for (let k = 0; k < strands; k++) {
+        const f = 0.05 + 0.9 * ((k + 0.5 + 0.6 * (detHash(i * 31 + k, 5) - 0.5)) / strands);
+        const top = wallH - 0.1 - 0.35 * detHash(i * 31 + k, 6);
+        const bottom = 0.45 + (detHash(i * 31 + k, 7) > 0.7 ? 1.4 * detHash(i * 31 + k, 8) : 0);
+        const out = 1.2 + 0.12 * detHash(i * 31 + k, 9);
+        addSolid(
+          new THREE.BoxGeometry(0.1, top - bottom, 0.1 + 0.26 * detHash(i * 31 + k, 3)),
+          detHash(i * 31 + k, 4) > 0.45 ? 0xe4f0f4 : 0xb9d3dc,
+          ax + (bx - ax) * f + nx * out, base + (top + bottom) * 0.5, az + (bz - az) * f + nz * out,
+          yaw, 0, 0, 1.0, 0.88
+        );
       }
       addSolid(new THREE.BoxGeometry(0.95, 0.24, len * 0.92), 0xe3f1f6, mx + nx * 1.72, base + 0.42, mz + nz * 1.72, yaw, 0, 0, 0.95, 1.02);
       if (obstacleIndex) obstacleIndex.addCircle(mx, mz, len * 0.52);

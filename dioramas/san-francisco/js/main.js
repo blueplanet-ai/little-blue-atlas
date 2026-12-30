@@ -3,7 +3,7 @@ import { MAP, inMap, getRoadWidth, APPEARANCES, DEFAULT_CAMERA, LANDMARKS, latLo
 import { buildSouthBeachHarbor } from './south_beach.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial.js';
 import { buildTerrain } from './terrain.js';
-import { unpackGround, buildGround, buildWaterBasins, createPathIndex, createAreaIndex, createObstacleIndex, buildPlanting } from './ground.js';
+import { unpackGround, buildGround, buildWaterBasins, createPathIndex, createAreaIndex, createObstacleIndex, createSolidIndex, buildPlanting } from './ground.js';
 import { buildSFPlaces } from './places.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
@@ -301,7 +301,13 @@ async function boot() {
       return false;
     };
 
+    // Hand-built landmarks are not in the building data, so read where they stand from the models themselves
+    const tSolid = performance.now();
+    const solidIndex = createSolidIndex([landmarks.group, transit.group.getObjectByName('FreewayGroup')].filter(Boolean), terrain.getElevation);
+    perf.solidIndexMs = Math.round((performance.now() - tSolid) * 10) / 10;
+
     const isClearForTree = (x, z) => {
+      if (solidIndex.isSolid(x, z, 2.0)) return false;
       if (roadIndex.isOnRoadAsphalt(x, z, 1.4)) return false;
       if (buildingIndex.isInsideBuilding(x, z, 1.6)) return false;
       if (pierIndex.isOnPier(x, z)) return false;
@@ -329,6 +335,7 @@ async function boot() {
     };
 
     const isClearForPlanting = (x, z, pad = 0.6) => {
+      if (solidIndex.isSolid(x, z, 0.6 + pad)) return false;
       if (roadIndex.isOnRoadAsphalt(x, z, 1.1 + pad)) return false;
       if (buildingIndex.isInsideBuilding(x, z, 0.9 + pad)) return false;
       if (pierIndex.isOnPier(x, z)) return false;
@@ -367,6 +374,8 @@ async function boot() {
       pierIndex,
       pathIndex,
       waterIndex,
+      solidIndex,
+      ground,
       isClearForPlanting,
       obstacleIndex,
       cafeSpots: streetDetails.cafeSpots || [],

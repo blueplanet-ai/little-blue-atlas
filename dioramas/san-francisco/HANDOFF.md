@@ -1,5 +1,18 @@
 # San Francisco Diorama — Handoff
 
+## Review of the ground map (Claude, 2026-12-30)
+
+Changes on top of the section below, whose numbers are from before the review:
+
+- **Landmarks:** 57 trees, 33 hedge pieces and some shrubs stood inside City Hall, Davies Symphony Hall, the Asian Art Museum, the Fairmont and others, because hand-built landmarks are not in the building data and `qa_geometry.py` can't see them. `createSolidIndex()` in `ground.js` reads their footprints, and the raised freeway's, from the finished models. It took 0.3 to 0.4 s in a slow software browser. 11,906 trees remain.
+- **Edges:** one canvas pixel is about 1.1 m, so paths were blurred up close. The ground shader now tightens edges near the camera only (`gEdge`).
+- **Brick squares:** footpaths mapped across them no longer show as grey stripes. The remaining grey ring in Embarcadero Plaza is mapped concrete.
+- **Trees and shrubs:** near crowns have 258 triangles instead of 100 (148 in lite), so they look round from the street. At most about 790 are near at once.
+- **Places:** the boat's bow in Sue Bierman Park stood beside the hull; the Yerba Buena waterfall is white strands over dark granite instead of blue and white bars; café tables stand only on paving.
+- **Known:** the real Great Meadow of Fort Mason lies west of the model's edge. What is modelled is the upper park beside it. One hedge piece stands under an Embarcadero tree.
+- **Measured:** opening view 1,052 draw calls and 2.36 million triangles (2.32 million in lite). Flicker in 21 views is the same as before within 2%.
+- **Not checked:** Safari, a real phone, real frame rates.
+
 ## Ground map, mapped trees, planting and six finished places (`gemini/san-francisco-ground`, 2026-12-30)
 
 ### What changed

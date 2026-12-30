@@ -368,6 +368,8 @@ export function buildGround(groundData, options) {
   }
   flushFill();
 
+  const detailKinds = []; // [area, kind], largest first
+
   // 3. Pass 2: Plazas, mapped lawns, planting beds, playgrounds and courts (largest to smallest)
   for (let i = 0; i < detailAreas.length; i++) {
     const a = detailAreas[i];
@@ -381,7 +383,9 @@ export function buildGround(groundData, options) {
       else kind = 'slab';
     }
     if (classifyArea) kind = classifyArea(a, kind);
-    if (kind) queueFill(a.p, kind);
+    if (!kind) continue;
+    queueFill(a.p, kind);
+    detailKinds.push([a, kind]);
   }
   flushFill();
 
@@ -415,6 +419,18 @@ export function buildGround(groundData, options) {
     for (let i = 0; i < list.length; i++) addPath(list[i], false);
     ctx.stroke();
   }
+
+  // Footpaths mapped across a brick square are only walking lines on the same brick: paint the brick,
+  // and whatever lies inside it, over them again.
+  detailKinds.forEach(([brick, kind], i) => {
+    if (kind !== 'brick') return;
+    queueFill(brick.p, 'brick');
+    for (let j = i + 1; j < detailKinds.length; j++) {
+      const [a, k] = detailKinds[j];
+      if (k !== 'brick' && pointInPoly(a.cx, a.cz, brick.p)) queueFill(a.p, k);
+    }
+  });
+  flushFill();
 
   // Fast 1024x1024 lookup copy for CPU queries (~4 ms vs ~150 ms for 4096x4096 getImageData)
   const sampleSize = 1024;
@@ -516,6 +532,11 @@ float gJoint(vec2 p, float w) {
 if (vGW.y > uWaterLevel) {
   vec2 gUV = clamp((vGW.xz - uGBox.xy) / uGBox.zw, 0.0, 1.0);
   vec3 gc = texture2D(uGMap, gUV).rgb;
+  // One canvas pixel is about a metre, so up close every edge would be a wide blur. Tighten the edge
+  // to about one screen pixel there; far away, where the map is smaller than the screen, leave it alone.
+  float gTexel = length(fwidth(gUV * vec2(textureSize(uGMap, 0))));
+  float gEdge = clamp(0.5 * gTexel, ${isLite ? '0.3' : '0.1'}, 0.5);
+  gc = clamp((gc - 0.5) / (2.0 * gEdge) + 0.5, 0.0, 1.0);
   // Secondary kinds only activate when two channels sum above 1.0, preventing edge/mipmap halos
   float wBrick  = smoothstep(0.08, 0.72, gc.r + gc.b - 1.0) * (1.0 - smoothstep(0.35, 0.75, gc.g));
   float wBed    = smoothstep(0.08, 0.72, gc.g + gc.b - 1.0) * (1.0 - smoothstep(0.35, 0.75, gc.r));
@@ -783,6 +804,64 @@ export function createObstacleIndex(cellSize = 20) {
   }
 
   return { addCircle, addPolygon, isBlocked };
+}
+
+/**
+ * Marks where hand-built models (landmarks) stand, from their finished triangles. Their footprints are not in
+ * the building data, so without this trees and hedges end up inside them. Plinths, lawns and paving lower than
+ * `minHeight` above the ground don't count.
+ */
+export function createSolidIndex(roots, getElevation, { cell = 1.5, minHeight = 1.0 } = {}) {
+  const cells = new Set();
+  const key = (x, z) => Math.floor(x / cell) * 100003 + Math.floor(z / cell);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const world = new THREE.Matrix4();
+  const inst = new THREE.Matrix4();
+  const markMesh = (geo) => {
+    const pos = geo.attributes.position;
+    const idx = geo.index;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(world);
+      b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(world);
+      c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(world);
+      if (Math.max(a.y, b.y, c.y) < getElevation((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3) + minHeight) continue;
+      const span = Math.max(Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - a.x, c.z - a.z), Math.hypot(c.x - b.x, c.z - b.z));
+      const steps = Math.min(400, Math.ceil(span / cell));
+      if (steps <= 1) {
+        cells.add(key((a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3));
+        continue;
+      }
+      for (let u = 0; u <= steps; u++) {
+        for (let v = 0; v <= steps - u; v++) {
+          const s = u / steps;
+          const t = v / steps;
+          cells.add(key(a.x + (b.x - a.x) * s + (c.x - a.x) * t, a.z + (b.z - a.z) * s + (c.z - a.z) * t));
+        }
+      }
+    }
+  };
+  for (const root of roots) {
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry?.attributes.position) return;
+      if (o.isInstancedMesh) {
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, inst);
+          world.multiplyMatrices(o.matrixWorld, inst);
+          markMesh(o.geometry);
+        }
+      } else {
+        world.copy(o.matrixWorld);
+        markMesh(o.geometry);
+      }
+    });
+  }
+  const isSolid = (x, z, pad = 1.5) =>
+    cells.has(key(x, z)) || cells.has(key(x + pad, z)) || cells.has(key(x - pad, z)) || cells.has(key(x, z + pad)) || cells.has(key(x, z - pad));
+  return { isSolid, cellCount: cells.size };
 }
 
 // ---- Trees (dynamic camera-driven near/far LOD), shrubs, flowers, hedges and benches ----
@@ -1115,11 +1194,11 @@ export function buildPlanting(groundData, options) {
     trunkMatrices.set(dummy.matrix.elements, i * 16);
   }
 
-  // Round, soft crowns: 2-lobe gently-undulated near crown (100 tris) + smooth 7-sided far dome (14 tris desktop / 12 lite)
+  // Round, soft crowns: 2-lobe gently-undulated near crown (258 tris, 148 lite) + smooth 7-sided far dome (14 tris desktop / 12 lite)
   const nearCrownGeo = buildSoftCrownGeometry(
     [
-      [0, 6.7, 0, 3.05, 0.90, 8, 5],
-      [1.45, 5.5, 0.70, 2.15, 0.86, 6, 4],
+      [0, 6.7, 0, 3.05, 0.90, isLite ? 9 : 12, isLite ? 6 : 8],
+      [1.45, 5.5, 0.70, 2.15, 0.86, isLite ? 7 : 9, isLite ? 5 : 6],
     ],
     6.1,
     0.66,
@@ -1218,10 +1297,10 @@ export function buildPlanting(groundData, options) {
   // Lush multi-tuft shrub geometry (4 irregular leafy tufts, never looks like a stone!)
   const bushGeo = buildSoftCrownGeometry(
     [
-      [0.0, 0.55, 0.0, 0.72, 0.72, 5, 3],
-      [0.48, 0.44, 0.30, 0.54, 0.68, 5, 3],
-      [-0.44, 0.46, 0.25, 0.50, 0.70, 5, 3],
-      [0.10, 0.42, -0.45, 0.52, 0.68, 5, 3],
+      [0.0, 0.55, 0.0, 0.72, 0.72, 7, 4],
+      [0.48, 0.44, 0.30, 0.54, 0.68, 6, 4],
+      [-0.44, 0.46, 0.25, 0.50, 0.70, 6, 4],
+      [0.10, 0.42, -0.45, 0.52, 0.68, 6, 4],
     ],
     0.40,
     0.58,
