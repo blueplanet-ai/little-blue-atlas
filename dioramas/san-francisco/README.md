@@ -56,6 +56,8 @@ Then open `http://localhost:8080` in your browser.
 python3 scripts/fetch_sf_data.py
 ```
 
+Ground paving, lawns, paths, water basins, planting and mapped trees (`data/ground.json`, made by `scripts/build_ground.py`) come from OpenStreetMap and the **San Francisco Street Tree Inventory** ([data.sf.gov](https://data.sf.gov/), public domain). `js/ground.js` paints the 4096 px (2048 px lite) ground map canvas, builds missing water basins, and runs dynamic near/far tree LOD plus distance-culled shrubs, flowers, hedges and path-facing benches. `js/places.js` finishes Embarcadero Plaza (open red brick without the concrete Vaillancourt Fountain removed in 2026), Sue Bierman Park, Washington Square (Benjamin Franklin statue and Marini Plaza fountain), Yerba Buena Gardens (MLK Memorial Waterfall, East Garden and playgrounds), Levi's Plaza (Hard Park carnelian granite fountain and Soft Park meandering stream) and Fort Mason's Great Meadow, along with court lines, planters, café sets and playground pieces.
+
 Building addresses, years and uses (`data/building_info.json`) come from San Francisco's open data: the Assessor's secured property tax rolls (`wv5m-vpq2`, PDDL) and land use (`c5ge-t6pj`, CC0). They are stored by building index, so run this after every data refresh:
 ```bash
 python3 scripts/build_building_info.py

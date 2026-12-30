@@ -1,5 +1,47 @@
 # San Francisco Diorama — Handoff
 
+## Ground map, mapped trees, planting and six finished places (`gemini/san-francisco-ground`, 2026-12-30)
+
+### What changed
+- **Size limits & data prep (`af07ea1`):** delta-packed `data/osm_buildings.json` in `unit: 0.1` m integer steps keeping exact building order (saves ~262 KB gzipped, 0 round-trip mismatches) and updated all 5 Python readers/writers (`fetch_sf_data.py`, `add_building_relations.py`, `build_building_info.py`, `build_freeway.py`, `qa_geometry.py`). Added `data/ground.json` (95 KB gz) and `scripts/build_ground.py` (OpenStreetMap + San Francisco Street Tree Inventory from `data.sf.gov`, public domain). Removed `data/osm_parks.json` (`main.js` now derives `parksData` from unpacked `ground.json`).
+- **Ground map & water basins (`js/ground.js`, `js/environment.js`, `js/main.js`, `4f6c162`):** reusable city-agnostic 4096 px (2048 px lite) 2D ground canvas with `{ willReadFrequently: true }`, batched draws, 1024×1024 `at(x, z)` lookup, RGB excess-sum channel decoding (zero edge halos), Nyquist anti-shimmer (`gNyquist`), and live `uParkColor` uniform. Patches both `TerrainMesh` and `OSMParkLawns` at `#include <map_fragment>` before `createWetGround()` runs, with distinct `customProgramCacheKey` values so weather layers rain, snow, hail and ice cleanly on top. Clips edge parks (Fort Mason) via `clipToSlab`, subdivides long hill triangles, and builds basins for unbuilt mapped `water` polygons (skipping the covered Lombard Reservoir under Alice Marble courts and existing landmark/rooftop water).
+- **Trees, planting & walker avoidance (`js/ground.js`, `js/environment.js`, `js/pedestrians.js`, `01c0941`):** replaced the 1,800 guessed trees (~778k–814k tris) with `12,013` desktop (`12,009` lite) mapped + city-listed trees using dynamic camera-driven near/far LOD (`NearTreeCrowns`/`FarTreeCrowns`, soft 2-lobe near crowns, 14-tri desktop / 12-tri lite far domes, 5-sided near trunks) plus distance-culled shrubs (`1,971` / `995` lite), flowers (`469` / `279` lite), hedges (`441`) and path-facing benches (`426`). Kept clear of roads, buildings, piers, mapped paths, water basins, pitches/playgrounds, Ferry Building & median terrace, Salesforce Transit Center, Embarcadero palms, Path of Gold lamps, Muni shelters, BART canopies, tram stops and landmark plazas. Connected `planting.setTreePalette()` and `ground.setParkColor()` to all themes, and wired `obstacleIndex` into `pedestrians.js` so walkers avoid trees, beds, hedges, benches, water basins and fixtures.
+- **Six hand-finished places & sidewalk life (`js/places.js`, `js/street_details.js`, `js/main.js`, `index.html`, `d0b6098`):** merged `waterBasins.rimGeoms` + static stone/granite/bronze/court lines/nets/fences into one `PlacesSolid` mesh and `waterBasins.waterGeoms` + MLK waterfall curtain + Levi's water into one `ParkWaterBasins` mesh. Replaced `street_details.js`'s 3 non-culled `cafeUmbrellas` calls with distance-culled `CafeSets`, alongside `StreetPlanters`, `PlayStructures` and `PlaySwings` (hidden > 900 m desktop / 550 m lite). Built: (1) **Embarcadero Plaza** (open red brick, low granite seat walls, planters, cafés; NO Vaillancourt Fountain removed in 2026), (2) **Sue Bierman Park** (curved-path benches, fenced nautical boat-shaped playground), (3) **Washington Square** (Ben Franklin statue on central oval lawn, Marini Plaza fountain on mapped basin, west playground), (4) **Yerba Buena Gardens** (MLK Memorial Waterfall with granite piers, foam ribbons and walk-behind glass alcove NW of bldg #2451, East Garden terrace, playgrounds), (5) **Levi's Plaza** (Hard Park pink carnelian granite monolith + stepped boulder fountain; Soft Park meandering stream, boulders, timber footbridge and seating wall clear of buildings), and (6) **Fort Mason's Great Meadow** (open clipped lawn, bluff overlook benches and trail bollards).
+- **Credits & docs:** credited San Francisco Street Tree Inventory (`data.sf.gov`, public domain) in `index.html` help modal, `dioramas/san-francisco/README.md`, and root `README.md`; added the reusable ground section to `AGENTS.md`.
+
+### Startup timing & metrics
+| Metric | Before (`main`) | After (`gemini/san-francisco-ground`) | Limit |
+| --- | --- | --- | --- |
+| Opening view desktop (`1440×900`) | `1,054` calls, `2,979,956` tris | **`1,052` calls**, **`2,357,226` tris** | `≤ 1,054` calls, `≤ 2,500,000` tris |
+| Opening view lite (`390×844&quality=lite`) | `1,054` calls, `2,381,244` tris | **`1,052` calls**, **`2,317,354` tris** | `≤ 1,054` calls |
+| Compressed download (gz, excl. scripts/docs/Three/fonts) | `4.003 MB` | **`3.849 MB` (`3.671 MiB`)** | `≤ 4.000 MB` |
+| Software-Chromium boot time (desktop / lite) | `56.10 s` / `28.00 s` | **`32.04 s` / `26.55 s`** | not noticeably longer |
+| Ground canvas paint (4096 / 2048 px) | n/a | `219.9 ms` / `170.5 ms` | — |
+| Tree & planting placement | n/a | `255.8 ms` / `333.8 ms` | — |
+
+### What was checked and how
+- **Static & geometry QA:** `node --check` on every changed JS file; `python3 dioramas/san-francisco/scripts/qa_geometry.py` (`PASS`, `0` failures, `38` JS modules, `12,900` kept trees checked with `0` road/building hits, `1,859` planting points across `19` active basins with `0` water hits, `7` `PLACE_ANCHORS` verified, plus non-tautological code gates on `isClearForTree`, `isClearForPlanting`, `ground.js` and `places.js`).
+- **Headless browser QA (Playwright + Chromium SwiftShader software WebGL; Three.js r164 served locally via `page.route` because outbound CDN DNS is blocked):**
+  - 15 exact-camera Before/After views (overview, Telegraph Hill, UN Plaza, and all 6 named SF places overhead + low oblique) inspected visually side by side; `0` console/page errors.
+  - Runtime InstancedMesh audit near `[403, 120, -920]`: `12,013` trees (`628` near, `11,385` far), `0` water trees, `0` Ferry terrace hits, `0` palm hits (`119` palms), `919` nearby planting/fixture items, `0` in water.
+  - All 6 themes (`normal`, `lunar`, `pride`, `july4`, `fleetweek`, `christmas`) day & night: tree colors and grass `uParkColor` update immediately; Fleet Week & Christmas visually inspected.
+  - Weather menu: clicked `rain`, `snow`, `hail`, `ice`, `blizzard`, `windy`, and `usual`; all simulated modes display `Simulated: <kind>` and restore cleanly with `Usual sky`; visually inspected rain, snow (day & night), ice, and usual.
+  - Slow camera slide shimmer check across Embarcadero Plaza, Washington Square, and Fort Mason (6 steps each): smooth parallax diffs with no flicker spikes (`maxDiff` spread `0.19`–`1.05`).
+  - `1,500` moving camera frames with labels on (`3.01 s`, no freeze).
+  - Cable car & Bay Ferry ride loops (`60 × 1 s` each): `ccBad: 0` (`y = 51.7..85.3`), `feBad: 0` (`y = 23.4`).
+  - Walk, Jetpack, Tour toggle, `13` landmark bar buttons, `390×844` touch + dark mode + Reduce Motion + `?quality=lite` + `#...&w=snow` share link (`tabs: Scene, Camera, More`, `wLabel: Simulated: snow`, `0` errors).
+  - Smoke loads: `/dioramas/paris/` (`0` errors), `/dioramas/sydney/` (`0` errors), `/` (only expected 2 offline CDN DNS errors for `d3-geo`/`topojson-client`).
+
+### What was NOT checked
+- Real hardware GPU / frame rates (Chromium ran on SwiftShader software WebGL), Safari, physical phone touch gestures, and audible Web Audio output.
+- Full end-to-end visual inspection of every individual landmark close-up outside the 6 named places, full multi-minute outside-follow ride videos, and live Open-Meteo API calls (stubbed offline).
+
+### Weak or simplified
+- Lite opening view sits at `2,317,354` tris (already above the `1.8 M` `AGENTS.md` target before this PR at `2,381,244`, improved by `-63,890` tris).
+- Hand-finished details (Ben Franklin statue, Marini Plaza fountain, Sue Bierman boat, MLK Memorial Waterfall piers/foam ribbons, Levi's carnelian monolith & Soft Park stream/bridge) are clean low-poly architectural approximations rather than sculpted photogrammetry.
+- `places.js` uses a fixed terracotta-and-cream umbrella stripe across `CafeSets` rather than mixed per-umbrella stripe hues.
+- Traffic and pedestrians still move on boot under `prefers-reduced-motion: reduce` unless paused (pre-existing).
+
 ## Building walls, roofs and landmarks (2026-12-29)
 
 - **Walls:** the shader in `buildings.js` (`enhanceFacadeMaterial`) draws seven tower patterns, shopfronts, a top band and lit offices from two attributes, `aFacade` (metres along the wall, above the street, below the roof) and `aKind`. No new pictures. Stripes thinner than a pixel fade to their average, and the seed is rounded (`bSeed`); without either, windows shimmer or speckle.

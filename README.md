@@ -47,6 +47,7 @@ Then open http://localhost:8080.
 - Building footprints and heights for Paris from [IGN BD TOPO® V3](https://geoservices.ign.fr/bdtopo), under the Licence Ouverte 2.0
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL 1.0
 - Building years, addresses and uses in San Francisco from [DataSF](https://datasf.org/opendata/) (Assessor secured property tax rolls, PDDL; land use, CC0)
+- Street trees in San Francisco from the San Francisco Street Tree Inventory ([data.sf.gov](https://data.sf.gov/), public domain)
 - San Francisco fireworks and firecrackers: recordings by richwise, Kinoton and Lenguaverde ([Freesound](https://freesound.org)) and Almanta (Wikimedia Commons), CC0
 - Elevation for Paris and San Francisco from Mapzen and USGS SRTM
 - Live weather from [Open-Meteo](https://open-meteo.com/)

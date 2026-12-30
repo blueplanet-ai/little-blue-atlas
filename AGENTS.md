@@ -35,6 +35,8 @@ A Python script in `scripts/` downloads map data once and saves small files in `
 - Weather that is not real must always say "Simulated", also on phones and in share links.
 - Pick every weather in the menu, by day and at night, from the opening view and from low in the streets. Also check that everything goes back to normal with "Usual sky".
 
+**Ground, mapped trees and planting.** Run `scripts/build_ground.py` to build `data/ground.json` (delta-encoded areas, paths, hedges, tree rows, benches, and city tree points in `unit` 0.5 m steps) and copy `js/ground.js` unchanged (it is the same file in every city, like `weather.js` and `people.js`). Patch both `TerrainMesh` and `OSMParkLawns` before `createWetGround()` runs, keeping distinct `customProgramCacheKey` values so `weather.js` layers rain, snow, hail and ice cleanly on top of the ground shader (`#include <map_fragment>` before `#include <color_fragment>`). Connect `ground.setParkColor(themeObj.parkColor)` and `planting.setTreePalette(themeObj.treePalette)` in `environment.js`, keep tree crown mesh names ending in `TreeCrowns`, pass `obstacleIndex` from `createObstacleIndex()` into `pedestrians.js` so walkers avoid trees, beds, hedges, benches, water basins and fixtures, and add tree/planting clearance checks (0 on roads/buildings/water) to `scripts/qa_geometry.py`.
+
 ## Faults that have happened here. Don't repeat them.
 
 **Freezes**
