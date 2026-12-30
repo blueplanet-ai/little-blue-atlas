@@ -57,7 +57,7 @@ export function listSounds({ transit, getElevation }) {
         pitch: () => 78 + Math.random() * 40,
         blasts: () => (Math.random() < 0.3 ? 3 : 1),
       },
-      { sound: 'lunarDrums', at: new THREE.Vector3(84, 40, 223), season: 'lunar', within: 1500, every: [15, 25] }, // under the lanterns on Grant Avenue
+      { sound: 'lunarDrums', at: new THREE.Vector3(84, 40, 223), season: 'lunar', within: 1500, every: [16, 28] }, // under the lanterns on Grant Avenue
       { sound: 'jingleBells', at: new THREE.Vector3(-307, 15, -1747), season: 'christmas', when: ({ bursts }) => !bursts.length, within: 1200, every: [18, 34] }, // Pier 39's tree
     ],
   };
