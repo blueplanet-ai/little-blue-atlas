@@ -48,6 +48,8 @@
   <link rel="modulepreload" href="js/sounds.js" />
   <link rel="modulepreload" href="js/spatial.js" />
   <link rel="modulepreload" href="js/terrain.js" />
+  <link rel="modulepreload" href="js/ground.js" />
+  <link rel="modulepreload" href="js/places.js" />
   <link rel="modulepreload" href="js/buildings.js" />
   <link rel="modulepreload" href="js/landmarks.js" />
   <link rel="modulepreload" href="js/street_details.js" />
@@ -71,7 +73,7 @@
   <link rel="preload" as="fetch" crossorigin href="data/freeway.json" />
   <link rel="preload" as="fetch" crossorigin href="data/osm_buildings.json" />
   <link rel="preload" as="fetch" crossorigin href="data/osm_roads.json" />
-  <link rel="preload" as="fetch" crossorigin href="data/osm_parks.json" />
+  <link rel="preload" as="fetch" crossorigin href="data/ground.json" />
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -377,7 +379,7 @@
         <h3>Where it comes from</h3>
         <p id="help-stats">4.5 × 5.1 km of San Francisco, built from OpenStreetMap buildings, roads, piers and parks laid over real elevation.</p>
         <p class="attribution">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL 1.0). Elevation from Mapzen and USGS SRTM. Live weather from <a href="https://open-meteo.com/">Open-Meteo</a>. Drawn with Three.js.</p>
-        <p class="attribution">Building years, addresses and uses from <a href="https://datasf.org/opendata/">DataSF</a>.</p>
+        <p class="attribution">Building years, addresses and uses from <a href="https://datasf.org/opendata/">DataSF</a>. Street trees from the San Francisco Street Tree Inventory (<a href="https://data.sf.gov/">data.sf.gov</a>, public domain).</p>
         <p class="attribution">Fireworks by Sadiquecat, lion dance by ivolipa and firecrackers by Lenguaverde (<a href="https://freesound.org/">Freesound</a>), CC0.</p>
       </div>
     </div>

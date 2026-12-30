@@ -11,7 +11,7 @@ import json
 import sys
 import xml.etree.ElementTree as ET
 
-from fetch_sf_data import OUT_DIR, relation_buildings
+from fetch_sf_data import OUT_DIR, load_buildings, relation_buildings, save_buildings
 
 
 def read_osm(paths):
@@ -33,7 +33,7 @@ def main(paths):
     ways, relations = read_osm(paths)
     parts = {int(i): line[:-1] for i, line in ways.items() if len(line) > 3 and line[0] == line[-1]}
     path = OUT_DIR / "osm_buildings.json"
-    data = json.loads(path.read_text())
+    data = load_buildings(path)
     kept = [b for b in data["buildings"] if not b.get("r")]
     added = []
     for rel_id in sorted(relations, key=int):
@@ -41,9 +41,7 @@ def main(paths):
         outer = [ways[i] for i, role in members if i in ways and role in ("outer", "outline", "")]
         inner = [ways[i] for i, role in members if i in ways and role == "inner"]
         added += relation_buildings(int(rel_id), tags, outer, inner, parts)
-    data["buildings"] = kept + added
-    data["count"] = len(data["buildings"])
-    path.write_text(json.dumps(data, separators=(",", ":")))
+    save_buildings(kept + added, path)
     print(f"kept {len(kept)}, added {len(added)} from {len(relations)} relations")
 
 

@@ -314,42 +314,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
     group.add(pgPoleInst, pgArmInst, pgGlobeInst);
   }
 
-  // 2d. North Beach & Union Square Sidewalk Cafe Umbrellas (3 instanced draw calls)
-  if (cafeUmbrellas.length > 0) {
-    const umbColors = [0xb83830, 0xf2ece0, 0x265e44, 0x4b382e, 0x23456b];
-    const umbConeInst = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(1.55, 0.72, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide }),
-      cafeUmbrellas.length
-    );
-    const umbPoleInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 2.35, 5), poleMat, cafeUmbrellas.length);
-    const umbTableInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.62, 0.62, 0.1, 10),
-      new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.6 }),
-      cafeUmbrellas.length
-    );
-    const uDummy = new THREE.Object3D();
-    const uCol = new THREE.Color();
-    cafeUmbrellas.forEach((u, i) => {
-      uDummy.rotation.set(0, 0, 0);
-      uDummy.scale.set(1, 1, 1);
-      uDummy.position.set(u.x, u.y + 2.65, u.z);
-      uDummy.updateMatrix();
-      umbConeInst.setMatrixAt(i, uDummy.matrix);
-      umbConeInst.setColorAt(i, uCol.setHex(umbColors[i % umbColors.length]));
-
-      uDummy.position.set(u.x, u.y + 1.18, u.z);
-      uDummy.updateMatrix();
-      umbPoleInst.setMatrixAt(i, uDummy.matrix);
-
-      uDummy.position.set(u.x, u.y + 0.78, u.z);
-      uDummy.updateMatrix();
-      umbTableInst.setMatrixAt(i, uDummy.matrix);
-    });
-    if (umbConeInst.instanceColor) umbConeInst.instanceColor.needsUpdate = true;
-    umbConeInst.castShadow = true;
-    group.add(umbConeInst, umbPoleInst, umbTableInst);
-  }
+  // Cafe umbrella spots are rendered by js/places.js as a single distance-culled InstancedMesh (`CafeSets`).
 
   // 3. Snap BART Embarcadero, Montgomery, Powell & Civic Center Station Curved-Glass Canopies to Market St
   const marketSegs = roads.filter((r) => (r.n || '').toLowerCase() === 'market street' && r.p?.length >= 2);
@@ -399,7 +364,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex = null
 
   mergeStatic(group);
 
-  return { group, intersectionCount: placedIntersections.length, obstacles };
+  return { group, intersectionCount: placedIntersections.length, obstacles, cafeSpots: cafeUmbrellas };
 }
 
 function createStationEntrance(labelText) {
