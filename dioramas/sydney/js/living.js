@@ -10,7 +10,7 @@ import { latLonToXZ } from './config.js';
 
 const isCalm = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-const GULL_FLOCKS = [
+export const GULL_FLOCKS = [
   { lat: -33.8612, lon: 151.2112, radius: 66, height: 34, count: 14 }, // Circular Quay / Sydney Cove
   { lat: -33.8565, lon: 151.2158, radius: 74, height: 42, count: 12 }, // Sydney Opera House / Bennelong Point
   { lat: -33.8582, lon: 151.2010, radius: 64, height: 38, count: 10 }, // Barangaroo Reserve

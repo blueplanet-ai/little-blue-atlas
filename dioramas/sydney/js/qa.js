@@ -196,6 +196,11 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
     }),
     setDebug: (v) => { debugGroup.visible = v; },
     getTrafficSnapshot: () => transit?.getTrafficSnapshot?.() || [],
+    getTrafficSinks: () => transit?.getTrafficSinks?.() || [],
+    getBridgeTrafficInfo: () => transit?.getBridgeTrafficInfo?.() || {},
+    getSignalStates: () => transit?.getSignalStates?.() || [],
+    getTrainState: () => transit?.getTrainState?.() || null,
+    getBoatState: () => transit?.getBoatState?.() || null,
     stepTraffic: (dt = 0.2) => { if (stepFrame) stepFrame(dt, false); },
     renderNow: (dt = 0.016, render = true) => { if (stepFrame) stepFrame(dt, render); else if (render) renderer.render(scene, camera); },
     captureDataURL: () => {

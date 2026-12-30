@@ -5,19 +5,35 @@ import { ROAD_LEVEL } from './streets.js';
 import { TUNNEL_MOUTHS } from './junctions.js';
 
 /**
- * Continuous LEFT-HAND Sydney street & bridge traffic network.
+ * Continuous LEFT-HAND Sydney street & bridge traffic network with 2-phase signalized intersections.
  * Cars follow mapped polylines from street to street, respect one-way streets (ow),
- * drive smoothly across the Harbour Bridge & Circular Quay Cahill Expressway decks,
- * and enter/leave only at the model's edges or walled tunnel portals (with smooth FADE).
+ * obey traffic lights and queue spacing, drive smoothly across the Harbour Bridge & Circular Quay
+ * Cahill Expressway decks, and enter/leave only at the model's edges or walled tunnel portals.
  */
 
 const FADE = 9; // metres over which a car fades in/out at a boundary or tunnel mouth
 const MAX_CARS = isLite ? 150 : 280;
-const nodeKey = ([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`;
+const GREEN = 13;
+const YELLOW = 3;
+const ALL_RED = 2;
+const HALF_CYCLE = GREEN + YELLOW + ALL_RED;
+const CYCLE = HALF_CYCLE * 2;
+const PULL = 2.4; // m/s^2
+const BRAKE = 3.4; // m/s^2
+const GAP = 3.2; // m between queued car centers beyond vehicle length
+const CAR_LEN = 4.2;
+const STOP_DIST = 6.5; // m back from intersection center
 
+const LENS = {
+  red: new THREE.Color(1.0, 0.14, 0.09),
+  yellow: new THREE.Color(1.0, 0.68, 0.08),
+  green: new THREE.Color(0.10, 0.95, 0.38),
+  off: new THREE.Color(0.03, 0.03, 0.03),
+};
+
+const nodeKey = ([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`;
 const isNearEdge = (x, z, hw, hd, pad = 32) =>
   Math.abs(x) >= hw - pad || Math.abs(z) >= hd - pad;
-
 const isNearTunnel = (x, z, pad = 28) =>
   TUNNEL_MOUTHS.some((m) => Math.hypot(x - m.at[0], z - m.at[1]) <= pad);
 
@@ -25,7 +41,7 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
   const edges = [];
   const nodes = new Map();
   const ensureNode = (key) => {
-    if (!nodes.has(key)) nodes.set(key, { out: [], all: [], pos: null });
+    if (!nodes.has(key)) nodes.set(key, { key, out: [], all: [], pos: null });
     return nodes.get(key);
   };
   const attach = (key, edge, dir, pos) => {
@@ -49,7 +65,7 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     const length = cum[cum.length - 1];
     if (length < 0.5) return null;
     const lane = laneOverride !== null ? laneOverride : (ow ? 0 : Math.max(1.3, Math.min(3.0, halfW * 0.42)));
-    const edge = { pts, cum, length, from, to, tier, bridge, ow: Boolean(ow), lane };
+    const edge = { pts, cum, length, from, to, tier, bridge, ow: Boolean(ow), lane, cars: [] };
     edges.push(edge);
     attach(from, edge, 1, pts[0]);
     if (!ow) attach(to, edge, -1, pts[pts.length - 1]);
@@ -106,8 +122,6 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     flush();
   }
 
-  // Dedicated continuous bridge/viaduct paths (Harbour Bridge 8 lanes + Cahill CQ viaduct)
-  // Link each bridge endpoint to the closest aligned street node within 24 m if not already joined
   const streetNodes = [...nodes.entries()].filter(([, n]) => n.pos && n.all.length > 0);
   for (const bp of bridgePaths) {
     const points = bp.points;
@@ -115,7 +129,6 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     const keys = [nodeKey([points[0].x, points[0].z]), nodeKey([points[last].x, points[last].z])];
     addEdge(points, keys[0], keys[1], bp.halfW || 2.0, bp.tier || 1, true, Boolean(bp.ow), bp.laneOverride ?? 0);
 
-    // Connect start (if entry needs incoming street) & end (if exit needs outgoing street)
     for (const [isStart, pt, adjPt, key] of [
       [true, points[0], points[1], keys[0]],
       [false, points[last], points[last - 1], keys[1]],
@@ -130,7 +143,6 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
       let bestScore = Infinity;
       for (const [nKey, nData] of streetNodes) {
         if (nKey === key) continue;
-        // For exit connectors, target node must have at least one outgoing arm
         if (!isStart && nData.out.length === 0) continue;
         const ox = nData.pos.x - pt.x;
         const oz = nData.pos.z - pt.z;
@@ -145,16 +157,12 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
         }
       }
       if (best) {
-        if (isStart) {
-          addEdge([best.pos, pt], best.nKey, key, 2.0, 1, true, true, 0);
-        } else {
-          addEdge([pt, best.pos], key, best.nKey, 2.0, 1, true, true, 0);
-        }
+        if (isStart) addEdge([best.pos, pt], best.nKey, key, 2.0, 1, true, true, 0);
+        else addEdge([pt, best.pos], key, best.nKey, 2.0, 1, true, true, 0);
       }
     }
   }
 
-  // Remove edge helper
   const removeEdge = (edge) => {
     const idx = edges.indexOf(edge);
     if (idx < 0) return;
@@ -167,27 +175,36 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     }
   };
 
-  // Prune short dangling stubs and iteratively trim interior dead-end trap sinks
-  // so cars never disappear in the middle of a surface street away from an edge or tunnel!
-  const isPortal = (node) => node?.pos && (isNearEdge(node.pos.x, node.pos.z, hw, hd, 32) || isNearTunnel(node.pos.x, node.pos.z, 28));
+  // Strictly tighter than (30 m - FADE) so fade-in and fade-out both stay within 30 m of a portal
+  const isPortal = (node) => Boolean(node?.pos && (isNearEdge(node.pos.x, node.pos.z, hw, hd, 19) || isNearTunnel(node.pos.x, node.pos.z, 19)));
 
-  for (let pass = 0; pass < 8; pass++) {
+  const canContinue = (edge, dir) => {
+    const nextNode = nodes.get(dir > 0 ? edge.to : edge.from);
+    if (!nextNode) return false;
+    if (isPortal(nextNode)) return true;
+    const [hx, hz] = heading(edge, dir > 0 ? edge.pts.length - 2 : 0, dir);
+    for (const arm of nextNode.out) {
+      if (arm.edge === edge) continue;
+      const [nx, nz] = heading(arm.edge, arm.dir > 0 ? 0 : arm.edge.pts.length - 2, arm.dir);
+      if (hx * nx + hz * nz > -0.25) return true;
+    }
+    return false;
+  };
+
+  for (let pass = 0; pass < 60; pass++) {
     const toDrop = [];
     for (const e of edges) {
-      if (e.bridge) continue;
       const nf = nodes.get(e.from);
       const nt = nodes.get(e.to);
       if (e.length < FADE * 2 && nf.all.length <= 1 && nt.all.length <= 1) {
         toDrop.push(e);
         continue;
       }
-      // Interior one-way sink that isn't at edge or tunnel -> drop so traffic never terminates there
-      if (e.ow && nt.out.length === 0 && !isPortal(nt)) {
+      if (e.ow && !canContinue(e, 1)) {
         toDrop.push(e);
         continue;
       }
-      // Interior disconnected dead-end stub (two-way or one-way)
-      if (!e.ow && nf.all.length === 1 && !isPortal(nf) && nt.all.length === 1 && !isPortal(nt)) {
+      if (!e.ow && (!canContinue(e, 1) || !canContinue(e, -1))) {
         toDrop.push(e);
       }
     }
@@ -195,7 +212,7 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     for (const e of toDrop) removeEdge(e);
   }
 
-  return { edges, nodes, isPortal };
+  return { edges, nodes, isPortal, canContinue };
 }
 
 const heading = (edge, i, dir) => {
@@ -204,8 +221,18 @@ const heading = (edge, i, dir) => {
   return [((b.x - a.x) / len) * dir, ((b.z - a.z) / len) * dir];
 };
 
+function signalState(phaseOffset, clock) {
+  const t = ((clock + phaseOffset) % CYCLE + CYCLE) % CYCLE;
+  if (t < GREEN) return ['green', 'red'];
+  if (t < GREEN + YELLOW) return ['yellow', 'red'];
+  if (t < HALF_CYCLE) return ['red', 'red'];
+  if (t < HALF_CYCLE + GREEN) return ['red', 'green'];
+  if (t < HALF_CYCLE + GREEN + YELLOW) return ['red', 'yellow'];
+  return ['red', 'red'];
+}
+
 export function buildTraffic(options) {
-  const { edges, nodes, isPortal } = createNetwork(options);
+  const { edges, nodes, isPortal, canContinue } = createNetwork(options);
   const main = edges.filter((e) => e.tier <= 2);
   if (!main.length) return null;
 
@@ -215,12 +242,118 @@ export function buildTraffic(options) {
     return seed / 2147483647;
   };
 
+  // --- Signalized surface intersections (CBD, Circular Quay, Pyrmont, North Sydney) ---
+  const signals = new Map(); // nodeKey -> { node, axis, phase, poles: [], lensIdx: [] }
+  const signalList = [];
+  for (const [k, node] of nodes.entries()) {
+    if (signalList.length >= (isLite ? 38 : 68)) break;
+    if (!node.pos || isPortal(node) || node.all.length < 3) continue;
+    if (node.all.some((a) => a.edge.bridge)) continue;
+    const major = node.all.filter((a) => a.edge.tier <= 2);
+    if (major.length < 2) continue;
+    // Check two roughly orthogonal arms
+    const armDirs = node.all.map((a) => heading(a.edge, a.dir > 0 ? 0 : a.edge.pts.length - 2, a.dir));
+    const ax = armDirs[0];
+    let hasOrtho = false;
+    for (let i = 1; i < armDirs.length; i++) {
+      if (Math.abs(ax[0] * armDirs[i][0] + ax[1] * armDirs[i][1]) < 0.45) {
+        hasOrtho = true;
+        break;
+      }
+    }
+    if (!hasOrtho) continue;
+    // Keep minimum 48 m spacing between signalized intersections
+    if (signalList.some((s) => Math.hypot(s.x - node.pos.x, s.z - node.pos.z) < 48)) continue;
+
+    const sig = {
+      key: k,
+      x: node.pos.x,
+      y: node.pos.y,
+      z: node.pos.z,
+      ax: ax[0],
+      az: ax[1],
+      phase: Math.abs(Math.sin(node.pos.x * 0.071 + node.pos.z * 0.043)) * CYCLE,
+      state: ['green', 'red'],
+    };
+    signals.set(k, sig);
+    signalList.push(sig);
+  }
+
+  // Helper: which signal axis (0 or 1) governs an incoming edge arriving at `node`
+  const armAxis = (sig, edge, dir) => {
+    const [hx, hz] = heading(edge, dir > 0 ? edge.pts.length - 2 : 0, dir);
+    const cos0 = Math.abs(hx * sig.ax + hz * sig.az);
+    return cos0 >= 0.65 ? 0 : 1;
+  };
+
+  // Build instanced signal poles + red/yellow/green lenses (2 diagonal corners per junction)
+  const poleGeos = [];
+  const lensMeta = []; // { sig, axis, color, x, y, z, yaw }
+  const dummy = new THREE.Object3D();
+  let poleCount = 0;
+  for (const sig of signalList) {
+    const px = -sig.az;
+    const pz = sig.ax;
+    for (const side of [-1, 1]) {
+      const cx = sig.x + (sig.ax * 5.8 + px * 5.8) * side;
+      const cz = sig.z + (sig.az * 5.8 + pz * 5.8) * side;
+      const yaw = Math.atan2(sig.ax, sig.az);
+      poleGeos.push({ cx, cy: sig.y, cz, yaw, side });
+      const axis = side > 0 ? 0 : 1;
+      // Red top, yellow middle, green bottom on the gantry head
+      lensMeta.push({ sig, axis, color: 'red', x: cx, y: sig.y + 5.75, z: cz, yaw });
+      lensMeta.push({ sig, axis, color: 'yellow', x: cx, y: sig.y + 5.42, z: cz, yaw });
+      lensMeta.push({ sig, axis, color: 'green', x: cx, y: sig.y + 5.09, z: cz, yaw });
+      poleCount++;
+    }
+  }
+
+  const extraMeshes = [];
+  let lensInst = null;
+  if (poleCount > 0) {
+    const postGeo = new THREE.CylinderGeometry(0.14, 0.18, 6.2, 5).translate(0, 3.1, 0);
+    const boxGeo = new THREE.BoxGeometry(0.46, 1.15, 0.46).translate(0, 5.42, 0);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x262c32, roughness: 0.65, metalness: 0.45 });
+    const postInst = new THREE.InstancedMesh(postGeo, poleMat, poleCount);
+    const headInst = new THREE.InstancedMesh(boxGeo, poleMat, poleCount);
+    poleGeos.forEach((p, idx) => {
+      dummy.position.set(p.cx, p.cy - 0.1, p.cz);
+      dummy.rotation.set(0, p.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(idx, dummy.matrix);
+      headInst.setMatrixAt(idx, dummy.matrix);
+    });
+    postInst.name = 'TrafficSignalPoles';
+    headInst.name = 'TrafficSignalHeads';
+    postInst.instanceMatrix.needsUpdate = true;
+    headInst.instanceMatrix.needsUpdate = true;
+    postInst.frustumCulled = false;
+    headInst.frustumCulled = false;
+
+    const lensGeo = new THREE.SphereGeometry(0.19, 6, 5);
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    lensInst = new THREE.InstancedMesh(lensGeo, lensMat, lensMeta.length);
+    lensInst.name = 'TrafficSignalLenses';
+    lensMeta.forEach((lm, idx) => {
+      dummy.position.set(lm.x, lm.y, lm.z);
+      dummy.rotation.set(0, lm.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      lensInst.setMatrixAt(idx, dummy.matrix);
+      lensInst.setColorAt(idx, LENS[lm.sig.state[lm.axis] === lm.color ? lm.color : 'off']);
+    });
+    lensInst.instanceMatrix.needsUpdate = true;
+    if (lensInst.instanceColor) lensInst.instanceColor.needsUpdate = true;
+    lensInst.frustumCulled = false;
+    extraMeshes.push(postInst, headInst, lensInst);
+  }
+
   /** Pick the next street at a junction, strictly obeying one-way (node.out) and avoiding U-turns. */
   const pickNext = (edge, dir) => {
     const [hx, hz] = heading(edge, dir > 0 ? edge.pts.length - 2 : 0, dir);
     const nextNode = nodes.get(dir > 0 ? edge.to : edge.from);
     if (!nextNode) return null;
-    // If we reached an edge or tunnel portal with no forward street, exit cleanly
     const choices = [];
     for (const arm of nextNode.out) {
       if (arm.edge === edge) continue;
@@ -236,7 +369,6 @@ export function buildTraffic(options) {
     return choices[choices.length - 1].arm;
   };
 
-  // Valid entry portals: ONLY edges of the model or mapped TUNNEL_MOUTHS with outgoing tier <= 2 streets!
   const entries = [];
   for (const node of nodes.values()) {
     if (!isPortal(node)) continue;
@@ -263,12 +395,20 @@ export function buildTraffic(options) {
   };
 
   const cars = [];
+  const detachCar = (car) => {
+    if (!car.edge) return;
+    const idx = car.edge.cars.indexOf(car);
+    if (idx >= 0) car.edge.cars.splice(idx, 1);
+  };
   const place = (car, edge, dir, s, fresh = false) => {
+    detachCar(car);
     Object.assign(car, {
       edge,
       dir,
       s,
       lane: edge.lane,
+      speedNow: edge.bridge ? car.speed * 1.25 : car.speed * 0.7,
+      waited: 0,
       turn: null,
       fresh,
       next: pickNext(edge, dir),
@@ -279,14 +419,14 @@ export function buildTraffic(options) {
       lastHz: 1,
       lastScale: 0,
     });
+    edge.cars.push(car);
   };
   const addCar = (edge, dir, s) => {
-    const car = { speed: 10.0 + (cars.length % 5) * 1.8 };
+    const car = { position: new THREE.Vector3(), speed: 10.0 + (cars.length % 5) * 1.8, edge: null };
     place(car, edge, dir, s, false);
     cars.push(car);
   };
 
-  // Seed Harbour Bridge & Cahill viaduct lanes immediately so the opening view is lively
   const bridgeEdges = main.filter((e) => e.bridge && e.length > 60);
   for (const e of bridgeEdges) {
     const count = Math.min(10, Math.max(2, Math.floor(e.length / 110)));
@@ -295,7 +435,6 @@ export function buildTraffic(options) {
     }
   }
 
-  // Distribute remaining cars across main arterial & secondary streets
   const surfaceMain = main.filter((e) => !e.bridge);
   const total = surfaceMain.reduce((sum, e) => sum + e.length, 0) || 1;
   const wanted = Math.max(0, Math.min(MAX_CARS, Math.round(total / 75) + cars.length) - cars.length);
@@ -330,8 +469,8 @@ export function buildTraffic(options) {
   );
   const lights = new THREE.InstancedMesh(lightGeo, lightMat, cars.length);
   body.castShadow = false;
-  const parts = [body, cabin, lights];
-  for (const part of parts) part.frustumCulled = false;
+  const carParts = [body, cabin, lights];
+  for (const part of carParts) part.frustumCulled = false;
 
   const palette = [0xf2f4f7, 0x38424d, 0x76808a, 0x242a32, 0xa8322c, 0x2a5f8c, 0xc9c2b6, 0x456b52];
   const tint = new THREE.Color();
@@ -344,29 +483,82 @@ export function buildTraffic(options) {
     return i;
   };
 
-  const dummy = new THREE.Object3D();
+  let clock = 0;
+  let lastSignalTick = -1;
+  const updateSignals = (dt) => {
+    clock += dt;
+    const tick = Math.floor(clock * 4);
+    if (tick === lastSignalTick) return;
+    lastSignalTick = tick;
+    for (const sig of signalList) sig.state = signalState(sig.phase, clock);
+    if (lensInst) {
+      lensMeta.forEach((lm, idx) => {
+        lensInst.setColorAt(idx, LENS[lm.sig.state[lm.axis] === lm.color ? lm.color : 'off']);
+      });
+      if (lensInst.instanceColor) lensInst.instanceColor.needsUpdate = true;
+    }
+  };
+
   const drive = (car, dt) => {
     let step = 0;
     if (dt > 0) {
+      const clampedDt = Math.min(dt, 0.25);
+      const cruise = car.edge.bridge ? car.speed * 1.35 : car.speed;
       const [hx, hz] = heading(car.edge, segmentAt(car.edge, car.s), car.dir);
       const lined = car.turn ? Math.max(0, hx * car.turn[0] + hz * car.turn[1]) : 1;
-      const spd = car.edge.bridge ? car.speed * 1.35 : car.speed;
-      step = Math.min(dt, 0.25) * spd * (0.4 + 0.6 * lined);
+      let targetSpd = cruise * (0.4 + 0.6 * lined);
+
+      // Signalized stop line check on surface intersections
+      const distToEnd = car.dir > 0 ? car.edge.length - car.s : car.s;
+      if (!car.edge.bridge && car.next && car.waited < 45) {
+        const nextKey = car.dir > 0 ? car.edge.to : car.edge.from;
+        const sig = signals.get(nextKey);
+        if (sig) {
+          const light = sig.state[armAxis(sig, car.edge, car.dir)];
+          if (light !== 'green' && distToEnd > STOP_DIST - 1.5 && distToEnd < 24) {
+            targetSpd = Math.min(targetSpd, Math.max(0, (distToEnd - STOP_DIST) * 0.75));
+          }
+        }
+      }
+
+      // Queue spacing behind the closest car ahead on the same edge & direction
+      const peers = car.edge.cars;
+      let minAhead = Infinity;
+      for (let p = 0; p < peers.length; p++) {
+        const other = peers[p];
+        if (other === car || other.dir !== car.dir) continue;
+        const gap = car.dir > 0 ? other.s - car.s : car.s - other.s;
+        if (gap > 0 && gap < minAhead) minAhead = gap;
+      }
+      if (minAhead < 18) {
+        const clear = minAhead - (CAR_LEN + GAP);
+        if (clear <= 0.2) targetSpd = 0;
+        else targetSpd = Math.min(targetSpd, clear * 0.9);
+      }
+
+      if (car.speedNow < targetSpd) car.speedNow = Math.min(targetSpd, car.speedNow + PULL * clampedDt);
+      else car.speedNow = Math.max(targetSpd, car.speedNow - BRAKE * clampedDt);
+      if (car.speedNow < 0.35 && car.waited < 48) car.waited += clampedDt;
+      else car.waited = Math.max(0, car.waited - clampedDt * 2);
+
+      step = clampedDt * car.speedNow;
       car.s += step * car.dir;
       for (let hop = 0; hop < 4; hop++) {
         const over = car.dir > 0 ? car.s - car.edge.length : -car.s;
         if (over <= 0) break;
         if (car.next) {
           const { edge, dir } = car.next;
+          detachCar(car);
           Object.assign(car, {
             edge,
             dir,
             s: dir > 0 ? Math.min(edge.length - 0.01, over) : Math.max(0.01, edge.length - over),
             next: pickNext(edge, dir),
             fresh: false,
+            waited: 0,
           });
+          edge.cars.push(car);
         } else {
-          // Exited cleanly at edge or tunnel mouth -> respawn faded at another entry portal
           const pick = pickEntry();
           place(car, pick.edge, pick.dir, pick.dir > 0 ? 0.01 : pick.edge.length - 0.01, true);
           break;
@@ -381,7 +573,7 @@ export function buildTraffic(options) {
     const aim = heading(edge, i, dir);
     if (!car.turn) {
       car.turn = aim;
-    } else {
+    } else if (step > 0.001) {
       const blend = 1 - Math.exp(-step / 4.2);
       const x = car.turn[0] + (aim[0] - car.turn[0]) * blend;
       const z = car.turn[1] + (aim[1] - car.turn[1]) * blend;
@@ -409,6 +601,7 @@ export function buildTraffic(options) {
     dummy.rotation.set(pitch, Math.atan2(tx, tz), 0, 'YXZ');
     dummy.scale.setScalar(size);
     dummy.updateMatrix();
+    car.position.copy(dummy.position); // for the sound
 
     car.lastX = cx;
     car.lastY = cy;
@@ -423,32 +616,63 @@ export function buildTraffic(options) {
   };
 
   function update(dt, playing) {
+    if (playing) updateSignals(Math.min(dt, 0.25));
     cars.forEach((car, i) => {
       const matrix = drive(car, playing ? dt : 0);
-      for (const part of parts) part.setMatrixAt(i, matrix);
+      for (const part of carParts) part.setMatrixAt(i, matrix);
     });
-    for (const part of parts) part.instanceMatrix.needsUpdate = true;
+    for (const part of carParts) part.instanceMatrix.needsUpdate = true;
   }
 
   function getSnapshot() {
-    return cars.map((c) => ({
-      x: c.lastX,
-      y: c.lastY,
-      z: c.lastZ,
-      mx: c.lastMx,
-      mz: c.lastMz,
-      lane: c.lastLane,
-      hx: c.lastHx,
-      hz: c.lastHz,
-      scale: c.lastScale,
-      ow: c.edge.ow,
-      dir: c.dir,
-      bridge: c.edge.bridge,
-      fresh: c.fresh,
-      hasNext: Boolean(c.next),
-    }));
+    return cars.map((c) => {
+      const endNode = nodes.get(c.dir > 0 ? c.edge.to : c.edge.from);
+      return {
+        x: c.lastX,
+        y: c.lastY,
+        z: c.lastZ,
+        mx: c.lastMx,
+        mz: c.lastMz,
+        endX: endNode?.pos?.x ?? c.lastX,
+        endZ: endNode?.pos?.z ?? c.lastZ,
+        lane: c.lastLane,
+        hx: c.lastHx,
+        hz: c.lastHz,
+        scale: c.lastScale,
+        ow: c.edge.ow,
+        dir: c.dir,
+        bridge: c.edge.bridge,
+        fresh: c.fresh,
+        hasNext: Boolean(c.next),
+      };
+    });
+  }
+
+  function getInteriorSinks() {
+    const sinks = [];
+    for (const e of edges) {
+      if (!canContinue(e, 1)) {
+        const n = nodes.get(e.to);
+        sinks.push({ dir: 1, bridge: e.bridge, ow: e.ow, x: n?.pos?.x ?? 0, z: n?.pos?.z ?? 0 });
+      }
+      if (!e.ow && !canContinue(e, -1)) {
+        const n = nodes.get(e.from);
+        sinks.push({ dir: -1, bridge: e.bridge, ow: e.ow, x: n?.pos?.x ?? 0, z: n?.pos?.z ?? 0 });
+      }
+    }
+    return sinks;
   }
 
   update(0, false);
-  return { meshes: parts, lightMat, update, cars, getSnapshot };
+  return {
+    meshes: [...carParts, ...extraMeshes],
+    lightMat,
+    update,
+    cars,
+    getSnapshot,
+    getInteriorSinks,
+    bridgeEdgeCount: bridgeEdges.length,
+    signalCount: signalList.length,
+    getSignalStates: () => signalList.map((s) => ({ x: s.x, z: s.z, state: s.state })),
+  };
 }

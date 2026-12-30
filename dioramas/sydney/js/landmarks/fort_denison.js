@@ -30,7 +30,7 @@ export function buildFortDenison(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 22, span: 65, baseBoost: 1.2, topKeep: 0.35 });
   const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x8f744c, roughness: 0.92 });
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4147, roughness: 0.82 });
+  const slateMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x3b4147, roughness: 0.82 });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.55, metalness: 0.7 });
   const foliageMat = new THREE.MeshStandardMaterial({ color: 0x3a6e38, roughness: 0.86 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b5642, roughness: 0.94 });

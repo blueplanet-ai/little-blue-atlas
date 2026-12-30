@@ -28,11 +28,11 @@ export function buildTheRocks(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 18, span: 95, baseBoost: 1.15, topKeep: 0.32 });
 
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4147, roughness: 0.82 });
+  const slateMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x3b4147, roughness: 0.82 });
   const awningMat = new THREE.MeshStandardMaterial({ color: 0x2f3b44, roughness: 0.65, metalness: 0.28 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.42, metalness: 0.45 });
   const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x454e57, roughness: 0.55, metalness: 0.48 });
-  const apronMat = new THREE.MeshStandardMaterial({ color: 0xbcb8af, roughness: 0.88 });
+  const apronMat = new THREE.MeshStandardMaterial({ name: 'TheRocksApron', color: 0xbcb8af, roughness: 0.88 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x243b4f,
     emissive: new THREE.Color(0xffd28e),
@@ -80,13 +80,13 @@ export function buildTheRocks(getElevation) {
     csGroup.add(body);
 
     const roof = new THREE.Mesh(gableGeo, slateMat);
-    roof.position.set(0, h, bz);
+    roof.position.set(0, h + 0.1, bz);
     csGroup.add(roof);
 
     // Waterfront arched-feel dining colonnade & upper warehouse windows on both faces
-    const lowWin = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.3, 2.7, bayL * 0.62), warmWinMat);
+    const lowWin = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.56, 2.7, bayL * 0.62), warmWinMat);
     lowWin.position.set(0, 2.1, bz);
-    const upWin = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.25, 2.0, bayL * 0.44), warmWinMat);
+    const upWin = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.48, 2.0, bayL * 0.44), warmWinMat);
     upWin.position.set(0, 6.8, bz);
     csGroup.add(lowWin, upWin);
 
@@ -109,7 +109,7 @@ export function buildTheRocks(getElevation) {
   // Concrete cruise wharf apron extending solidly down to seabed (-2.5 m)
   const apronH = optDeckY + 2.5;
   const apron = new THREE.Mesh(new THREE.BoxGeometry(36, apronH, 160), apronMat);
-  apron.position.set(2, -apronH * 0.5 + 0.3, 0);
+  apron.position.set(2, -apronH * 0.5 + 0.25, 0);
   apron.receiveShadow = true;
   optGroup.add(apron);
 
@@ -120,7 +120,7 @@ export function buildTheRocks(getElevation) {
 
   // Horizontal structural floor spandrel bands & window mullions so facade reads crisply day & night
   for (const sy of [3.8, 7.6, 10.6]) {
-    const spandrel = new THREE.Mesh(new THREE.BoxGeometry(21.7, 0.55, 141.0), steelMat);
+    const spandrel = new THREE.Mesh(new THREE.BoxGeometry(22.0, 0.55, 141.4), steelMat);
     spandrel.position.set(-2.5, sy, 0);
     optGroup.add(spandrel);
   }
@@ -131,7 +131,7 @@ export function buildTheRocks(getElevation) {
   roof.castShadow = true;
   optGroup.add(roof);
   const terraceRail = new THREE.Mesh(new THREE.BoxGeometry(27.8, 0.7, 147.2), darkSteelMat);
-  terraceRail.position.set(-0.5, 12.2, 0);
+  terraceRail.position.set(-0.5, 12.35, 0);
   optGroup.add(terraceRail);
 
   for (let z = -66; z <= 66; z += 16.5) {
@@ -140,7 +140,7 @@ export function buildTheRocks(getElevation) {
     const colW = new THREE.Mesh(new THREE.BoxGeometry(0.9, 11.8, 0.9), darkSteelMat);
     colW.position.set(-13.2, 5.9, z);
     const mullionE = new THREE.Mesh(new THREE.BoxGeometry(0.4, 10.6, 0.4), darkSteelMat);
-    mullionE.position.set(8.2, 5.5, z + 8.25);
+    mullionE.position.set(8.35, 5.5, z + 8.25);
     optGroup.add(colE, colW, mullionE);
   }
 
@@ -150,7 +150,7 @@ export function buildTheRocks(getElevation) {
     tower.position.set(12.2, 5.2, gz);
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(10.0, 2.8, 4.6), steelMat);
     bridge.position.set(15.2, 8.6, gz);
-    const gangGlass = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.3, 4.8), warmWinMat);
+    const gangGlass = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.3, 5.0), warmWinMat);
     gangGlass.position.set(15.2, 8.6, gz);
     const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.6, 8.0, 0.6), darkSteelMat);
     leg1.position.set(18.5, 4.0, gz - 1.8);

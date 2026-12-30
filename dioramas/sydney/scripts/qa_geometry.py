@@ -196,6 +196,7 @@ def run_qa():
     js_files = sorted(glob.glob(os.path.join(ROOT, "js", "*.js")) + glob.glob(os.path.join(ROOT, "js", "landmarks", "*.js")))
     exports = {}
     contents = {}
+    js_files += sorted(glob.glob(os.path.join(ROOT, "..", "shared", "*.js")))
     for p in js_files:
         rel = os.path.relpath(p, os.path.join(ROOT, "js")).replace("\\", "/")
         txt = open(p, encoding="utf-8").read()
@@ -289,7 +290,8 @@ def run_qa():
         r"48\.8|37\.7|-122\.)",
         re.IGNORECASE,
     )
-    check_files = js_files + [os.path.join(ROOT, "index.html"), os.path.join(ROOT, "styles.css")]
+    # shared/ serves every city, so it names them
+    check_files = [p for p in js_files if os.sep + "shared" + os.sep not in p] + [os.path.join(ROOT, "index.html"), os.path.join(ROOT, "styles.css")]
     for fp in check_files:
         for lineno, line in enumerate(open(fp, encoding="utf-8"), 1):
             if forbidden.search(line):
@@ -429,12 +431,42 @@ def run_qa():
         if outside_parts > 0:
             failures.append(f"{outside_parts} Opera House building parts lie > 5 m outside OPERA_PODIUM_RING")
 
+    # 12. Verify RBG / park pond tree filtering is wired end-to-end
+    main_txt = contents.get("main.js", "")
+    env_txt = contents.get("environment.js", "")
+    if "basins: terrainData.basins" not in main_txt or "isInBasin" not in env_txt or "moveOutOfBasin" not in env_txt:
+        failures.append("Pond tree filtering (terrainData.basins -> environment.js isInBasin/moveOutOfBasin) not wired")
+    basins = terrain.get("basins") or []
+    with open(os.path.join(ROOT, "data", "osm_parks.json"), encoding="utf-8") as fh:
+        all_trees = json.load(fh).get("trees") or []
+    raw_pond_trees = 0
+    for t in all_trees:
+        tx, tz = t[0], t[1]
+        for bs in basins:
+            outer = bs.get("o") or []
+            if len(outer) >= 3 and point_in_poly(tx, tz, outer):
+                if not any(len(h) >= 3 and point_in_poly(tx, tz, h) for h in (bs.get("i") or [])):
+                    raw_pond_trees += 1
+                    break
+
+    # 13. Verify traffic.js prunes all directed sinks (including two-way dead ends) & TUNNEL_MOUTHS bounds
+    tr_txt = contents.get("traffic.js", "")
+    jn_txt = contents.get("junctions.js", "")
+    if "canContinue" not in tr_txt or "if (e.bridge) continue;" in tr_txt or "(!canContinue(e, 1) || !canContinue(e, -1))" not in tr_txt:
+        failures.append("traffic.js missing full directed-sink pruner (canContinue on one-way, two-way, and bridges)")
+    tm_coords = [(float(m.group(1)), float(m.group(2))) for m in re.finditer(r"at:\s*\[\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\]", jn_txt)]
+    bad_tunnels = [(x, z) for x, z in tm_coords if abs(x) > max_x or abs(z) > max_z]
+    if len(tm_coords) < 15 or bad_tunnels:
+        failures.append(f"TUNNEL_MOUTHS invalid count={len(tm_coords)} out_of_bounds={bad_tunnels}")
+
     print("=== Sydney Harbour Diorama Spatial & Code QA Report ===")
     print(f"JS Modules Checked          : {len(js_files)}")
     print(f"Buildings in JSON           : {len(buildings)} (slab overhangs: {slab_overhangs})")
     print(f"CBD Street Samples          : {major_samples} (building hits: {major_hits}, {hit_ratio:.2f}%)")
     print(f"Water Loops Checked         : {len(loops_to_check)}")
     print(f"Garden Paths Checked        : {len(paths)} (wet points: {wet_paths})")
+    print(f"Park Basins / Raw Pond Trees: {len(basins)} basins / {raw_pond_trees} raw OSM trees filtered at runtime")
+    print(f"Tunnel Mouths               : {len(tm_coords)} valid portals (directed-sink pruner OK)")
     if n_spine and s_ctr:
         print(f"Bridge Joins (N/S gap)      : {n_gap:.2f} m / {s_gap:.2f} m (max rail grade {max_rail_grade:.4f})")
     if len(op_ring) >= 20:

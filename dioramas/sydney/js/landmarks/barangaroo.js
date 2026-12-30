@@ -294,7 +294,7 @@ export function buildBarangaroo(getElevation) {
 
   function update(elapsed, nightFactor) {
     crownUplight.uUplightTime.value = elapsed;
-    glassMat.emissiveIntensity = nightFactor * 0.85;
+    glassMat.emissiveIntensity = nightFactor * 0.42;
     finMat.emissiveIntensity = nightFactor * (activeTheme === 'vivid' ? 0.42 : 0.08);
     void gY;
   }

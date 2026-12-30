@@ -30,7 +30,7 @@ export function buildStMarys(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 75, span: 108, baseBoost: 1.25, topKeep: 0.35 });
 
-  const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0x4b6a64, roughness: 0.65, metalness: 0.35 });
+  const copperRoofMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x4b6a64, roughness: 0.65, metalness: 0.35 });
   const portalMat = new THREE.MeshStandardMaterial({ color: 0x2a231c, roughness: 0.92 });
   const roseMat = new THREE.MeshStandardMaterial({
     color: 0x483862,
@@ -48,9 +48,9 @@ export function buildStMarys(getElevation) {
   nave.receiveShadow = true;
   staticGroup.add(nave);
 
-  // Side aisles
-  for (const sx of [-15.8, 15.8]) {
-    const aisle = new THREE.Mesh(new THREE.BoxGeometry(7.6, 13.5, 92.0), stoneMat);
+  // Side aisles (tucked cleanly inside nave wall so inner faces never share a plane)
+  for (const sx of [-15.2, 15.2]) {
+    const aisle = new THREE.Mesh(new THREE.BoxGeometry(7.8, 13.5, 92.0), stoneMat);
     aisle.position.set(sx, 6.75, 0);
     aisle.castShadow = true;
     staticGroup.add(aisle);
@@ -65,12 +65,12 @@ export function buildStMarys(getElevation) {
   const naveRoofGeo = new THREE.ExtrudeGeometry(naveRoofShape, { depth: 108.0, bevelEnabled: false });
   naveRoofGeo.translate(0, 0, -54.0);
   const naveRoof = new THREE.Mesh(naveRoofGeo, copperRoofMat);
-  naveRoof.position.y = 23.8;
+  naveRoof.position.y = 24.1;
   staticGroup.add(naveRoof);
 
-  // Transepts (east-west arms crossing near z = -10)
-  const transept = new THREE.Mesh(new THREE.BoxGeometry(58.0, 23.5, 19.5), stoneMat);
-  transept.position.set(0, 11.75, -10.0);
+  // Transepts (east-west arms crossing near z = -10, stepped cleanly below nave roof/walls)
+  const transept = new THREE.Mesh(new THREE.BoxGeometry(58.0, 23.1, 19.5), stoneMat);
+  transept.position.set(0, 11.55, -10.0);
   transept.castShadow = true;
   staticGroup.add(transept);
   const trRoofShape = new THREE.Shape();
@@ -82,7 +82,7 @@ export function buildStMarys(getElevation) {
   trRoofGeo.translate(0, 0, -29.5);
   trRoofGeo.rotateY(Math.PI / 2);
   const trRoof = new THREE.Mesh(trRoofGeo, copperRoofMat);
-  trRoof.position.set(0, 23.4, -10.0);
+  trRoof.position.set(0, 23.3, -10.0);
   staticGroup.add(trRoof);
 
   // Central crossing tower (46.3 m high)
@@ -96,23 +96,23 @@ export function buildStMarys(getElevation) {
     staticGroup.add(pinn);
   }
 
-  // Twin iconic 74.6 m spires at the SOUTH end (+Z)!
+  // Twin iconic 74.6 m spires at the SOUTH end (+Z), proud of nave south face to avoid coplanar overlap!
   for (const sx of [-11.5, 11.5]) {
     const tower = new THREE.Mesh(new THREE.BoxGeometry(10.8, 41.5, 10.8), stoneMat);
-    tower.position.set(sx, 20.75, 49.0);
+    tower.position.set(sx, 20.75, 49.6);
     tower.castShadow = true;
     tower.receiveShadow = true;
     staticGroup.add(tower);
 
     // Tall octagonal sandstone Gothic spire reaching 74.6 m!
     const spire = new THREE.Mesh(new THREE.ConeGeometry(5.2, 33.1, 8), stoneMat);
-    spire.position.set(sx, 41.5 + 16.55, 49.0);
+    spire.position.set(sx, 41.5 + 16.55, 49.6);
     spire.castShadow = true;
     staticGroup.add(spire);
   }
 
-  // Three extruded pointed Gothic arch southern entrance portals (+Z facade: center on nave z=53.5, outer pair on tower faces z=54.45)
-  for (const [px, pz] of [[-11.5, 54.45], [0, 53.5], [11.5, 54.45]]) {
+  // Three extruded pointed Gothic arch southern entrance portals (+Z facade, offset proudly clear of wall planes)
+  for (const [px, pz] of [[-11.5, 55.3], [0, 53.95], [11.5, 55.3]]) {
     const ph = px === 0 ? 10.6 : 8.2;
     const pw = px === 0 ? 5.6 : 3.8;
     const springY = ph * 0.56;
@@ -123,8 +123,8 @@ export function buildStMarys(getElevation) {
     pShape.quadraticCurveTo(pw * 0.48, ph * 0.86, pw * 0.5, springY);
     pShape.lineTo(pw * 0.5, 0);
     pShape.closePath();
-    const pGeo = new THREE.ExtrudeGeometry(pShape, { depth: 1.6, bevelEnabled: false, curveSegments: 8 });
-    pGeo.translate(0, 0, -0.8);
+    const pGeo = new THREE.ExtrudeGeometry(pShape, { depth: 1.5, bevelEnabled: false, curveSegments: 8 });
+    pGeo.translate(0, 0, -0.5);
     const portal = new THREE.Mesh(pGeo, portalMat);
     portal.position.set(px, 0, pz);
     staticGroup.add(portal);
@@ -138,7 +138,7 @@ export function buildStMarys(getElevation) {
     sShape.lineTo(ow, 0);
     sShape.closePath();
     sShape.holes.push(pShape);
-    const sGeo = new THREE.ExtrudeGeometry(sShape, { depth: 1.9, bevelEnabled: false, curveSegments: 8 });
+    const sGeo = new THREE.ExtrudeGeometry(sShape, { depth: 1.85, bevelEnabled: false, curveSegments: 8 });
     sGeo.translate(0, 0, -0.95);
     const surround = new THREE.Mesh(sGeo, stoneMat);
     surround.position.set(px, 0, pz);
@@ -173,19 +173,19 @@ export function buildStMarys(getElevation) {
   roseMat.emissive.setHex(0xffffff);
   roseMat.emissiveMap = roseTex;
 
-  const roseGeo = new THREE.CylinderGeometry(4.4, 4.4, 0.8, 16);
+  const roseGeo = new THREE.CylinderGeometry(4.4, 4.4, 0.85, 16);
   const sRose = new THREE.Mesh(roseGeo, roseMat);
   sRose.rotation.x = Math.PI / 2;
-  sRose.position.set(0, 18.8, 53.8);
+  sRose.position.set(0, 18.8, 54.05);
   const nRose = new THREE.Mesh(roseGeo, roseMat);
   nRose.rotation.x = Math.PI / 2;
-  nRose.position.set(0, 18.8, -53.8);
+  nRose.position.set(0, 18.8, -54.05);
   const eRose = new THREE.Mesh(roseGeo, roseMat);
   eRose.rotation.z = Math.PI / 2;
-  eRose.position.set(29.2, 16.5, -10.0);
+  eRose.position.set(29.55, 16.5, -10.0);
   const wRose = new THREE.Mesh(roseGeo, roseMat);
   wRose.rotation.z = Math.PI / 2;
-  wRose.position.set(-29.2, 16.5, -10.0);
+  wRose.position.set(-29.55, 16.5, -10.0);
   staticGroup.add(sRose, nRose, eRose, wRose);
 
   // Flying buttresses flanking both sides of the nave

@@ -25,12 +25,12 @@ export function buildCircularQuay(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 24, span: 55, baseBoost: 1.2, topKeep: 0.35 });
 
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbcb7ad, roughness: 0.88 });
+  const concreteMat = new THREE.MeshStandardMaterial({ name: 'CircularQuayWharves', color: 0xbcb7ad, roughness: 0.88 });
   const darkConcreteMat = new THREE.MeshStandardMaterial({ color: 0x76746e, roughness: 0.90 });
-  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.88 });
-  const ferryGreenMat = new THREE.MeshStandardMaterial({ color: 0x1e6b4a, roughness: 0.55, metalness: 0.15 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ name: 'CircularQuayAsphalt', color: 0x3b4046, roughness: 0.88 });
+  const ferryGreenMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x1e6b4a, roughness: 0.55, metalness: 0.15 });
   const creamMat = new THREE.MeshStandardMaterial({ color: 0xeee6d6, roughness: 0.65 });
-  const copperMat = new THREE.MeshStandardMaterial({ color: 0x5c8b79, roughness: 0.52, metalness: 0.45 });
+  const copperMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x5c8b79, roughness: 0.52, metalness: 0.45 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x263847,
     emissive: new THREE.Color(0xffd28a),
@@ -41,8 +41,30 @@ export function buildCircularQuay(getElevation) {
 
   const staticGroup = new THREE.Group();
 
-  // 1. Ferry Wharves 2..6 canopies seated cleanly above mapped concrete piers (y = WATER_LEVEL + 2.1 = 2.75)
+  // 1. Continuous Circular Quay foreshore promenade deck (y = WATER_LEVEL + 2.1 = 2.75 m)
   const deckY = WATER_LEVEL + 2.1;
+  const promShape = new THREE.Shape();
+  promShape.moveTo(-256, -164);
+  promShape.lineTo(-12, -178);
+  promShape.lineTo(-12, -236);
+  promShape.lineTo(-256, -236);
+  promShape.closePath();
+  const promGeo = new THREE.ExtrudeGeometry(promShape, { depth: 4.0, bevelEnabled: false });
+  promGeo.rotateX(-Math.PI / 2);
+  promGeo.translate(0, deckY - 4.0, 0);
+  const promMesh = new THREE.Mesh(promGeo, concreteMat);
+  promMesh.receiveShadow = true;
+  promMesh.castShadow = false;
+  staticGroup.add(promMesh);
+
+  // Coping strip along Circular Quay waterfront edge
+  const quayLen = Math.hypot(244, 14);
+  const quayCoping = new THREE.Mesh(new THREE.BoxGeometry(quayLen, 0.42, 1.3), darkConcreteMat);
+  quayCoping.position.set(-134, deckY + 0.08, 171);
+  quayCoping.rotation.y = -Math.atan2(14, 244);
+  staticGroup.add(quayCoping);
+
+  // Ferry Wharves 2..6 canopies seated on extended aprons overlapping solidly into the promenade
   const wharves = [
     { x: -41, z: 146, rotY: -0.05 },  // Wharf 2
     { x: -91, z: 139, rotY: -0.05 },  // Wharf 3
@@ -63,8 +85,9 @@ export function buildCircularQuay(getElevation) {
     wg.position.set(w.x, deckY, w.z);
     wg.rotation.y = w.rotY;
 
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.9, 54), concreteMat);
-    apron.position.set(0, -0.45, 2);
+    // Extended concrete apron reaching from pontoon (-25) all the way south into promenade (+48)
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(16.8, 3.6, 73), concreteMat);
+    apron.position.set(0, -1.8, 11.5);
     apron.receiveShadow = true;
     wg.add(apron);
 
@@ -73,7 +96,7 @@ export function buildCircularQuay(getElevation) {
     wall.position.set(0, 1.9, 4);
     wg.add(wall);
 
-    // Exact arched green barrel roof curving over the entire wharf!
+    // Exact arched green barrel roof curving over the entire wharf
     const roof = new THREE.Mesh(wharfRoofGeo, ferryGreenMat);
     roof.position.set(0, 3.8, 2);
     roof.castShadow = true;
@@ -92,8 +115,8 @@ export function buildCircularQuay(getElevation) {
     staticGroup.add(wg);
   }
 
-  // 2. Elevated Circular Quay Station + Cahill Expressway stacked directly above it!
-  // Exact alignment from OSM: (-407.0, 205.5) -> (5.9, 249.6)
+  // 2. Elevated Circular Quay Station + Cahill Expressway stacked directly above it
+  // Main viaduct from OSM: (-407.0, 205.5) -> (6.5, 253.0), then east ramp down to Botanic Garden road
   const pW = new THREE.Vector3(-407.0, 0, 205.5);
   const pE = new THREE.Vector3(6.5, 0, 253.0);
   const spanDir = new THREE.Vector3().subVectors(pE, pW);
@@ -106,26 +129,26 @@ export function buildCircularQuay(getElevation) {
   viaGroup.rotation.y = rotY;
   const gY = Math.max(2.6, getElevation(midPt.x, midPt.z));
 
-  // Long viaduct deck supporting rail tracks (y = 12.0 m) + raised Cahill Expressway (y = 18.2 m)
+  // Long viaduct deck supporting rail tracks (y = 11.8 m) + raised Cahill Expressway (y = 18.2 m)
   const railDeckY = gY + 9.2;
   const expyDeckY = gY + 15.6;
 
-  const railSlab = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 16, 1.4, 24), concreteMat);
-  railSlab.position.set(0, railDeckY - 0.7, 0);
+  const railSlab = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 20, 1.4, 24), concreteMat);
+  railSlab.position.set(2, railDeckY - 0.7, 0);
   railSlab.castShadow = true;
   railSlab.receiveShadow = true;
   viaGroup.add(railSlab);
 
-  const expySlab = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 22, 1.5, 22), asphaltMat);
-  expySlab.position.set(0, expyDeckY - 0.75, 0);
+  const expySlab = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 14, 1.5, 22), asphaltMat);
+  expySlab.position.set(-4, expyDeckY - 0.75, 0);
   expySlab.castShadow = true;
   expySlab.receiveShadow = true;
   viaGroup.add(expySlab);
 
-  // Side parapets on Cahill Expressway
+  // Side parapets on main Cahill Expressway span
   for (const sz of [-10.7, 10.7]) {
-    const para = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 22, 1.2, 0.8), concreteMat);
-    para.position.set(0, expyDeckY + 0.55, sz);
+    const para = new THREE.Mesh(new THREE.BoxGeometry(spanLen + 14, 1.2, 0.8), concreteMat);
+    para.position.set(-4, expyDeckY + 0.55, sz);
     viaGroup.add(para);
   }
 
@@ -140,7 +163,7 @@ export function buildCircularQuay(getElevation) {
   stBase.position.set(36, gY + (railDeckY - gY) * 0.5 - 0.5, 0);
   viaGroup.add(stBase);
 
-  // Supporting concrete columns along entire viaduct
+  // Supporting concrete columns along entire main viaduct
   for (let lx = -spanLen * 0.48; lx <= spanLen * 0.48; lx += 22) {
     for (const sz of [-8.8, 8.8]) {
       const col = new THREE.Mesh(new THREE.BoxGeometry(1.8, expyDeckY - gY + 1.0, 1.8), darkConcreteMat);
@@ -149,6 +172,65 @@ export function buildCircularQuay(getElevation) {
     }
   }
   staticGroup.add(viaGroup);
+
+  // East continuation of Cahill Expressway curving from (6.5, 253.0) onto the Botanic Garden bluff road
+  const rampEndY = Math.max(expyDeckY, getElevation(70.0, 265.5) + 0.55);
+  const rampPts = [
+    [6.5, expyDeckY, 253.0],
+    [29.0, THREE.MathUtils.lerp(expyDeckY, rampEndY, 0.36), 256.5],
+    [51.0, THREE.MathUtils.lerp(expyDeckY, rampEndY, 0.72), 260.0],
+    [70.0, rampEndY, 265.5],
+    [77.0, Math.max(getElevation(77.0, 267.5) + 0.45, rampEndY - 0.25), 267.5],
+  ];
+  const addRampSeg = (a, b, halfW, thick, mat, lift = 0, sideOff = 0) => {
+    const dx = b[0] - a[0], dz = b[2] - a[2];
+    const len = Math.hypot(dx, dz) + 0.8;
+    const midX = (a[0] + b[0]) * 0.5, midY = (a[1] + b[1]) * 0.5 + lift, midZ = (a[2] + b[2]) * 0.5;
+    const nx = -dz / (Math.hypot(dx, dz) || 1), nz = dx / (Math.hypot(dx, dz) || 1);
+    const ry = -Math.atan2(dz, dx);
+    const pitch = Math.atan2(b[1] - a[1], Math.hypot(dx, dz) || 1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, thick, halfW * 2), mat);
+    m.position.set(midX + nx * sideOff, midY - thick * 0.5, midZ + nz * sideOff);
+    m.rotation.order = 'YXZ';
+    m.rotation.y = ry;
+    m.rotation.z = pitch;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    staticGroup.add(m);
+  };
+  for (let i = 0; i < rampPts.length - 1; i++) {
+    const a = rampPts[i], b = rampPts[i + 1];
+    addRampSeg(a, b, 11.0, 0.45, asphaltMat, 0.02);
+    addRampSeg(a, b, 11.1, 1.55, concreteMat, -0.40);
+    addRampSeg(a, b, 0.42, 1.25, concreteMat, 1.22, -10.7);
+    addRampSeg(a, b, 0.42, 1.25, concreteMat, 1.22, 10.7);
+  }
+  // Supporting piers clear of Macquarie Street (~x=55)
+  for (const [px, py, pz] of [[18, THREE.MathUtils.lerp(expyDeckY, rampEndY, 0.2), 254.8], [38, THREE.MathUtils.lerp(expyDeckY, rampEndY, 0.52), 258.0]]) {
+    const baseY = Math.max(0.8, getElevation(px, pz)) - 0.5;
+    const h = Math.max(1.5, py - baseY - 1.2);
+    for (const off of [-8.8, 8.8]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(1.8, h, 1.8), darkConcreteMat);
+      col.position.set(px, baseY + h * 0.5, pz + off);
+      staticGroup.add(col);
+    }
+  }
+  // Sandstone abutment & City Circle east tunnel portal tucked cleanly into the bluff
+  const abY = getElevation(68, 265);
+  const abut = new THREE.Mesh(new THREE.BoxGeometry(16, Math.max(6, rampEndY - Math.min(2, abY) + 4), 24), stoneMat);
+  abut.position.set(70, rampEndY - Math.max(6, rampEndY - Math.min(2, abY) + 4) * 0.5 - 0.2, 265.5);
+  abut.rotation.y = -0.22;
+  staticGroup.add(abut);
+
+  const railPortalGroup = new THREE.Group();
+  railPortalGroup.position.set(22, 0, 255.2);
+  railPortalGroup.rotation.y = -0.115;
+  const portalWall = new THREE.Mesh(new THREE.BoxGeometry(16, expyDeckY - gY + 1.0, 24.4), stoneMat);
+  portalWall.position.set(0, gY + (expyDeckY - gY) * 0.5 - 0.5, 0);
+  const portalDark = new THREE.Mesh(new THREE.BoxGeometry(1.0, railDeckY - gY + 1.2, 16.5), new THREE.MeshStandardMaterial({ color: 0x16191c, roughness: 0.96 }));
+  portalDark.position.set(-8.1, gY + (railDeckY - gY) * 0.5, 0);
+  railPortalGroup.add(portalWall, portalDark);
+  staticGroup.add(railPortalGroup);
 
   // 3. 1845 Customs House (-151.0, 318.8) on Alfred Street
   const chX = -151.0, chZ = 318.8;
