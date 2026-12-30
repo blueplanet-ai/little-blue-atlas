@@ -246,9 +246,9 @@ function buildPlaygroundGeometry() {
   swingBar.translate(2.6, 2.35, 0);
   parts.push(paintGeo(swingBar, blue, 0.9, 1.04));
 
-  for (const sx of [4.0, 4.0]) {
+  for (const side of [-0.5, 0.5]) {
     const leg = new THREE.BoxGeometry(0.14, 2.45, 0.14);
-    leg.translate(sx, 1.2, sx === 4.0 ? 0.5 : -0.5);
+    leg.translate(4.0, 1.2, side);
     parts.push(paintGeo(leg, blue, 0.85, 1.0));
   }
 
@@ -408,17 +408,16 @@ export function buildParisPlaces(groundData, getElevation, options) {
   {
     const fx = 1394.9, fz = -277.7;
     const fy = getElevation(fx, fz);
-    const ped = new THREE.CylinderGeometry(1.1, 1.8, 2.2, 12);
-    ped.translate(fx, fy + 1.1, fz);
-    staticParts.push(paintGeo(ped, 0xd4cbb8, 0.88, 1.04));
-
-    const bowl = new THREE.CylinderGeometry(2.6, 1.2, 0.7, 12);
-    bowl.translate(fx, fy + 2.35, fz);
-    staticParts.push(paintGeo(bowl, 0xddd4c2, 0.90, 1.05));
-
-    const plume = new THREE.ConeGeometry(1.5, 4.2, 8);
-    plume.translate(fx, fy + 4.5, fz);
-    waterParts.push(paintGeo(plume, 0xeef7fc, 0.92, 1.06));
+    // The basin has no statue or bowl, only a ring of jets that lean outwards
+    for (let k = 0; k < 12; k++) {
+      const jet = new THREE.ConeGeometry(0.28, 5.2, 5, 1, true);
+      jet.translate(0, 2.6, 0);
+      jet.rotateZ(-0.34);
+      jet.translate(1.6, 0, 0);
+      jet.rotateY((k / 12) * Math.PI * 2);
+      jet.translate(fx, fy + 0.3, fz);
+      waterParts.push(paintGeo(jet, 0xeef7fc, 0.92, 1.06));
+    }
 
     // Green park chairs ringing Palais-Royal fountain
     if (!isLite) {
@@ -544,55 +543,58 @@ export function buildParisPlaces(groundData, getElevation, options) {
   // 5. SEINE QUAYS: iconic dark-green bouquiniste bookstalls along real parapet stretches
   // =========================================================================
   const BOUQUINISTE_QUAIS = /Quai (Voltaire|Malaquais|de Conti|des Grands Augustins|de Montebello|du Louvre|de la Mégisserie|de Gesvres|de l'Hôtel de Ville)/i;
-  const placedBouq = new Set();
-  const hasWaterAlong = (mx, mz, nx, nz) => {
-    for (let d = 16; d <= 44; d += 7) {
-      if (isWater && isWater(mx + nx * d, mz + nz * d)) return true;
+  // Distance from (x, z) to the river along (nx, nz); null when a road or building comes first
+  const quayEdge = (x, z, nx, nz) => {
+    for (let d = 0; d <= 60; d += 0.5) {
+      const qx = x + nx * d;
+      const qz = z + nz * d;
+      if (isWater(qx, qz)) return d;
+      if (roadIndex && roadIndex.isOnRoadAsphalt(qx, qz, 0.2)) return null;
+      if (buildingIndex && buildingIndex.isInsideBuilding(qx, qz, 0.5)) return null;
     }
-    return false;
+    return null;
   };
   for (const r of roads) {
     if (r.b || r.t !== 1 || !r.p || r.p.length < 2) continue;
     if (!BOUQUINISTE_QUAIS.test(r.n || '')) continue;
-    const halfW = getRoadWidth(r) * 0.5;
-    const offset = halfW + 4.4;
+    const start = getRoadWidth(r) * 0.5 + 1.0;
     const step = isLite ? 11.0 : 4.8;
     for (let i = 0; i < r.p.length - 1; i++) {
       const [ax, az] = r.p[i];
       const [bx, bz] = r.p[i + 1];
       const segLen = Math.hypot(bx - ax, bz - az);
-      if (segLen < 8) continue;
+      if (segLen < 1) continue;
       const ux = (bx - ax) / segLen;
       const uz = (bz - az) / segLen;
-      const nx = -uz;
-      const nz = ux;
-      // Pick the normal pointing toward the Seine water
-      const mx = (ax + bx) * 0.5;
-      const mz = (az + bz) * 0.5;
-      const waterPos = hasWaterAlong(mx, mz, nx, nz);
-      const waterNeg = hasWaterAlong(mx, mz, -nx, -nz);
-      if (waterPos === waterNeg) continue;
-      const dir = waterPos ? 1 : -1;
-      const rnx = nx * dir;
-      const rnz = nz * dir;
-      // Face the bookstall inward toward the sidewalk (-rnx, -rnz)
-      const yaw = Math.atan2(-rnx, -rnz);
-
-      for (let s = 3.5; s < segLen - 3.5; s += step) {
-        const px = ax + ux * s + rnx * offset;
-        const pz = az + uz * s + rnz * offset;
-        const key = `${Math.round(px / 4)},${Math.round(pz / 4)}`;
-        if (placedBouq.has(key)) continue;
-        if (!inBox(px, pz)) continue;
-        if (isWater && isWater(px, pz)) continue;
-        const py = getElevation(px, pz);
-        if (py < 1.8) continue;
-        if (roadIndex && roadIndex.isOnRoadAsphalt(px, pz, 0.8)) continue;
-        if (buildingIndex && buildingIndex.isInsideBuilding(px, pz, 1.0)) continue;
-        if (solidIndex && solidIndex.isSolid(px, pz, 1.0)) continue;
-        placedBouq.add(key);
-        bouquinisteSpots.push([px, Math.max(2.1, py) + 0.05, pz, yaw, 1, 1, 1]);
-        if (obstacleIndex) obstacleIndex.addCircle(px, pz, 1.2);
+      for (const side of [-1, 1]) {
+        const nx = -uz * side;
+        const nz = ux * side;
+        for (let s = 0; s < segLen; s += step) {
+          const sx = ax + ux * s + nx * start;
+          const sz = az + uz * s + nz * start;
+          // The stalls stand on the quay wall itself, so follow the wall, not the road
+          const d = quayEdge(sx, sz, nx, nz);
+          const before = quayEdge(sx - ux * 1.5, sz - uz * 1.5, nx, nz);
+          const after = quayEdge(sx + ux * 1.5, sz + uz * 1.5, nx, nz);
+          if (d === null || before === null || after === null || Math.abs(after - before) > 3) continue;
+          const tx = ux * 3 + nx * (after - before);
+          const tz = uz * 3 + nz * (after - before);
+          const tl = Math.hypot(tx, tz);
+          // Unit vector from the river back towards the pavement, where the customers stand
+          const inX = (tz / tl) * side;
+          const inZ = (-tx / tl) * side;
+          const px = sx + nx * d + inX * 1.3;
+          const pz = sz + nz * d + inZ * 1.3;
+          if (!inBox(px, pz) || isWater(px, pz)) continue;
+          if (bouquinisteSpots.some((q) => Math.hypot(q[0] - px, q[2] - pz) < 3)) continue;
+          // The coping covers the last 2.2 m before the drop, so read the height just behind it
+          const py = getElevation(px + inX * 2.5, pz + inZ * 2.5);
+          if (py < 1.8) continue;
+          if (roadIndex && roadIndex.isOnRoadAsphalt(px, pz, 1.5)) continue;
+          if (solidIndex && solidIndex.isSolid(px, pz, 1.0)) continue;
+          bouquinisteSpots.push([px, py + 0.3, pz, Math.atan2(inX, inZ), 1, 1, 1]);
+          if (obstacleIndex) obstacleIndex.addCircle(px, pz, 1.2);
+        }
       }
     }
   }
@@ -619,7 +621,8 @@ export function buildParisPlaces(groundData, getElevation, options) {
     for (const a of groundData.areas) {
       if (a.k === 'plaza' && a.area >= 350 && a.area <= 42000 && a.p.length >= 3) {
         // Place planters around plaza borders and Parisian café sets ONLY on paving (ground.at === 4)
-        const nPlanters = Math.min(8, Math.floor(Math.sqrt(a.area) / 14));
+        // Concorde stays open paving
+        const nPlanters = /Concorde/i.test(a.n) || Math.hypot(a.cx - _concorde.x, a.cz - _concorde.z) < 145 ? 0 : Math.min(8, Math.floor(Math.sqrt(a.area) / 14));
         for (let i = 0; i < nPlanters; i++) {
           const idx = Math.floor((i / Math.max(1, nPlanters)) * a.p.length);
           const [vx, vz] = a.p[idx];
@@ -658,17 +661,22 @@ export function buildParisPlaces(groundData, getElevation, options) {
           playgroundSpots.push([a.cx, getElevation(a.cx, a.cz) + 0.05, a.cz, detHash(Math.round(a.cx), 71) * Math.PI * 2, 1, 1, 1]);
           if (obstacleIndex) obstacleIndex.addCircle(a.cx, a.cz, 3.0);
         }
-      } else if (a.k === 'pitch' && a.area >= 200 && a.p.length >= 3) {
-        // Crisp white court boundary & center line on mapped sports pitches
-        const w = a.maxX - a.minX;
-        const d = a.maxZ - a.minZ;
-        if (w >= 10 && d >= 10 && w <= 70 && d <= 70 && isClear(a.cx, a.cz, 0.5)) {
+      } else if (a.k === 'pitch' && a.area >= 120 && a.p.length >= 3) {
+        // White boundary and centre line, turned with the court. Only hard courts that are mapped as rectangles have them
+        const [p0, p1, p2] = a.p;
+        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+        const wid = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+        const isRectangle = a.p.length === 4 && Math.abs(len * wid - a.area) < a.area * 0.06;
+        if (isRectangle && !/gravel|sand/.test(a.s) && Math.min(len, wid) >= 9 && Math.max(len, wid) <= 70 && isClear(a.cx, a.cz, 0.5)) {
           const cy = getElevation(a.cx, a.cz) + 0.10;
-          const cw = w * 0.72;
-          const cd = d * 0.72;
+          const yaw = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]); // local z runs along the first side
+          const cd = len * 0.84;
+          const cw = wid * 0.84;
           const addLine = (lx, lz, lw, ld) => {
             const g = new THREE.BoxGeometry(lw, 0.04, ld);
-            g.translate(a.cx + lx, cy, a.cz + lz);
+            g.translate(lx, 0, lz);
+            g.rotateY(yaw);
+            g.translate(a.cx, cy, a.cz);
             courtLineParts.push(paintGeo(g, 0xf4f2ec, 0.98, 1.0));
           };
           addLine(0, -cd * 0.5, cw, 0.18);
@@ -718,6 +726,13 @@ export function buildParisPlaces(groundData, getElevation, options) {
   makeInstanced('ParisCafeSetsNavy', buildCafeSetGeometry(0x2d4868), cafeSpotsB, true);
   makeInstanced('ParisPlaygrounds', buildPlaygroundGeometry(), playgroundSpots, true);
 
+  /** True where a clipped tree already stands, so that no round mapped tree grows through it. */
+  function replacesTree(x, z) {
+    const dx = x - 1394.9, dz = z + 277.7; // the whole Palais-Royal garden has clipped rows
+    if (!isLite && Math.abs(dx * prUx + dz * prUz) < 104 && Math.abs(dx * prNx + dz * prNz) < 42) return true;
+    return clippedTreeSpots.some((t) => Math.hypot(t[0] - x, t[2] - z) < 5);
+  }
+
   function setTreePalette(palette) {
     if (clippedCrowns && palette?.length >= 3) {
       clippedCrowns.material.color.setHex(palette[2]);
@@ -727,6 +742,7 @@ export function buildParisPlaces(groundData, getElevation, options) {
   return {
     group,
     setTreePalette,
+    replacesTree,
     counts: {
       chairs: greenChairSpots.length,
       clippedTrees: clippedTreeSpots.length,

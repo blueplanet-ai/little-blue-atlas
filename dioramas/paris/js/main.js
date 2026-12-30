@@ -149,14 +149,18 @@ async function boot() {
         grass: APPEARANCES.normal.parkColor,
         gravel: 0xcab998,
         brick: 0xa6644c,
+        // One colour: the shader changes colour every 95 m, which cut some courts in two
         courtA: 0x4b7f6e,
-        courtB: 0xb85c3e,
+        courtB: 0x4b7f6e,
       },
       defaultLineKind: 'gravel',
       hillBlend: { minElev: 18, range: 42, strength: 0 },
       classifyArea(area, kind) {
         // Champ de Mars OSM data omits several southern & side-grove lawns; keep base grass so paths paint cleanly over it
         if (/^Champ de Mars$/i.test(area.n)) return 'grass';
+        // Sand and gravel pitches, the large play areas under the trees, and the École Militaire riding ground (its mapped parts are sand)
+        if (area.k === 'pitch' && (/gravel|sand/.test(area.s) || area.area > 6000)) return 'gravel';
+        if (area.k === 'play' && area.area > 1000) return 'gravel';
         if (/Place de la Concorde|Place Vendôme|Place du Musée du Louvre|Place du Carrousel|Parvis/i.test(area.n)) return 'slab';
         if (/^(Port |Quai )/i.test(area.n) && !/gravel|compacted/.test(area.s)) return 'slab';
         return kind;

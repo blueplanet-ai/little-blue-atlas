@@ -282,6 +282,7 @@ void main() {
     if (buildingIndex && buildingIndex.isInsideBuilding(tx, tz, 2)) continue;
     if (solidIndex && solidIndex.isSolid(tx, tz, 1.5)) continue;
     if (isBuilt(tx, tz)) continue;
+    if (places && places.replacesTree(tx, tz)) continue;
     taken.add(key);
     const street = Boolean(roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 9));
     spots.push([tx, ty, tz, street]);

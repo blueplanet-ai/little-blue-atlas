@@ -123,6 +123,42 @@ export function buildTerrain(terrainData, context = {}) {
   }
   for (let i = 0; i < known.length; i++) if (!known[i]) landHeights[i] = MIN_QUAY;
 
+  // Level the ground under and around each park basin. On sloping ground half of the water was buried.
+  // Basins on a steep hillside (the Trocadéro cascades) keep their slope, and landmarks build their own.
+  const LEVEL_MARGIN = 15; // covers every cell of the 10 m grid that the basin touches
+  const LEVEL_FADE = 18;
+  for (const { o } of terrainData.basins || []) {
+    if (!o || o.length < 3) continue;
+    const mx = o.reduce((s, p) => s + p[0], 0) / o.length;
+    const mz = o.reduce((s, p) => s + p[1], 0) / o.length;
+    if (Math.hypot(mx - 174.3, mz + 330.6) < 80 || Math.hypot(mx - 1252, mz - 165) < 70) continue; // Concorde, Louvre
+    const heights = o.map(([x, z]) => sampleGrid(landHeights, x, z));
+    if (Math.max(...heights) - Math.min(...heights) > 2.6) continue;
+    const level = sampleGrid(landHeights, mx, mz);
+    const reach = LEVEL_MARGIN + LEVEL_FADE;
+    const xs = o.map((p) => p[0]), zs = o.map((p) => p[1]);
+    const col = (x) => Math.max(0, Math.min(grid_x - 1, Math.round(((x + hw) / width_m) * (grid_x - 1))));
+    const row = (z) => Math.max(0, Math.min(grid_z - 1, Math.round(((z + hd) / depth_m) * (grid_z - 1))));
+    for (let iz = row(Math.min(...zs) - reach); iz <= row(Math.max(...zs) + reach); iz++) {
+      for (let ix = col(Math.min(...xs) - reach); ix <= col(Math.max(...xs) + reach); ix++) {
+        const x = (ix / (grid_x - 1)) * width_m - hw;
+        const z = (iz / (grid_z - 1)) * depth_m - hd;
+        let d = 0;
+        if (!isPointInRing(x, z, o)) {
+          d = Infinity;
+          for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+            const ex = o[i][0] - o[j][0], ez = o[i][1] - o[j][1];
+            const t = Math.max(0, Math.min(1, ((x - o[j][0]) * ex + (z - o[j][1]) * ez) / (ex * ex + ez * ez || 1)));
+            d = Math.min(d, Math.hypot(x - o[j][0] - t * ex, z - o[j][1] - t * ez));
+          }
+        }
+        const w = Math.max(0, Math.min(1, (reach - d) / LEVEL_FADE));
+        const i = iz * grid_x + ix;
+        landHeights[i] += (level - landHeights[i]) * w;
+      }
+    }
+  }
+
   function sampleGrid(grid, x, z) {
     const u = (x + hw) / width_m;
     const v = (z + hd) / depth_m;
