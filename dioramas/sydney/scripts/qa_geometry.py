@@ -196,6 +196,7 @@ def run_qa():
     js_files = sorted(glob.glob(os.path.join(ROOT, "js", "*.js")) + glob.glob(os.path.join(ROOT, "js", "landmarks", "*.js")))
     exports = {}
     contents = {}
+    js_files += sorted(glob.glob(os.path.join(ROOT, "..", "shared", "*.js")))
     for p in js_files:
         rel = os.path.relpath(p, os.path.join(ROOT, "js")).replace("\\", "/")
         txt = open(p, encoding="utf-8").read()
@@ -289,7 +290,8 @@ def run_qa():
         r"48\.8|37\.7|-122\.)",
         re.IGNORECASE,
     )
-    check_files = js_files + [os.path.join(ROOT, "index.html"), os.path.join(ROOT, "styles.css")]
+    # shared/ serves every city, so it names them
+    check_files = [p for p in js_files if os.sep + "shared" + os.sep not in p] + [os.path.join(ROOT, "index.html"), os.path.join(ROOT, "styles.css")]
     for fp in check_files:
         for lineno, line in enumerate(open(fp, encoding="utf-8"), 1):
             if forbidden.search(line):

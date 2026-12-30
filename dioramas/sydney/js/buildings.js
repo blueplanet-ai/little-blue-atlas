@@ -450,9 +450,9 @@ if ( pat > 0.5 ) {
   }
   diffuseColor.rgb = mix( solid, glassTone, glass );
   facadeSmooth = glass;
-  // Smaller, warmer, uneven office lighting (averages gracefully at distance so towers don't turn into white dots)
+  // Smaller, warmer, uneven office lighting (from far away the average, a little brighter: towers glow and don't turn into white dots)
   float litRow = 0.08 + 0.26 * hash2( vec2( cellId.y, bSeed * 19.0 ) );
-  float lit = mix( litRow * 0.72, 1.0 - step( litRow, hash2( cellId * 1.7 + bSeed * 31.0 ) ), near1 );
+  float lit = mix( litRow * 1.9, 1.0 - step( litRow, hash2( cellId * 1.7 + bSeed * 31.0 ) ), near1 );
   float above = pat < 1.5 || pat > 5.5 ? 1.0 - stripe( cellF.y, 0.0, 0.34, gridW.y ) : pat < 2.5 || pat > 4.5 ? 1.0 : 1.0 - stripe( cellF.y, 0.0, 0.36, gridW.y );
   float paneW = stripe( cellF.x, 0.14, 0.86, gridW.x );
   vec3 warmCol = mix( vec3( 1.0, 0.71, 0.35 ), vec3( 0.90, 0.94, 1.0 ), step( 0.82, room ) * near1 + 0.16 * ( 1.0 - near1 ) );

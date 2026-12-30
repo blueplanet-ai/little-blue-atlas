@@ -349,6 +349,12 @@ export function initExplore({
       goToLandmark(i);
       showLandmark(spots[i]);
     }));
+    add('Crown Sydney', 'Building', () => { // part of the Barangaroo landmark
+      closeCard();
+      const i = LANDMARKS.findIndex((lm) => lm.id === 'barangaroo');
+      goToLandmark(i);
+      showLandmark(spots[i]);
+    });
     DISTRICT_LABELS.forEach((d) => add(d.name, 'Place', () => {
       const pt = latLonToXZ(d.lat, d.lon);
       goTo(pt.x, pt.z, d.labelHeight || 20, 380);

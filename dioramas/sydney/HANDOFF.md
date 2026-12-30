@@ -2,7 +2,7 @@
 
 ## Done / Next
 - **Done:** Part 1 merged in PR #39 (`e4d4235`). Part 2 items 1–9 finished on `gemini/sydney-details` (not merged), with refreshed `images/sydney/` assets and passing QA checks.
-- **Next:** Owner review and merge of the Part 2 pull request. (San Francisco's new sound upgrade remains deferred until finished there.)
+- **Review (Claude, 30 December 2026):** Fixes on top of Part 2, listed under "Changed in the review" below.
 
 ## Finished (Part 2)
 1. **City towers (`tower_styles.js`, `buildings.js`):** Procedural GLSL facades across 47 named towers plus varied CBD styles (pale concrete, dark glass, bronze, sandstone, white fins), rounded `bSeed` randomness, sub-pixel `stripe()` fading, shopfronts, louvred mechanical bands, setbacks, and instanced `RoofKit`.
@@ -19,11 +19,20 @@
    - **Cahill Expressway east end:** Smooth ramped continuation from `(6.5, 253)` onto the Botanic Garden bluff road (`(77, 267.5)`) with piers clear of Macquarie St, abutment, and City Circle rail tunnel portal.
    - **Botanic Garden pond trees:** Moved pond-overlapping OSM trees onto lawn (`moveOutOfBasin`, Check 12 in `qa_geometry.py`).
    - **Circular Quay ferry wharves:** Continuous foreshore promenade deck and 73 m Wharf 2–6 aprons joined flush with zero water gap.
-   - **Sound (`sound.js`):** Balanced `master = 0.8` via `DynamicsCompressorNode`, swell-modulated water, wind/gull/horn/rain layers, and split steel-deck Harbour Bridge train resonance + metallic rail clatter.
+   - **Sound:** see the review below.
 - **Home page images:** Regenerated `images/sydney/` (`cutout-{8,13,18,20}.webp` `1616×804` leveled `az=48.062°` with `corner_alpha=[0,0,0,0]`, `cover.webp` `2400×1350`, `share.jpg` `1200×630`, and 4 `1000×750` WebP close-ups).
 
+## Changed in the review
+- **Sound (step 10):** `js/sound.js` is gone. Sydney uses `../shared/sound.js` with its own list in `js/sounds.js`: harbour, gulls by day, ferry horn, train and ferry motors, and per season New Year's Eve fireworks (the shared recording) with crowd and cheers, Boxing Day horns from the spectator boats, Winter lights crowd at Circular Quay. `themes.js` passes `bursts` and `spectators` through `getSounds()`. The bursts' ages stand still with Reduce Motion, so the show is silent then.
+- **Walk mode (`controls.js`):** the walkable boxes at Circular Quay and Luna Park took in open water, and the one for the cruise terminal lay on the hill in The Rocks. They are now the outlines of the decks that are drawn (`QUAY_DECKS`). `standingY()` keeps a walker on, or under, a bridge: walking below the Harbour Bridge no longer lifts them onto it. Pressing a key while landing no longer leaves them in the air.
+- **Season buttons:** `controller.showView()` as in Paris: they leave the 2D map, stop the tour, back off on phones (`width`), and leave people who walk, fly or ride where they are. Winter lights shows the whole bridge and the Opera House.
+- **Night:** towers glow from far away instead of going dark (`facadeRooms`), Sydney Cove is less gray, Crown Sydney is less bright.
+- **Search** finds Crown Sydney.
+- Levels measured, not listened to: New Year's Eve -23 LUFS (Paris Bastille Day -23), Winter lights -28, Boxing Day -28, Everyday -32, train -23, ferry -25.
+
 ## Weak or Missing
-- **Crown Sydney at night:** Appears slightly pale/bright compared with neighboring glass towers in overview night shots.
+- **Lawns:** gray patches where the ground pokes through the grass, at Observatory Hill and by the Art Gallery. They were there before Part 2.
+- **Walk mode:** walkers pass through hand-built landmarks and wharf sheds, as before.
 - **Cahill east ramp seam:** Minor triangular overlap where the ground street meets the ramp crest near `(68, 265)`.
 - **Cover clouds:** Two faint sky clouds pass over the Royal Botanic Garden / Barangaroo region in `cover.webp` and `share.jpg`.
 - **Government House annex:** The plain adjacent OSM office block connects visually to the porte-cochère wing.
@@ -38,7 +47,6 @@
   - 10-minute traffic run (`6,000 × 0.1 s`): `280` cars, `68` signals, `33` bridge edges, `0` interior sinks, `0` jumps, `0` U-turns, `0` mid-street fades (`> 30 m` from edge/tunnel), `bridgeNB=25,145`, `bridgeSB=9,562`, `cahill=44,821`, `sigChanged=True`.
   - Weather suite (Step 8): all 12 simulated kinds, mocked live weather (`22°C, light rain`), `Usual sky` reset (`diff=0.23`), Reduce Motion stillness (`diff=0.0` over 10 s), and fresh `#w=storm` share link showing `"Simulated"` on desktop & phone.
   - Walk mode (`overview` `(-104, 5.3, 160)`, `harbour_bridge` `minY=55.45`, `circular_quay` `minY=5.0`, wharf edge blocked at `z=106.53`), Search (`Opera House`), Tour, Jetpack, and all 4 themes (`Everyday` returned to `14.5`).
-  - Sound telemetry: `master=0.8`, train on steel deck `0.674` vs off-bridge `0.208` (`3.25×`) vs ferry water `0.360` (`1.87×`), simulated rain `0.072`.
   - Visual inspection of all 12 `"after"` screenshots and all 10 regenerated `images/sydney/` files.
 - **Not checked:** Hardware GPU frame rate / animation smoothness, Safari, real mobile phone touch gestures, and audible Web Audio playback.
 

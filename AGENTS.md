@@ -59,6 +59,7 @@ A Python script in `scripts/` downloads map data once and saves small files in `
 - Lights followed a line beside the avenue instead of the avenue. Use the mapped line.
 - Roads broke at junctions and curves. Look at them from straight above.
 - People walked through a kiosk, flower beds and a statue. Add new objects to what walkers avoid.
+- Walk mode treated large boxes around the wharves as solid ground, so people walked on water. Use the outline of the deck that is drawn.
 - A filter skipped a whole road because one point matched the bridge box. Clip segments to the box instead of dropping the whole polyline.
 - A landmark stood off its mapped outline. Place and extrude landmarks directly from the mapped ring and part coordinates.
 

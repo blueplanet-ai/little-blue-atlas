@@ -600,12 +600,17 @@ export function initUI(ctx) {
       const id = btn.dataset.appearance;
       setAppearance(id);
       const { defaultHour, view } = APPEARANCES[id];
-      if (defaultHour !== null && !weather.isLive()) setHour(defaultHour);
-      if (view) {
-        controller.flyTo(new THREE.Vector3(...view.target), new THREE.Vector3(...view.pos), 1.35);
-      } else {
-        controller.resetOverview();
+      if (!weather.isLive()) setHour(defaultHour);
+      // Show the season's main sight. People who are walking, flying or riding stay where they are
+      if (controller.getMode() !== 'model') return;
+      if (!view) {
+        doResetOverview();
+        return;
       }
+      stopAutoTour();
+      activeLandmarkIdx = -1;
+      updateActiveBar(null);
+      controller.showView(view);
     });
   });
 

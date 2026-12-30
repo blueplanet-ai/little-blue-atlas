@@ -586,7 +586,7 @@ if (wNight > 0.01) {
   float pBar = exp(-dot(wp - vec2(-1120.0, 390.0), wp - vec2(-1120.0, 390.0)) / (210.0 * 210.0));
   float pNorth = exp(-dot(wp - vec2(-190.0, -1180.0), wp - vec2(-190.0, -1180.0)) / (185.0 * 185.0));
   float pCity = clamp(pCove * 0.95 + pOpera * 0.75 + pRocks * 0.55 + pBar * 0.55 + pNorth * 0.45, 0.0, 1.2);
-  wBase += mix(vec3(1.0, 0.72, 0.36), vec3(0.96, 0.88, 0.72), pOpera * 0.55) * pCity * wStreak * wNight * 0.38;
+  wBase += mix(vec3(1.0, 0.72, 0.36), vec3(0.96, 0.88, 0.72), pOpera * 0.55) * pCity * wStreak * wNight * 0.2;
   // 3. Harbour Bridge reflection ribbon beneath the 503 m steel arch & pylons
   vec2 bRel = wp - vec2(-168.725, -775.15);
   float blx = bRel.x * cos(-0.47856) - bRel.y * sin(-0.47856);

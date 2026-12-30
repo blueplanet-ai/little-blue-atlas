@@ -864,6 +864,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     group,
     boat,
     metro,
+    cars: traffic?.cars ?? [],
     vehicles,
     updateTransit,
     isNearMetro,

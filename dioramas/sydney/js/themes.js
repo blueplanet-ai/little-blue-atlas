@@ -255,6 +255,7 @@ export function buildThemes() {
 
       // Denser crowd of spectator boats flanking both sides of the race lane (verified open water)
       const specColors = [0xd63c32, 0x2268a8, 0x208568, 0xe8b230, 0x5c6b78, 0xf4f4f0];
+      const spectators = []; // where their horns are heard from
       const specCount = isLite ? 18 : 32;
       for (let i = 0; i < specCount; i++) {
         const northFlank = i % 2 === 0;
@@ -265,10 +266,12 @@ export function buildThemes() {
         boat.position.set(bx, WATER_LEVEL, bz);
         boat.rotation.y = Math.PI / 2 + ((i % 5) - 2) * 0.22;
         props.add(boat);
+        spectators.push(boat.position);
       }
 
       return {
         props,
+        sounds: { spectators },
         update(elapsed) {
           if (isCalm()) return null;
           for (const y of yachts) {
@@ -418,6 +421,10 @@ void main() {
       };
       props.add(points);
 
+      // For the sound: the ages stand still with Reduce Motion, which keeps the show silent
+      const bursts = burstOrigins.map(({ cx, cy, cz }) => ({ age: 0, originX: cx, originY: cy, originZ: cz }));
+      const sounds = { bursts: [] };
+
       function evaluateAt(t) {
         const pools = [];
         for (let b = 0; b < burstOrigins.length; b++) {
@@ -427,6 +434,7 @@ void main() {
           const hex = palettes[(b + phase) % palettes.length];
           tmpCol.setHex(hex);
           const age = Math.max(0, localT - 0.45);
+          bursts[b].age = localT;
           const fade = localT < 0.45 ? 0.0 : Math.pow(Math.max(0, 1 - age / 3.4), 1.15);
           if (fade > 0.15) {
             pools.push({ intensity: fade * 0.85, color: hex, cx: bo.cx, cz: bo.cz });
@@ -485,8 +493,10 @@ void main() {
 
       return {
         props,
+        sounds,
         update(elapsed, nightFactor) {
           const t = isCalm() ? 2.4 : elapsed;
+          sounds.bursts = nightFactor > 0.3 ? bursts : [];
           const pools = evaluateAt(t);
           fwUniforms.uOpacity.value = Math.max(0.25, nightFactor);
           for (const p of pools) p.intensity *= nightFactor;
@@ -512,6 +522,7 @@ void main() {
       active = built[id];
       active.props.visible = true;
     },
+    getSounds: () => active?.sounds,
     update(elapsed, nightFactor) {
       return active?.update?.(elapsed, nightFactor) || null;
     },

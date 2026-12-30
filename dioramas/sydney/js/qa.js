@@ -24,7 +24,7 @@ export const EXTRA_QA_SHOTS = [
   { id: 'noon_top', label: 'Top-Down Noon', target: [0, 0, 0], cam: [0, 3200, 20] },
 ];
 
-export function initQAHarness({ scene, camera, renderer, controller, environment, terrain, landmarks, buildings, transit = null, sound = null, getElevation, state, stepFrame = null }) {
+export function initQAHarness({ scene, camera, renderer, controller, environment, terrain, landmarks, buildings, transit = null, getElevation, state, stepFrame = null }) {
   const params = new URLSearchParams(window.location.search);
   const qaActive = params.has('qa');
   const cleanMode = params.get('clean') === '1';
@@ -201,7 +201,6 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
     getSignalStates: () => transit?.getSignalStates?.() || [],
     getTrainState: () => transit?.getTrainState?.() || null,
     getBoatState: () => transit?.getBoatState?.() || null,
-    getSoundLevels: () => sound?.getLevels?.() || null,
     stepTraffic: (dt = 0.2) => { if (stepFrame) stepFrame(dt, false); },
     renderNow: (dt = 0.016, render = true) => { if (stepFrame) stepFrame(dt, render); else if (render) renderer.render(scene, camera); },
     captureDataURL: () => {

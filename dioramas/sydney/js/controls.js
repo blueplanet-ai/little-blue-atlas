@@ -218,7 +218,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
         ({ x: tx, z: tz } = findStandingSpot(tx, tz));
         yaw = openHeading(tx, tz);
       }
-      const gy = mode === 'walk' ? walkSurfaceY(tx, tz) : Math.max(1.2, getElevation(tx, tz));
+      const gy = mode === 'walk' ? standingY(tx, tz) ?? 1.35 : Math.max(1.2, getElevation(tx, tz));
 
       if (mode === 'walk') {
         const endPos = new THREE.Vector3(tx, gy + EYE_HEIGHT, tz);
@@ -302,27 +302,48 @@ export function createCameraController(camera, domElement, getElevation, raycast
     const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
   };
-  /** Returns deck elevation when standing on a walkable bridge, wharf, or boardwalk; null otherwise. */
-  const walkDeckY = (x, z) => {
-    const l = worldToBridgeLocalXZ(x, z);
-    if (Math.abs(l.lx) <= 26 && Math.abs(l.lz) <= BRIDGE_MAIN_HALF_LEN + 25) return BRIDGE_DECK_Y;
-    if (x >= -1355 && x <= -905 && z >= 1185 && z <= 1310) {
-      if (pointToSegDist(x, z, -1340.4, 1194.9, -1279.6, 1224.1) <= 10 ||
-          pointToSegDist(x, z, -1279.6, 1224.1, -911.3, 1299.8) <= 10) return WATER_LEVEL + 9.0;
+  // Quays built by hand: [x, z, turn, half width, half length, height, box centre along x and z], as in landmarks/
+  const QUAY_DECKS = [
+    ...[[-41, 146], [-91, 139], [-136, 138], [-181, 133], [-229, 136]].map(([x, z]) => [x, z, -0.05, 8.4, 36.5, 2.1, 0, 11.5]), // ferry wharves
+    [-221, -133, -0.157, 18, 80, 2.45, 2, 0], // cruise terminal
+    [-238, -1288, 0.24, 36, 75, Math.max(1.8, Math.max(2.6, getElevation(-238, -1288)) + 0.3 - WATER_LEVEL), 0, 0], // Luna Park boardwalk
+  ];
+  const quayDeckY = (x, z) => {
+    if (x >= -256 && x <= -12 && z <= 236 && z >= 164 + ((x + 256) * 14) / 244) return WATER_LEVEL + 2.1; // Circular Quay promenade
+    for (const [cx, cz, turn, halfW, halfL, h, ox, oz] of QUAY_DECKS) {
+      const dx = x - cx, dz = z - cz;
+      const lx = dx * Math.cos(turn) - dz * Math.sin(turn) - ox;
+      const lz = dx * Math.sin(turn) + dz * Math.cos(turn) - oz;
+      if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfL) return WATER_LEVEL + h;
     }
-    if (x >= -256 && x <= -12 && z >= 106 && z <= 232) return WATER_LEVEL + 2.1;
-    if (x >= -345 && x <= -285 && z >= -245 && z <= -70) return WATER_LEVEL + 2.1;
-    if (x >= -312 && x <= -195 && z >= -1365 && z <= -1145) return WATER_LEVEL + 2.2;
-    if (pierIndex?.isOnPier(x, z)) return WATER_LEVEL + 2.2;
+    return pierIndex?.isOnPier(x, z) ? WATER_LEVEL + 2.2 : null;
+  };
+  /** Height of the Harbour Bridge or Pyrmont Bridge deck here, or null. */
+  const bridgeDeckY = (x, z) => {
+    const l = worldToBridgeLocalXZ(x, z);
+    if (l.lx >= -22.5 && l.lx <= 24 && Math.abs(l.lz) <= BRIDGE_MAIN_HALF_LEN) return BRIDGE_DECK_Y;
+    if (pointToSegDist(x, z, -1300, 1214.3, -1279.6, 1224.1) <= 3.4 ||
+        pointToSegDist(x, z, -1279.6, 1224.1, -911.3, 1299.8) <= 3.4) return WATER_LEVEL + 9.0;
     return null;
   };
-  const isWaterBlocked = (x, z) => {
-    if (walkDeckY(x, z) !== null) return false;
-    return Boolean(isWater && isWater(x, z)) || getElevation(x, z) < 1.35 || isInBasin(x, z);
+  /** Height of the ground or quay here, or null over water. */
+  const groundY = (x, z) => {
+    const e = getElevation(x, z);
+    const quay = quayDeckY(x, z);
+    if (quay !== null) return Math.max(quay, e);
+    return (isWater && isWater(x, z)) || e < 1.35 || isInBasin(x, z) ? null : e;
+  };
+  const CLIMB = 3.5; // metres between a bridge and the ground that a walker can step over at its ends
+  /** Where a walker stands here, or null over water. `feet` is their height now: it keeps them on, or under, a bridge. */
+  const standingY = (x, z, feet = null) => {
+    const deck = bridgeDeckY(x, z);
+    const ground = groundY(x, z);
+    if (feet === null) return deck ?? ground;
+    if (deck !== null && Math.abs(deck - feet) < CLIMB) return deck;
+    return ground !== null && feet - ground > CLIMB && bridgeDeckY(camera.position.x, camera.position.z) !== null ? null : ground;
   };
   const hitBuilding = (x, z) => Boolean(buildingIndex?.isInsideBuilding(x, z, WALL_GAP));
-  const blocked = (x, z) => hitBuilding(x, z) || isWaterBlocked(x, z);
-  const walkSurfaceY = (x, z) => walkDeckY(x, z) ?? Math.max(1.35, getElevation(x, z));
+  const blocked = (x, z) => standingY(x, z) === null || (bridgeDeckY(x, z) === null && hitBuilding(x, z));
 
   /** Nearest open dry spot, preferring a street, path, or quay so Walk never lands in water or a building. */
   function findStandingSpot(x, z) {
@@ -338,7 +359,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
         if (Math.abs(px) > limX || Math.abs(pz) > limZ || blocked(px, pz)) continue;
         if ((roadIndex && roadIndex.isOnRoadAsphalt(px, pz, 2)) ||
             (pathIndex && pathIndex.isOnRoadAsphalt(px, pz, 2)) ||
-            walkDeckY(px, pz) !== null) {
+            bridgeDeckY(px, pz) !== null || quayDeckY(px, pz) !== null) {
           return { x: px, z: pz };
         }
         open ??= { x: px, z: pz };
@@ -368,7 +389,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
     modeTransition = null;
     const jet = mode === 'jetpack';
     const spot = jet ? { x: x + 90, z: z + 90 } : findStandingSpot(x + 45, z + 45);
-    const gy = jet ? Math.max(1.2, getElevation(spot.x, spot.z)) : walkSurfaceY(spot.x, spot.z);
+    const gy = jet ? Math.max(1.2, getElevation(spot.x, spot.z)) : standingY(spot.x, spot.z) ?? 1.35;
     camera.position.set(spot.x, gy + (jet ? 75 : EYE_HEIGHT), spot.z);
     yaw = Math.atan2(spot.x - x, spot.z - z);
     pitch = jet ? -0.3 : 0.12;
@@ -404,6 +425,18 @@ export function createCameraController(camera, domElement, getElevation, raycast
     is2DMode = false;
     if (on2DChangeCb) on2DChangeCb(false);
     flyTo(DEFAULT_TARGET.clone(), DEFAULT_CAM.clone(), 1.0);
+  }
+
+  /** Flies to a fixed view, leaving the flat map view if that is on. On narrow screens it backs off until `width` meters fit. */
+  function showView(view) {
+    const { target, position, width = 0 } = view.wide && camera.aspect >= 1.5 ? view.wide : view;
+    is2DMode = false;
+    if (on2DChangeCb) on2DChangeCb(false);
+    const tgt = new THREE.Vector3(...target);
+    const offset = new THREE.Vector3(...position).sub(tgt);
+    const fits = width / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+    offset.setLength(Math.max(offset.length(), fits));
+    flyTo(tgt, tgt.clone().add(offset), 1.6);
   }
 
   function levelHorizon() {
@@ -717,7 +750,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
       const altDir = (keys.Space || keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0) + touchAlt;
 
       if (modeTransition) {
-        if (isDraggingLook || moveF !== 0 || moveR !== 0 || altDir !== 0) {
+        // A walker must land first: let go early, they would hang over the water
+        if (mode === 'jetpack' && (isDraggingLook || moveF !== 0 || moveR !== 0 || altDir !== 0)) {
           modeTransition = null;
         } else {
           modeTransition.elapsed += dt;
@@ -747,15 +781,19 @@ export function createCameraController(camera, domElement, getElevation, raycast
         const speed = 7 * sprint * dt;
         const nx = camera.position.x + (fwd.x * moveF + right.x * moveR) * speed;
         const nz = camera.position.z + (fwd.z * moveF + right.z * moveR) * speed;
-        const wasInBuilding = hitBuilding(camera.position.x, camera.position.z);
-        const canX = !isWaterBlocked(nx, camera.position.z) && (wasInBuilding || !hitBuilding(nx, camera.position.z));
-        if (canX) camera.position.x = nx;
-        const canZ = !isWaterBlocked(camera.position.x, nz) && (wasInBuilding || !hitBuilding(camera.position.x, nz));
-        if (canZ) camera.position.z = nz;
+        const { x: ox, z: oz } = camera.position;
+        const feet = camera.position.y - EYE_HEIGHT;
+        const wasInBuilding = hitBuilding(ox, oz);
+        const open = (x, z) => {
+          const y = standingY(x, z, feet);
+          return y !== null && (y === bridgeDeckY(x, z) || wasInBuilding || !hitBuilding(x, z));
+        };
+        if (open(nx, oz)) camera.position.x = nx;
+        if (open(camera.position.x, nz)) camera.position.z = nz;
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
-        const groundY = walkSurfaceY(camera.position.x, camera.position.z);
-        camera.position.y = THREE.MathUtils.lerp(camera.position.y, groundY + EYE_HEIGHT, Math.min(1, dt * 10));
+        const standY = standingY(camera.position.x, camera.position.z, feet) ?? feet;
+        camera.position.y = THREE.MathUtils.lerp(camera.position.y, standY + EYE_HEIGHT, Math.min(1, dt * 10));
       } else {
         // Gentle scenic auto-cruise drift (~16 m/s) blended smoothly with manual WASD/altitude steering
         jetBobClock += dt;
@@ -783,8 +821,8 @@ export function createCameraController(camera, domElement, getElevation, raycast
 
         camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
         camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
-        const groundY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
-        camera.position.y = THREE.MathUtils.clamp(camera.position.y, groundY + 12.0, 900);
+        const landY = Math.max(1.2, getElevation(camera.position.x, camera.position.z));
+        camera.position.y = THREE.MathUtils.clamp(camera.position.y, landY + 12.0, 900);
       }
     } else if (mode === 'follow' && followTarget) {
       if (followPoseFn) {
@@ -863,6 +901,7 @@ export function createCameraController(camera, domElement, getElevation, raycast
     getMode: () => mode,
     setMode,
     flyTo,
+    showView,
     teleportFP,
     resetNorth,
     resetOverview,

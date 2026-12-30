@@ -422,7 +422,7 @@ export function buildTraffic(options) {
     edge.cars.push(car);
   };
   const addCar = (edge, dir, s) => {
-    const car = { speed: 10.0 + (cars.length % 5) * 1.8, edge: null };
+    const car = { position: new THREE.Vector3(), speed: 10.0 + (cars.length % 5) * 1.8, edge: null };
     place(car, edge, dir, s, false);
     cars.push(car);
   };
@@ -601,6 +601,7 @@ export function buildTraffic(options) {
     dummy.rotation.set(pitch, Math.atan2(tx, tz), 0, 'YXZ');
     dummy.scale.setScalar(size);
     dummy.updateMatrix();
+    car.position.copy(dummy.position); // for the sound
 
     car.lastX = cx;
     car.lastY = cy;

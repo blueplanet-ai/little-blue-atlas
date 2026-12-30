@@ -515,7 +515,8 @@ void main() {
   const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0, hail: 0, ice: 0, blow: 0 };
   const FAIR = { ...look };
   let mist = 0;
-  const soundCues = { rain: 0, strike: lightning.strike };
+  const soundCues = { theme: 'normal', night: 0, rain: 0, fog: 0, wind: 1, strike: lightning.strike, bursts: [] };
+  const NO_BURSTS = [];
 
   function setAppearance(themeId) {
     if (!APPEARANCES[themeId]) return;
@@ -687,7 +688,8 @@ void main() {
 
     falls.amount = ease(falls.amount, liveWeather?.falls ? 1 : 0);
     precipitation.update(falls.kind, falls.strength, falls.amount, falls.wind, dayFactor, dt, elapsed);
-    soundCues.rain = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
+    const rainHeard = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
+    Object.assign(soundCues, { theme: currentAppearance, night: nightFactor, rain: rainHeard, fog: liveWeather?.fog ?? 0, wind: windFactor });
     wetGround.update(look, tmpHorizon, elapsed);
 
     const fwState = themes.update(elapsed, nightFactor, dt);
@@ -707,8 +709,8 @@ void main() {
     };
   }
 
-  /** What can be heard right now, for sound.js */
-  const getSoundCues = () => soundCues;
+  /** What can be heard right now, for shared/sound.js */
+  const getSoundCues = () => Object.assign(soundCues, { bursts: NO_BURSTS, spectators: undefined }, themes.getSounds());
 
   return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment, themes, getSoundCues };
 }
