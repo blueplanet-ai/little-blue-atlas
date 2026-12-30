@@ -19,6 +19,7 @@ import {
   createObstacleIndex,
   createSolidIndex,
 } from './ground.js';
+import { buildParisPlaces } from './places.js';
 import { buildEnvironment } from './environment.js';
 import { createCameraController } from './controls.js';
 import { initUI } from './ui.js';
@@ -232,10 +233,26 @@ async function boot() {
       smallDist: isLite ? 0 : 900,
       obstacleIndex,
     });
-    perf.placePlantingMs = Math.round(planting.placeMs * 10) / 10;
-    perf.counts = planting.counts;
-    window.__PARIS_GROUND_PERF__ = perf;
     scene.add(planting.group);
+
+    const places = buildParisPlaces(groundData, terrain.getElevation, {
+      box,
+      roads: roadsData.roads,
+      ground,
+      roadIndex,
+      buildingIndex,
+      pathIndex: groundPathIndex,
+      waterIndex,
+      solidIndex,
+      isWater: terrain.isWater,
+      obstacleIndex,
+      treePalette: APPEARANCES.normal.treePalette,
+    });
+    scene.add(places.group);
+
+    perf.placePlantingMs = Math.round(planting.placeMs * 10) / 10;
+    perf.counts = { ...planting.counts, ...places.counts };
+    window.__PARIS_GROUND_PERF__ = perf;
 
     // 7. Daylight rig, OSM parks & boulevard trees, live weather, mist, snow, leaves & 14 July fireworks
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
@@ -245,6 +262,7 @@ async function boot() {
       isBuilt,
       ground,
       planting,
+      places,
       solidIndex,
       obstacleIndex,
     });

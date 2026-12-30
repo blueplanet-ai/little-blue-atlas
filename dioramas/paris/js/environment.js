@@ -32,6 +32,7 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
     isBuilt = () => false,
     ground = null,
     planting = null,
+    places = null,
     solidIndex = null,
     obstacleIndex = null,
   } = spatial;
@@ -369,6 +370,7 @@ void main() {
     parkMat.color.setHex(themeObj.parkColor);
     if (ground) ground.setParkColor(themeObj.parkColor);
     if (planting) planting.setTreePalette(themeObj.treePalette);
+    if (places) places.setTreePalette(themeObj.treePalette);
   }
   applyTreePalette(APPEARANCES.normal);
 
