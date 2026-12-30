@@ -48,7 +48,7 @@ Then open http://localhost:8080.
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL 1.0
 - Building years, addresses and uses in San Francisco from [DataSF](https://datasf.org/opendata/) (Assessor secured property tax rolls, PDDL; land use, CC0)
 - Street trees in San Francisco from the San Francisco Street Tree Inventory ([data.sf.gov](https://data.sf.gov/), public domain)
-- San Francisco fireworks and firecrackers: recordings by richwise, Kinoton and Lenguaverde ([Freesound](https://freesound.org)) and Almanta (Wikimedia Commons), CC0
+- Fireworks, lion dance, firecrackers, the bell of Notre-Dame, the Paris café and the blackbird: recordings by Sadiquecat, ivolipa, Lenguaverde, Mxsmanic, giant steps and Kimskell ([Freesound](https://freesound.org)), CC0. Each file is listed in [dioramas/shared](dioramas/shared/README.md)
 - Elevation for Paris and San Francisco from Mapzen and USGS SRTM
 - Live weather from [Open-Meteo](https://open-meteo.com/)
 - Coastlines from [Natural Earth](https://www.naturalearthdata.com/), public domain

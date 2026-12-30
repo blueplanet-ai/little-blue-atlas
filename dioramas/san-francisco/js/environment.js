@@ -789,7 +789,7 @@ void main() {
     return { blow: look.blow, gray: cover * (0.55 + gloom * 0.45), lamps: Math.max(nightFactor, look.lamps), dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
-  /** What can be heard right now, for sound.js. A season view shows no holiday, so it has no holiday sounds. */
+  /** What can be heard right now, for shared/sound.js. A season view shows no holiday, so it has no holiday sounds. */
   function getSoundCues() {
     const showing = fireworkShows.find(({ show }) => show.visible);
     return Object.assign(soundCues, {

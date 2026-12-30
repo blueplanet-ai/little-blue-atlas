@@ -1,5 +1,14 @@
 # Paris Diorama — Handoff
 
+## Season views and shared sound (Claude, 2026-12-30)
+- **Views:** each theme has a `view` in `config.js` and its button flies there (`showView()` in `controls.js`, the same as in San Francisco). Everyday now goes back to the opening view at 14:30; it used to keep the hour. Walkers, flyers and riders stay where they are.
+- **Christmas on wide screens (Chuhee, 2026-12-30):** `view.wide` in `config.js` is used when the window is at least 1.5 times as wide as it is tall. It adds the lit Eiffel Tower to the market, the wheel and the Champs-Élysées. It was fitted to a screenshot Chuhee framed, then turned 3° so the buttons at the top left cover less of the tower on small laptops. Narrower windows keep the closer view of the market.
+- **Sound:** `js/sound.js` is gone. `../shared/sound.js` makes the sounds for every city and `js/sounds.js` lists the ones heard here. New: streets near the camera, a motor on both rides, the real bell of Notre-Dame, and the seasons: blackbirds in spring, a real fireworks show and the flypast by day on Bastille Day, a café in autumn, "Vive le vent" (Jingle Bells) at the Christmas market.
+- **Cues:** `getSoundCues()` in `environment.js`; a theme adds its own in the `sounds` field it returns from `themes.js` (`flights`, `cafes`). `cars` from `traffic.js` now carry a `position`.
+- **Download:** ten recordings, about 315 KB, only once sound is turned on.
+- **Checked** (Chromium, software WebGL): all five themes at 900 x 560 and 390 x 844, Reduce Motion, walking while a theme is picked, a share link, the loudness of nine recorded views, no console errors, `qa_geometry.py` 0 failures.
+- **Not checked:** how it sounds to a person, Safari, a real phone.
+
 ## Hand button: grab and slide the land (2026-12-29)
 - `js/grab.js` (the same file in both cities) makes the grabbed spot stay under the pointer. On from the hand button under the zoom buttons, or while `Space` is held; right-drag or two fingers then turn. A short tap on `Space` still pauses traffic. Turning stays the starting mode.
 - `keepAboveGround()` waits to follow the hills until the land is let go, then catches up over 0.8 s. New code that listens for clicks on the model must ignore presses that moved.
@@ -21,7 +30,7 @@ San Francisco's live weather, now in Paris. Future cities copy it from here.
 - **`js/weather.js`:** the same file in every city. It reads the Open-Meteo report and makes the rain, snow, wet ground and lightning.
 - **`environment.js`:** `look` eases towards the report in about two seconds and is mixed into the sky, sun, haze, clouds and mist (`cover`, `gloom`, `gray...`). `SOAKS` lists what gets wet or white here, by mesh or material name: streets, pavements, roofs, gardens, lawns and trees. Landmark roofs share the material name `LandmarkRoof`. `createWetGround()` must run after everything is in the scene and before the shaders compile.
 - **`main.js`:** passes `gray` to the Seine and `lamps` to windows and headlights, so a dark day lights some of them.
-- **`terrain.js`:** `updateWater()` takes `gray`. **`ui.js`:** `readWeather()` replaces the old list of codes. **`sound.js`:** rain, and thunder after each flash.
+- **`terrain.js`:** `updateWater()` takes `gray`. **`ui.js`:** `readWeather()` replaces the old list of codes. **`shared/sound.js`:** rain, and thunder after each flash.
 - Live weather shows only what really falls, so the Christmas theme's own snow stops while it is on.
 - **Checked** (Chromium, software WebGL, made-up reports): 13 weather codes on the button on desktop and in lite at 390 x 844, clear to snow by day and night, Christmas and spring themes, 1,500 moving frames with labels in a storm (one frame in 60 drawn), both rides in the rain or snow, Reduce Motion (rain hangs still, no flash), an empty report, thunder level (peak 0.5 of full scale).
 - **Not checked:** Safari, a real phone, a real graphics card, frame rates, a real rainy report, how rain and thunder sound to an ear.

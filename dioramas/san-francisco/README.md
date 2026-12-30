@@ -26,17 +26,7 @@ Traffic follows working lights, and cars turn from street to street, so they onl
 - **Look things up**: click a building for its name, address, year, height and use. Search (`/`) finds streets, landmarks, parks, piers, buildings and addresses.
 - **Scene**: Everyday, Lunar New Year, Pride, July 4, Fleet Week and Christmas (Pride and Fleet Week live in `js/themes.js` and load when first picked), the hour of the day, and the weather: live, or one of 12 simulated kinds such as snow or hail. On phones these are behind the Scene button.
 - **Share view** copies a link such as `#v=300,200,-300,0,20,0&t=20&s=christmas` (camera, hour, season).
-- **Sound** is off until turned on. Most of it is made in the browser (`js/sound.js`). It follows the view, theme, hour and weather: waves, wind, streets, rain, gulls, sea lions, horns and bells, fireworks on July 4 and at New Year, Fleet Week's jets, and the vehicle being ridden.
-
-### Recordings
-Fireworks and firecrackers are real recordings in `assets/sounds/` (142 KB), loaded the first time sound is turned on. All are CC0, cut and levelled for the model.
-
-| File | Source |
-| --- | --- |
-| `firework-1.mp3` | [Single Firework](https://freesound.org/people/richwise/sounds/455453/) by richwise |
-| `firework-2.mp3` to `firework-4.mp3` | [Fire crackers, New Year 2023](https://commons.wikimedia.org/wiki/File:Fire_crackers_-_New_Year_2023_-_2022-12-31T23-53-56.ogg) by Almanta |
-| `rocket.mp3` | [Firework Single Rocket #1](https://freesound.org/people/Kinoton/sounds/347163/) by Kinoton |
-| `firecrackers.mp3` | [Chinese Firecrackers](https://freesound.org/people/Lenguaverde/sounds/380157/) by Lenguaverde, recorded in Beijing |
+- **Sound** is off until turned on. `js/sounds.js` lists what is heard here and `../shared/sound.js`, the same for every city, makes it. It follows the view, theme, hour and weather: waves, wind, streets, rain, gulls, sea lions, horns and bells, fireworks on July 4 and at New Year, Fleet Week's jets, and the vehicle being ridden.
 
 ## How it stays fast
 - `js/batch.js` merges parts that never move and share a material, which cuts draw calls to about a third.

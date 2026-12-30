@@ -206,6 +206,7 @@ def run_qa():
     js_files = sorted(glob.glob(os.path.join(ROOT, "js", "*.js")))
     exports = {}
     contents = {}
+    js_files += sorted(glob.glob(os.path.join(ROOT, "..", "shared", "*.js")))
     for p in js_files:
         name = os.path.basename(p)
         with open(p, encoding="utf-8") as fh:
@@ -222,7 +223,7 @@ def run_qa():
         exports[name] = ex
 
     for name, txt in contents.items():
-        for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*['\"]\.\/([^'\"]+)['\"]", txt):
+        for m in re.finditer(r"import\s*\{([^}]+)\}\s*from\s*['\"](?:\.|\.\./\.\./shared)\/([^'\"]+)['\"]", txt):
             syms = [s.strip().split(" as ")[0].strip() for s in m.group(1).split(",") if s.strip()]
             target = m.group(2)
             if target not in exports:

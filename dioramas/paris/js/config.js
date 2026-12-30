@@ -193,11 +193,12 @@ export const DISTRICT_LABELS = [
   { id: 'hotel-de-ville', name: 'Hôtel de Ville', lat: 48.8565, lon: 2.3522, labelHeight: 38, camOffset: [-140, 95, 130], maxDist: 820 },
 ];
 
-// The five themes. note is what visitors read when they pick one
+// The five themes. note is what visitors read when they pick one.
+// `view` is where the camera goes then (`width`: meters that must fit across a phone). Everyday has none and goes back to the overview
 export const APPEARANCES = {
   normal: {
     name: 'Everyday',
-    defaultHour: null,
+    defaultHour: 14.5,
     fogDensity: 0.00011,
     parkColor: 0x6ba256,
     treePalette: [0x589444, 0x6ba84d, 0x3e7842, 0x7ab056, 0x8fb864],
@@ -231,6 +232,7 @@ export const APPEARANCES = {
     name: 'Spring blossom',
     note: 'April in Paris: cherry trees flower by the Eiffel Tower and Notre-Dame, and tulips fill the Tuileries.',
     defaultHour: 11,
+    view: { target: [-1740, 125, 520], position: [-1330, 190, 1180], width: 420 }, // Cherry trees on the Champ de Mars
     fogDensity: 0.00011,
     parkColor: 0x6ba256,
     blossom: [0xf7b6cc, 0xf29dbb, 0xfbd3df, 0xfbe4ea],
@@ -266,6 +268,7 @@ export const APPEARANCES = {
     name: 'Bastille Day',
     note: "France's national day. It marks the storming of the Bastille in 1789, a turning point in the French Revolution. Parisians celebrate with a parade, a jet flyover and fireworks at the Eiffel Tower.",
     defaultHour: 21.5,
+    view: { target: [-1785, 215, 447], position: [-2380, 261, -329], width: 420 }, // Fireworks at the Eiffel Tower
     fogDensity: 0.00012,
     parkColor: 0x548a48,
     treePalette: [0x4c8842, 0x5e9c4c, 0x386c3e, 0x6ba452, 0x78a850],
@@ -299,6 +302,7 @@ export const APPEARANCES = {
     name: 'Golden autumn',
     note: 'October in Paris: chestnut and plane trees turn amber, mist sits on the Seine and the cafés light up early.',
     defaultHour: 17,
+    view: { target: [720, 15, -90], position: [250, 85, 95] }, // The Tuileries and the misty Seine
     fogDensity: 0.00016,
     parkColor: 0x9a8844,
     treePalette: [0xc85a2e, 0xe08d34, 0x9e3422, 0xe6b544, 0x7b6e35],
@@ -333,6 +337,11 @@ export const APPEARANCES = {
     name: 'Christmas',
     note: 'December in Paris: champagne-gold lights shimmer along the Champs-Élysées, giant Christmas trees glow at Notre-Dame, Place Vendôme and Hôtel de Ville, snowflakes dance on facades, and a market with a big wheel fills the Tuileries.',
     defaultHour: 20.5,
+    view: {
+      target: [700, 25, -235], position: [900, 90, -20], // The market and its big wheel, with the Champs-Élysées behind
+      // On a wide screen, a lower view that also takes in the lit Eiffel Tower
+      wide: { target: [648, 25, -109], position: [932, 83, -76] },
+    },
     fogDensity: 0.00017,
     parkColor: 0xc3d2c8,
     treePalette: [0x6f8a78, 0x8ea396, 0x5f7a69, 0xa9b9b0, 0x7d9486],

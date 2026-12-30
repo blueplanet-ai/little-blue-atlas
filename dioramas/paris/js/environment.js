@@ -525,7 +525,8 @@ void main() {
   const look = { gloom: 0, cover: 0, haze: 1, lamps: 0, wet: 0, snow: 0, hail: 0, ice: 0, blow: 0 }; // eases towards the live weather
   const FAIR = { ...look };
   let mist = 0;
-  const soundCues = { rain: 0, strike: lightning.strike };
+  const soundCues = { theme: 'normal', night: 0, rain: 0, fog: 0, wind: 1, strike: lightning.strike, bursts: [] };
+  const NO_BURSTS = [];
 
   function setAppearance(themeId) {
     if (!APPEARANCES[themeId]) return;
@@ -702,7 +703,8 @@ void main() {
 
     falls.amount = ease(falls.amount, liveWeather?.falls ? 1 : 0);
     precipitation.update(falls.kind, falls.strength, falls.amount, falls.wind, dayFactor, dt, elapsed);
-    soundCues.rain = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
+    const rainHeard = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
+    Object.assign(soundCues, { theme: currentAppearance, night: nightFactor, rain: rainHeard, fog: liveWeather?.fog ?? 0, wind: windFactor });
     wetGround.update(look, tmpHorizon, elapsed);
 
     // Christmas has its own snow. Live weather shows only what really falls
@@ -739,6 +741,7 @@ void main() {
       for (const fw of fwBursts) {
         const localT = (elapsed + fw.phase) % fw.period;
         const life = localT / fw.period;
+        fw.age = localT; // for the sound
         const arr = fw.geo.attributes.position.array;
         const expand = Math.pow(life, fw.isWillow ? 0.48 : 0.56) * (fw.isWillow ? 1.45 : 1.72);
         const grav = 0.5 * (fw.isWillow ? 62 : 40) * localT * localT;
@@ -761,8 +764,12 @@ void main() {
     return { gray: cover * (0.55 + gloom * 0.45), lamps: Math.max(nightFactor, look.lamps), dayFactor, nightFactor, horizonColor: tmpHorizon, windFactor, sunDir: tmpSunDir, sunColor: sunLight.color };
   }
 
-  /** What can be heard right now, for sound.js */
-  const getSoundCues = () => soundCues;
+  /** What can be heard right now, for shared/sound.js */
+  const getSoundCues = () => Object.assign(soundCues, {
+    bursts: fireworksGroup.visible ? fwBursts : NO_BURSTS,
+    flights: undefined,
+    cafes: undefined,
+  }, themes.getSounds());
 
   return { skyDome, cloudGroup, setAppearance, setLiveWeather, updateEnvironment, getSoundCues };
 }
