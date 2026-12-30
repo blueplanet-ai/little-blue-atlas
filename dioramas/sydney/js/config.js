@@ -202,7 +202,8 @@ export const DISTRICT_LABELS = [
 export const APPEARANCES = {
   normal: {
     name: 'Everyday',
-    defaultHour: null,
+    defaultHour: 14.5,
+    view: null,
     fogDensity: 0.00009,
     parkColor: 0x5d964b,
     treePalette: [0x3d6e3a, 0x5c7c58, 0x4b7f40, 0x678a62, 0x496d49],
@@ -232,8 +233,9 @@ export const APPEARANCES = {
   },
   vivid: {
     name: 'Winter lights',
-    note: 'Late May to mid June: colour patterns and projections illuminate the Opera House shells, the Harbour Bridge and Circular Quay after dark — inspired by Sydney’s annual Vivid Sydney festival.',
+    note: 'Late May to mid June: colour patterns and projections illuminate the Opera House shells, the Harbour Bridge, Circular Quay, Customs House and the Museum of Contemporary Art after dark — inspired by Sydney’s annual Vivid Sydney festival.',
     defaultHour: 20.5,
+    view: { target: [-45, 32, -310], pos: [760, 295, -880] },
     fogDensity: 0.00011,
     parkColor: 0x4c8040,
     treePalette: [0x356235, 0x506e4d, 0x426f39, 0x597954, 0x3f613f],
@@ -265,6 +267,7 @@ export const APPEARANCES = {
     name: 'Boxing Day sails',
     note: '26 December, 1 pm: bright midsummer sun for the start of the Sydney to Hobart Yacht Race, with tall white sails and spectator boats filling the harbour.',
     defaultHour: 13.0,
+    view: { target: [390, 14, -520], pos: [1120, 240, -1040] },
     fogDensity: 0.00007,
     parkColor: 0x629e4c,
     treePalette: [0x3c7138, 0x5c8057, 0x4e8641, 0x678f60, 0x497249],
@@ -296,6 +299,7 @@ export const APPEARANCES = {
     name: 'New Year’s Eve',
     note: '31 December, 9 pm: warm summer night over Sydney Harbour as fireworks burst from the Harbour Bridge arch, deck and barges while boats gather below.',
     defaultHour: 21.0,
+    view: { target: [-65, 95, -620], pos: [920, 320, -1240] },
     fogDensity: 0.00010,
     parkColor: 0x578e46,
     treePalette: [0x396a36, 0x547550, 0x46793c, 0x5e8159, 0x436843],

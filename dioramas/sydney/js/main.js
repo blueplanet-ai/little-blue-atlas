@@ -114,6 +114,7 @@ async function boot() {
       roadIndex,
       pathIndex,
       buildingIndex,
+      basins: terrainData.basins,
       isBuilt: createFootprint(landmarks.group, transit.isNearMetro, terrain.getElevation),
     });
 
@@ -122,7 +123,15 @@ async function boot() {
       renderer.domElement,
       terrain.getElevation,
       [terrain.terrainMesh, buildings.group, landmarks.group],
-      { roadIndex, buildingIndex, getSmoothElevation: terrain.getSmoothElevation }
+      {
+        roadIndex,
+        pathIndex,
+        buildingIndex,
+        pierIndex,
+        isWater: terrain.isWater,
+        basins: terrainData.basins,
+        getSmoothElevation: terrain.getSmoothElevation,
+      }
     );
 
     const state = {
@@ -140,7 +149,7 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, transit, getElevation: terrain.getElevation });
+    const sound = createSound({ camera, environment, transit, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
@@ -151,6 +160,10 @@ async function boot() {
       landmarks,
       buildings,
       transit,
+      terrain: terrain.terrainMesh,
+      buildingsData,
+      roadsData,
+      parksData,
       getElevation: terrain.getElevation,
       state,
       stats,
@@ -172,7 +185,7 @@ async function boot() {
       }
       controller.update(dt);
       controller.getFocusTarget(focusTarget);
-      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor, fireworkGlow } = environment.updateEnvironment(
+      const { gray, blow, lamps, dayFactor, nightFactor, horizonColor, sunDir, sunColor, fireworkGlow } = environment.updateEnvironment(
         state.timeHours,
         dt,
         focusTarget,
@@ -182,16 +195,12 @@ async function boot() {
       );
       const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1600) / 2800, 0, 1);
       renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.65);
-      if (fireworkGlow) {
-        terrain.setFireworkGlow(fireworkGlow.intensity, fireworkGlow.color, fireworkGlow.cx, fireworkGlow.cz);
-      } else {
-        terrain.setFireworkGlow(0);
-      }
-      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
-      buildings.updateNightLights(nightFactor);
+      terrain.setFireworkGlow(fireworkGlow || null);
+      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor, gray, blow);
+      buildings.updateNightLights(nightFactor, lamps);
       landmarks.updateLandmarks(elapsed, nightFactor);
       streetDetails.updateStreetDetails(elapsed, nightFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor);
+      transit.updateTransit(dt, state.trafficPlaying, lamps);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();
@@ -212,6 +221,7 @@ async function boot() {
       landmarks,
       buildings,
       transit,
+      sound,
       getElevation: terrain.getElevation,
       state,
       stepFrame,

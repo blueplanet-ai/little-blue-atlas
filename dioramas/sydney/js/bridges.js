@@ -204,14 +204,17 @@ export function getHarbourBridgeTrafficPaths(getLandElevation) {
     return [...southTail, [sEnd.x, sEnd.z], [nEnd.x, nEnd.z], ...northTail];
   };
 
-  // Offset helper for curving north approach (normal perpendicular to north tangent)
-  const offsetCurve = (pts, off) => pts.map(([x, z], idx) => {
+  // Offset helper for curving north/south approaches, optionally tapering to 0 at mapped junction nodes
+  const offsetCurve = (pts, off, taperStart = false, taperEnd = false) => pts.map(([x, z], idx) => {
     const a = pts[Math.max(0, idx - 1)];
     const b = pts[Math.min(pts.length - 1, idx + 1)];
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1;
+    let factor = 1.0;
+    if (taperStart && idx < 2) factor = Math.min(factor, idx / 2);
+    if (taperEnd && idx >= pts.length - 2) factor = Math.min(factor, (pts.length - 1 - idx) / 2);
     // Perpendicular pointing right/east when heading north (tz < 0): (-tz, +tx)
-    return [x + (-dz / len) * off, z + (dx / len) * off];
+    return [x + (-dz / len) * off * factor, z + (dx / len) * off * factor];
   });
 
   const nbTail = [
@@ -288,8 +291,8 @@ export function getHarbourBridgeTrafficPaths(getLandElevation) {
     const off = nbOffsets[i];
     const pts = lanePts(
       lx,
-      offsetCurve(northNBBase, off),
-      offsetCurve(southNBTail, off)
+      offsetCurve(northNBBase, off, false, true),
+      offsetCurve(southNBTail, off, true, false)
     );
     paths.push({ dir: 'nb', laneIdx: i, pts: makePath(pts) });
   });
@@ -300,10 +303,10 @@ export function getHarbourBridgeTrafficPaths(getLandElevation) {
     const nStart = bridgeLocalToWorld(lx, 0, -BRIDGE_MAIN_HALF_LEN);
     const sStart = bridgeLocalToWorld(lx, 0, BRIDGE_MAIN_HALF_LEN);
     const pts = [
-      ...offsetCurve(northSBBase, -off),
+      ...offsetCurve(northSBBase, -off, true, false),
       [nStart.x, nStart.z],
       [sStart.x, sStart.z],
-      ...offsetCurve(southSBTail, -off),
+      ...offsetCurve(southSBTail, -off, false, true),
     ];
     paths.push({ dir: 'sb', laneIdx: 4 + i, pts: makePath(pts) });
   });
@@ -411,6 +414,7 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
       continue;
     }
     const mesh = new THREE.Mesh(geo, isTimber ? timberDeckMat : concreteDeckMat);
+    mesh.name = isTimber ? 'TimberWharves' : 'ConcreteWharves';
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     if (isTimber) timberGroup.add(mesh);

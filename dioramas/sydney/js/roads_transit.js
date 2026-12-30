@@ -6,6 +6,7 @@ import { buildBridgesAndPiers, getHarbourBridgeTrafficPaths } from './bridges.js
 import { buildRailTracks, bridgeRailElevationAt, worldToBridgeLocalXZ } from './rail.js';
 import {
   BRIDGE_RAIL_X,
+  BRIDGE_ROT_Y,
   bridgeLocalToWorld,
 } from './landmarks/harbour_bridge.js';
 import { createGulls } from './living.js';
@@ -519,10 +520,19 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       return Math.abs(l.lx) < 300 && l.lz > -820 && l.lz < 860;
     });
   };
-  const isCQViaduct = (r) => Boolean(r.b) && r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285);
+  const isCQViaduct = (r) => Boolean(r.b) && (
+    r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285) ||
+    ((r.n || '').toLowerCase().includes('cahill') && r.p.some(([x, z]) => x > -580 && x < 80 && z > 145 && z < 285))
+  );
 
   const cqExpyY = Math.max(2.6, getLandElevation(-200.25, 229.25)) + 15.6;
-  const makeLinePts = (pts, y) => pts.map(([x, z]) => ({ x, y, z }));
+  const cqRampEndY = Math.max(cqExpyY, getLandElevation(70.0, 265.5) + 0.55);
+  const cqDeckY = (x, z) => {
+    if (x <= 6.5) return cqExpyY;
+    const t = Math.max(0, Math.min(1, (x - 6.5) / (70.0 - 6.5)));
+    return THREE.MathUtils.lerp(cqExpyY, Math.max(cqRampEndY, streetHeight(x, z, ROAD_LEVEL + 0.02)), t);
+  };
+  const makeLinePts = (pts, yFn) => pts.map(([x, z]) => ({ x, y: typeof yFn === 'function' ? yFn(x, z) : yFn, z }));
   const trafficBridgePaths = [
     ...getHarbourBridgeTrafficPaths(getLandElevation).map((p) => ({
       points: p.pts.map(([x, y, z]) => ({ x, y, z })),
@@ -531,16 +541,25 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       ow: true,
       laneOverride: 0,
     })),
-    // Circular Quay Cahill Expressway eastbound (left-hand north lane) & westbound (south lane)
+    // Circular Quay Cahill Expressway eastbound (left-hand north lane) ramping smoothly to (70, 261.6)
     {
-      points: makeLinePts([[-571.0, 151.3], [-407.0, 205.5], [5.9, 249.6], [70.0, 261.6]], cqExpyY),
+      points: makeLinePts([[-571.0, 151.3], [-407.0, 205.5], [5.9, 249.6], [29.8, 252.6], [52.0, 256.5], [70.0, 261.6]], cqDeckY),
       halfW: 2.0,
       tier: 1,
       ow: true,
       laneOverride: 0,
     },
+    // Westbound Cahill Expressway (south lane) ramping down from (68.9, 270.0) across station viaduct
     {
-      points: makeLinePts([[68.9, 270.0], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqExpyY),
+      points: makeLinePts([[68.9, 270.0], [50.1, 263.1], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqDeckY),
+      halfW: 2.0,
+      tier: 1,
+      ow: true,
+      laneOverride: 0,
+    },
+    // Westbound Cahill Expressway onramp merging cleanly into (28.3, 260.3)
+    {
+      points: makeLinePts([[68.1, 277.5], [53.3, 269.2], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqDeckY),
       halfW: 2.0,
       tier: 1,
       ow: true,
@@ -780,10 +799,72 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     }
   }
 
+  const trainWestOut = new THREE.Vector3(-Math.cos(BRIDGE_ROT_Y), 0, Math.sin(BRIDGE_ROT_Y)).normalize();
+  const trainFwd = new THREE.Vector3();
+  const trainCameraPose = (target, outPos, outLook) => {
+    trainFwd.set(0, 0, 1).applyQuaternion(target.quaternion);
+    trainFwd.y = 0;
+    if (trainFwd.lengthSq() < 1e-4) trainFwd.set(0, 0, -1);
+    trainFwd.normalize();
+    outPos.copy(target.position).addScaledVector(trainWestOut, 28).addScaledVector(trainFwd, -42);
+    outPos.y = target.position.y + 20;
+    outLook.copy(target.position).addScaledVector(trainFwd, 16);
+    outLook.y = target.position.y + 4;
+  };
+  const vehicles = [
+    {
+      object: boat,
+      label: 'Sydney Harbour ferry',
+      note: 'Double-ended green-and-cream ferry running between Circular Quay Wharf 4, the Opera House, the Harbour Bridge and Milsons Point.',
+      banner: 'Cruising the Sydney Harbour ferry',
+      middle: 5,
+      offset: [10, 14, -40],
+      isOut: () => true,
+    },
+    {
+      object: metro,
+      label: 'Harbour Bridge train',
+      note: 'Four-car double-deck train crossing the western tracks of the Sydney Harbour Bridge, keeping left.',
+      banner: 'Riding the train across the Harbour Bridge',
+      middle: 3,
+      offset: [-26, 20, -42],
+      getCameraPose: trainCameraPose,
+      isOut: () => true,
+    },
+    ...bgFerries.map((bf) => ({
+      object: bf.mesh,
+      label: 'Sydney Harbour ferry',
+      note: 'Double-ended green-and-cream ferry crossing Port Jackson.',
+      banner: 'Cruising Sydney Harbour',
+      middle: 4,
+      offset: [10, 13, -38],
+      isOut: () => true,
+    })),
+    ...trams.map((tr) => ({
+      object: tr.mesh,
+      label: 'Sydney Light Rail',
+      note: 'Wire-free tram running along George Street through the CBD.',
+      banner: 'Riding George Street light rail',
+      middle: 2,
+      offset: [9, 10, -24],
+      isOut: () => true,
+    })),
+    ...sailboats.map((sb) => ({
+      object: sb.mesh,
+      label: 'Harbour sailboat',
+      note: 'Sailing boat cruising Sydney Harbour.',
+      banner: 'Sailing Sydney Harbour',
+      middle: 4,
+      offset: [12, 10, -26],
+      isOut: () => true,
+    })),
+  ];
+
   return {
     group,
     boat,
     metro,
+    vehicles,
     updateTransit,
     isNearMetro,
     getBoatView: () => ({ position: _ferryPos.clone(), target: _ferryPos.clone().add(_ferryTan.clone().multiplyScalar(60)) }),
@@ -793,7 +874,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       const onBridge = metro.position.z > -1060 && metro.position.z < -470;
       return { active: trainDwell <= 0, onBridge, speed: trainDwell > 0 ? 0 : 26, pos: metro.position };
     },
-    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0 }),
+    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0, signals: traffic ? traffic.signalCount : 0, bridgeEdges: traffic ? traffic.bridgeEdgeCount : 0 }),
+    getSignalStates: () => (traffic ? traffic.getSignalStates() : []),
+    getTrafficSinks: () => (traffic ? traffic.getInteriorSinks() : []),
     getTrafficSnapshot: () => (traffic ? traffic.getSnapshot() : []),
   };
 }
@@ -814,7 +897,7 @@ function buildTunnelMouths(roads, heightAt) {
       [dx, dz] = [(end[0] - before[0]) / len, (end[1] - before[1]) / len];
     }
     const spot = (along, side) => [at[0] + dx * along - dz * side, at[1] + dz * along + dx * side];
-    const lay = ([x, z], alpha) => { shade.pos.push(x, heightAt(x, z, 0.46), z); shade.alpha.push(0.05, 0.06, 0.08, alpha); };
+    const lay = ([x, z], alpha) => { shade.pos.push(x, heightAt(x, z, ROAD_LEVEL + 0.14), z); shade.alpha.push(0.05, 0.06, 0.08, alpha); };
     const half = w / 2;
     for (let k = 0; k < 4; k++) {
       const [d0, d1] = [-DEPTH + (DEPTH * k) / 4, -DEPTH + (DEPTH * (k + 1)) / 4];

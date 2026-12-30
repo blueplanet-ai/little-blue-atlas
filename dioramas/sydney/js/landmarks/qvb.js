@@ -32,11 +32,12 @@ export function buildQVB(getElevation) {
   const stoneUplight = applyUplightShader(stoneMat, { height: 28, span: 190, baseBoost: 1.2, topKeep: 0.36 });
 
   const copperMat = new THREE.MeshStandardMaterial({
+    name: 'LandmarkRoof',
     color: 0x4d8c78, // aged verdigris copper domes
     roughness: 0.42,
     metalness: 0.48,
   });
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4148, roughness: 0.78 });
+  const slateMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x3b4148, roughness: 0.78 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x26323d,
     emissive: new THREE.Color(0xffcf78),
