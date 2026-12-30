@@ -40,6 +40,68 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "SF-3D-Diorama-Builder/1.2 (local educational diorama)"}
 
 
+
+def pack_ring(ring, unit: float = 0.1):
+    """Delta-pack a ring of [x, z] points as flat integer steps of `unit` metres."""
+    if not ring:
+        return []
+    scale = round(1.0 / unit)
+    out = []
+    lx = lz = 0
+    for x, z in ring:
+        rx = round(x * scale)
+        rz = round(z * scale)
+        out.append(rx - lx)
+        out.append(rz - lz)
+        lx, lz = rx, rz
+    return out
+
+
+def unpack_ring(ring, unit: float = 0.1):
+    """Unpack a delta-encoded ring (or pass through already-unpacked [[x, z], ...] rings)."""
+    if not ring:
+        return []
+    if isinstance(ring[0], list):
+        return ring
+    digits = max(0, round(-math.log10(unit)))
+    out = []
+    x = z = 0
+    for i in range(0, len(ring), 2):
+        x += ring[i]
+        z += ring[i + 1]
+        out.append([round(x * unit, digits), round(z * unit, digits)])
+    return out
+
+
+def load_buildings(path: Path = None) -> dict:
+    """Read osm_buildings.json and unpack its delta-encoded rings."""
+    data = json.loads((path or (OUT_DIR / "osm_buildings.json")).read_text(encoding="utf-8"))
+    unit = data.get("unit")
+    if unit:
+        for b in data["buildings"]:
+            b["p"] = unpack_ring(b.get("p") or [], unit)
+            if "i" in b:
+                b["i"] = [unpack_ring(h, unit) for h in b["i"]]
+    return data
+
+
+def save_buildings(buildings: list, path: Path = None, unit: float = 0.1):
+    """Write osm_buildings.json with delta-encoded rings, keeping exact building order."""
+    packed = []
+    for b in buildings:
+        nb = dict(b)
+        nb["p"] = pack_ring(b.get("p") or [], unit)
+        if "i" in b:
+            nb["i"] = [pack_ring(h, unit) for h in b["i"]]
+        packed.append(nb)
+    target = path or (OUT_DIR / "osm_buildings.json")
+    target.write_text(
+        json.dumps({"count": len(packed), "unit": unit, "buildings": packed}, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    return target
+
+
 def latlon_to_xz(lat: float, lon: float):
     x = (lon - CENTER_LON) * M_PER_DEG_LON
     z = -(lat - CENTER_LAT) * M_PER_DEG_LAT
@@ -436,7 +498,7 @@ def fetch_osm_buildings():
     # Kept last, so that the colours of the others, which follow their place in the list, stay the same
     buildings += fetch_building_relations()
 
-    out_path.write_text(json.dumps({"count": len(buildings), "buildings": buildings}, separators=(",", ":")))
+    save_buildings(buildings, out_path)
     print(f"  Saved {out_path.name}: {len(buildings)} buildings ({out_path.stat().st_size // 1024} KB)")
 
 
@@ -478,10 +540,8 @@ def fetch_osm_roads_and_parks():
 
     roads_path = OUT_DIR / "osm_roads.json"
     roads_path.write_text(json.dumps({"roads": roads, "piers": piers, "trams": trams}, separators=(",", ":")))
-    parks_path = OUT_DIR / "osm_parks.json"
-    parks_path.write_text(json.dumps({"parks": parks}, separators=(",", ":")))
+    # Park polygons now live in data/ground.json (built by scripts/build_ground.py)
     print(f"  Saved {roads_path.name}: {len(roads)} roads, {len(piers)} piers, {len(trams)} tram lines ({roads_path.stat().st_size // 1024} KB)")
-    print(f"  Saved {parks_path.name}: {len(parks)} parks ({parks_path.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

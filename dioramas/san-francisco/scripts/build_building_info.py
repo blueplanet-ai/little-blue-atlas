@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from fetch_sf_data import BBOX, OUT_DIR, latlon_to_xz  # noqa: E402
+from fetch_sf_data import BBOX, OUT_DIR, latlon_to_xz, load_buildings  # noqa: E402
 
 ROLL_YEAR = "2025"
 CACHE = Path("/tmp/little-blue-atlas-city-records")
@@ -121,7 +121,7 @@ def main():
         if row.get("use_definition"):
             parcel["uses"][row["use_definition"]] += 1
 
-    buildings = json.loads((OUT_DIR / "osm_buildings.json").read_text())["buildings"]
+    buildings = load_buildings()["buildings"]
     for i, b in enumerate(buildings):
         if len(b.get("p") or []) < 3:
             continue
