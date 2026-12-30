@@ -30,7 +30,7 @@ export function buildStMarys(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 75, span: 108, baseBoost: 1.25, topKeep: 0.35 });
 
-  const copperRoofMat = new THREE.MeshStandardMaterial({ color: 0x4b6a64, roughness: 0.65, metalness: 0.35 });
+  const copperRoofMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x4b6a64, roughness: 0.65, metalness: 0.35 });
   const portalMat = new THREE.MeshStandardMaterial({ color: 0x2a231c, roughness: 0.92 });
   const roseMat = new THREE.MeshStandardMaterial({
     color: 0x483862,

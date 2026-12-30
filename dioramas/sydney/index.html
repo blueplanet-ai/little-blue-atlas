@@ -54,6 +54,8 @@
   <link rel="modulepreload" href="js/controls.js" />
   <link rel="modulepreload" href="js/grab.js" />
   <link rel="modulepreload" href="js/tips.js" />
+  <link rel="modulepreload" href="js/weather.js" />
+  <link rel="modulepreload" href="js/weather_menu.js" />
   <link rel="modulepreload" href="js/explore.js" />
   <link rel="modulepreload" href="js/ui.js" />
   <link rel="modulepreload" href="js/qa.js" />
@@ -94,7 +96,11 @@
     <symbol id="i-partly" viewBox="0 0 24 24"><path d="M9 19a3.5 3.5 0 01-.3-7 5 5 0 019.5 1 3 3 0 01-.2 6zM6 10a4 4 0 016.5-3M8.5 3v1.5M3.5 6L4.8 7M2.5 11H4"/></symbol>
     <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 14.5a4 4 0 01-.4-8 5.5 5.5 0 0110.6 1 3.5 3.5 0 01-.2 7zM8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3"/></symbol>
     <symbol id="i-fog" viewBox="0 0 24 24"><path d="M7 12a3.5 3.5 0 01-.3-7 5.5 5.5 0 0110.4 1A3 3 0 0117 12zM4 15.5h16M6.5 19h11"/></symbol>
+    <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></symbol>
     <symbol id="i-storm" viewBox="0 0 24 24"><path d="M7 14a4 4 0 01-.4-8 5.5 5.5 0 0110.6 1 3.5 3.5 0 01-.2 7M12.5 11l-3 5h4l-2.5 5"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 9h11a2.8 2.8 0 10-2.6-3.8M3 13h15.5a2.7 2.7 0 11-2.5 3.7M3 17h8a2.2 2.2 0 11-2 3"/></symbol>
+    <symbol id="i-hail" viewBox="0 0 24 24"><path d="M7 14a4 4 0 01-.4-8 5.5 5.5 0 0110.6 1 3.5 3.5 0 01-.2 7z"/><g fill="currentColor" stroke="none"><circle cx="8" cy="17.5" r="1.4"/><circle cx="12.5" cy="19.5" r="1.4"/><circle cx="16.5" cy="17" r="1.4"/></g></symbol>
+    <symbol id="i-ice" viewBox="0 0 24 24"><path d="M7 11.5a4 4 0 01-.4-8 5.5 5.5 0 0110.6 1 3.5 3.5 0 01-.2 7zM7 11.5l1.4 6 1.4-6M12 11.5l1.5 9 1.5-9"/></symbol>
   </defs></svg>
 
   <div id="canvas-container"></div>
@@ -168,9 +174,21 @@
         </div>
         <button class="mini-text-btn" id="btn-speed" title="Speed of the day">1×</button>
       </div>
-      <button class="weather-pill-btn" data-group="scene" id="btn-live-weather" aria-pressed="false" title="Match Sydney's weather and time right now">
-        <span id="weather-ico"><svg class="ico" aria-hidden="true"><use href="#i-partly"/></svg></span><span id="weather-label">Live weather</span>
-      </button>
+      <div class="weather-menu" data-group="scene">
+        <button class="weather-pill-btn" id="btn-weather" aria-expanded="false" aria-controls="weather-panel" title="Real weather, or any weather to try">
+          <svg class="ico" aria-hidden="true"><use href="#i-partly"/></svg><span id="weather-label">Weather</span>
+        </button>
+        <!-- weather_menu.js fills the grid -->
+        <div class="weather-panel hidden" id="weather-panel" role="group" aria-label="Weather">
+          <div class="weather-real">
+            <button class="weather-choice" data-weather="live"><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg>Live weather</button>
+            <button class="weather-choice" data-weather="usual"><svg class="ico" aria-hidden="true"><use href="#i-partly"/></svg>Usual sky</button>
+          </div>
+          <p class="weather-head">Or try any weather</p>
+          <div class="weather-grid" id="weather-grid"></div>
+          <p class="weather-note" id="weather-note" role="status"></p>
+        </div>
+      </div>
       <div class="extras">
         <button class="circle-btn" id="btn-sound" data-group="more" aria-pressed="false" title="Sound"><svg class="ico" aria-hidden="true"><use href="#i-mute"/></svg><span class="btn-label">Sound</span></button>
         <button class="circle-btn" id="btn-share" data-group="more" title="Share this exact view"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg><span class="btn-label">Share view</span></button>

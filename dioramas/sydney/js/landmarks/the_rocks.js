@@ -28,11 +28,11 @@ export function buildTheRocks(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 18, span: 95, baseBoost: 1.15, topKeep: 0.32 });
 
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4147, roughness: 0.82 });
+  const slateMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x3b4147, roughness: 0.82 });
   const awningMat = new THREE.MeshStandardMaterial({ color: 0x2f3b44, roughness: 0.65, metalness: 0.28 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xd8dde2, roughness: 0.42, metalness: 0.45 });
   const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x454e57, roughness: 0.55, metalness: 0.48 });
-  const apronMat = new THREE.MeshStandardMaterial({ color: 0xbcb8af, roughness: 0.88 });
+  const apronMat = new THREE.MeshStandardMaterial({ name: 'TheRocksApron', color: 0xbcb8af, roughness: 0.88 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x243b4f,
     emissive: new THREE.Color(0xffd28e),

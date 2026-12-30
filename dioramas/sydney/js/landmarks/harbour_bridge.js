@@ -113,7 +113,7 @@ export function buildHarbourBridge(getElevation) {
     roofDamp: 0.65,
   });
 
-  const deckAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.88, metalness: 0.04 });
+  const deckAsphaltMat = new THREE.MeshStandardMaterial({ name: 'HarbourBridgeDeckAsphalt', color: 0x3b4046, roughness: 0.88, metalness: 0.04 });
   const walkwayMat = new THREE.MeshStandardMaterial({ color: 0x9fa3a6, roughness: 0.85 });
   const railBedMat = new THREE.MeshStandardMaterial({ color: 0x4b4c4e, roughness: 0.92 });
   const railMetalMat = new THREE.MeshStandardMaterial({ color: 0xaab2b8, roughness: 0.35, metalness: 0.8 });

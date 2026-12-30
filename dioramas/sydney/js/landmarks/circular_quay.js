@@ -25,12 +25,12 @@ export function buildCircularQuay(getElevation) {
   });
   const stoneUplight = applyUplightShader(stoneMat, { height: 24, span: 55, baseBoost: 1.2, topKeep: 0.35 });
 
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xbcb7ad, roughness: 0.88 });
+  const concreteMat = new THREE.MeshStandardMaterial({ name: 'CircularQuayWharves', color: 0xbcb7ad, roughness: 0.88 });
   const darkConcreteMat = new THREE.MeshStandardMaterial({ color: 0x76746e, roughness: 0.90 });
-  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.88 });
-  const ferryGreenMat = new THREE.MeshStandardMaterial({ color: 0x1e6b4a, roughness: 0.55, metalness: 0.15 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ name: 'CircularQuayAsphalt', color: 0x3b4046, roughness: 0.88 });
+  const ferryGreenMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x1e6b4a, roughness: 0.55, metalness: 0.15 });
   const creamMat = new THREE.MeshStandardMaterial({ color: 0xeee6d6, roughness: 0.65 });
-  const copperMat = new THREE.MeshStandardMaterial({ color: 0x5c8b79, roughness: 0.52, metalness: 0.45 });
+  const copperMat = new THREE.MeshStandardMaterial({ name: 'LandmarkRoof', color: 0x5c8b79, roughness: 0.52, metalness: 0.45 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x263847,
     emissive: new THREE.Color(0xffd28a),

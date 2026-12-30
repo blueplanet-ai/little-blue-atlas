@@ -4,6 +4,7 @@ import { isTouch, prefersCalm } from './device.js';
 import { initTips } from './tips.js';
 import { initExplore } from './explore.js';
 import { buildShareLink } from './share.js';
+import { createWeatherMenu } from './weather_menu.js';
 import { BRIDGE_ROT_Y } from './landmarks/harbour_bridge.js';
 
 const setIcon = (el, name) => el.querySelector('use').setAttribute('href', `#i-${name}`);
@@ -113,6 +114,8 @@ export function initUI(ctx) {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
+    const weatherRect = document.getElementById('weather-panel').getBoundingClientRect();
+    if (weatherRect.width > 0) rects.push(weatherRect);
     hudOcclusionRects = rects;
   }
   window.addEventListener('resize', refreshHudRects);
@@ -143,9 +146,6 @@ export function initUI(ctx) {
   const btnSpeed = document.getElementById('btn-speed');
   const btnTrafficPlay = document.getElementById('btn-traffic-play');
   const appearanceBtns = document.querySelectorAll('.appearance-btn');
-  const btnLiveWeather = document.getElementById('btn-live-weather');
-  const weatherIco = document.getElementById('weather-ico');
-  const weatherLabel = document.getElementById('weather-label');
 
   controller.bindTouchControls(
     document.getElementById('joystick-zone'),
@@ -327,9 +327,12 @@ export function initUI(ctx) {
     showTourList(false);
     const isHidden = tourDrawer.classList.toggle('hidden');
     btnTourToggle.setAttribute('aria-expanded', String(!isHidden));
-    if (!isHidden && activeLandmarkIdx < 0) {
-      tourTitle.textContent = LANDMARKS[0].name;
-      tourDesc.textContent = LANDMARKS[0].desc;
+    if (!isHidden) {
+      explore?.close();
+      if (activeLandmarkIdx < 0) {
+        tourTitle.textContent = LANDMARKS[0].name;
+        tourDesc.textContent = LANDMARKS[0].desc;
+      }
     }
     refreshHudRects();
   });
@@ -570,8 +573,6 @@ export function initUI(ctx) {
     labelsLayer.classList.toggle('hidden', !state.showLabels);
   });
 
-  let liveWeatherActive = false;
-  let liveWeatherTimer = null;
   let appearance = 'normal';
 
   const themeNote = document.getElementById('theme-note');
@@ -599,7 +600,7 @@ export function initUI(ctx) {
       const id = btn.dataset.appearance;
       setAppearance(id);
       const { defaultHour, view } = APPEARANCES[id];
-      if (defaultHour !== null && !liveWeatherActive) setHour(defaultHour);
+      if (defaultHour !== null && !weather.isLive()) setHour(defaultHour);
       if (view) {
         controller.flyTo(new THREE.Vector3(...view.target), new THREE.Vector3(...view.pos), 1.35);
       } else {
@@ -608,95 +609,24 @@ export function initUI(ctx) {
     });
   });
 
-  function mapWMOCode(code, visibilityM) {
-    if (code >= 95) return { ico: 'storm', cond: 'Thunderstorm', rain: 1.0, snow: 0.0, fog: 0.35, overcast: true };
-    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return { ico: 'cloud', cond: 'Snow', rain: 0.0, snow: 0.85, fog: 0.22, overcast: true };
-    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { ico: 'rain', cond: 'Rain', rain: 0.85, snow: 0.0, fog: 0.25, overcast: true };
-    if (code >= 51 && code <= 57) return { ico: 'rain', cond: 'Drizzle', rain: 0.42, snow: 0.0, fog: 0.22, overcast: true };
-    if (code === 45 || code === 48 || (typeof visibilityM === 'number' && visibilityM < 2500)) {
-      return { ico: 'fog', cond: 'Mist', rain: 0.0, snow: 0.0, fog: 0.55, overcast: true };
-    }
-    if (code === 3) return { ico: 'cloud', cond: 'Overcast', rain: 0.0, snow: 0.0, fog: 0.12, overcast: true };
-    if (code === 2) return { ico: 'partly', cond: 'Partly Cloudy', rain: 0.0, snow: 0.0, fog: 0.04, overcast: false };
-    if (code === 1) return { ico: 'partly', cond: 'Mostly Clear', rain: 0.0, snow: 0.0, fog: 0.0, overcast: false };
-    return { ico: 'sun', cond: 'Clear', rain: 0.0, snow: 0.0, fog: 0.0, overcast: false };
-  }
-
-  function getSydneyDecimalHour() {
-    try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Australia/Sydney',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }).formatToParts(new Date());
-      const hh = Number(parts.find((p) => p.type === 'hour')?.value || 12) % 24;
-      const mm = Number(parts.find((p) => p.type === 'minute')?.value || 0);
-      return hh + mm / 60;
-    } catch {
-      return state.timeHours;
-    }
-  }
-
-  async function fetchLiveSydneyWeather() {
-    try {
-      const url = 'https://api.open-meteo.com/v1/forecast?latitude=-33.8593&longitude=151.2125&current=temperature_2m,relative_humidity_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,precipitation,visibility&temperature_unit=celsius&wind_speed_unit=kmh&timezone=Australia%2FSydney';
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const cur = data?.current || {};
-      const tempC = Math.round(cur.temperature_2m ?? 14);
-      const cloudCover = THREE.MathUtils.clamp((cur.cloud_cover ?? 25) / 100, 0, 1);
-      const windSpeedKmh = cur.wind_speed_10m ?? 12;
-      const info = mapWMOCode(cur.weather_code ?? 0, cur.visibility);
-
-      environment.setLiveWeather({
-        cloudCover,
-        rainIntensity: info.rain || ((cur.precipitation ?? 0) > 0 && !info.snow ? 0.55 : 0),
-        snowIntensity: info.snow,
-        fogOpacity: info.fog,
-        windSpeedKmh,
-        isOvercast: info.overcast || cloudCover > 0.78,
-        tempC,
-        condition: info.cond,
-      });
-
-      const sydneyHour = getSydneyDecimalHour();
+  const weather = createWeatherMenu({
+    city: { name: 'Sydney', lat: -33.8593, lon: 151.2125, timeZone: 'Australia/Sydney', metric: true },
+    apply: environment.setLiveWeather,
+    onLiveHour(hour) {
       state.timePlaying = false;
       setIcon(btnTimePlay, 'play');
-      setHour(sydneyHour);
+      setHour(hour);
+    },
+    onChange: refreshHudRects,
+  });
 
-      setIcon(weatherIco, info.ico);
-      if (weatherLabel) weatherLabel.textContent = `${tempC}°C, ${info.cond.toLowerCase()}`;
-      if (btnLiveWeather) {
-        btnLiveWeather.title = `Sydney now: ${tempC}°C, ${info.cond.toLowerCase()}, wind ${Math.round(windSpeedKmh)} km/h`;
-      }
-      refreshHudRects();
-    } catch {
-      setIcon(weatherIco, 'partly');
-      if (weatherLabel) weatherLabel.textContent = 'Weather unavailable';
-      refreshHudRects();
-    }
-  }
-
-  if (btnLiveWeather) {
-    btnLiveWeather.addEventListener('click', () => {
-      liveWeatherActive = !liveWeatherActive;
-      btnLiveWeather.classList.toggle('active', liveWeatherActive);
-      btnLiveWeather.setAttribute('aria-pressed', String(liveWeatherActive));
-      if (liveWeatherActive) {
-        if (weatherLabel) weatherLabel.textContent = 'Loading…';
-        fetchLiveSydneyWeather();
-        liveWeatherTimer = setInterval(fetchLiveSydneyWeather, 10 * 60 * 1000);
-      } else {
-        if (liveWeatherTimer) { clearInterval(liveWeatherTimer); liveWeatherTimer = null; }
-        environment.setLiveWeather(null);
-        setIcon(weatherIco, 'partly');
-        if (weatherLabel) weatherLabel.textContent = 'Live weather';
-        btnLiveWeather.title = "Match Sydney's weather and time right now";
-        refreshHudRects();
-      }
-    });
+  // On phones the weather button is inside the Menu panel, so say here that the weather is not real
+  function noteSimulated() {
+    const simulated = compact.matches && weather.simulated();
+    if (!simulated) return;
+    document.getElementById('theme-note-name').textContent = `${simulated.name}.`;
+    document.getElementById('theme-note-text').textContent = simulated.note;
+    themeNote.classList.remove('hidden');
   }
 
   function formatTime(h) {
@@ -744,7 +674,10 @@ export function initUI(ctx) {
   const scenePanel = document.getElementById('scene-panel');
   const btnScene = document.getElementById('btn-scene');
   function setScenePanel(open) {
+    const wasOpen = scenePanel.classList.contains('open');
     scenePanel.classList.toggle('open', open);
+    if (compact.matches) weather.close();
+    if (wasOpen && !open) noteSimulated();
     btnScene.setAttribute('aria-expanded', String(open));
     if (open) {
       tourDrawer.classList.add('hidden');
@@ -800,7 +733,7 @@ export function initUI(ctx) {
   }
 
   document.getElementById('btn-share').addEventListener('click', async () => {
-    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance });
+    const url = buildShareLink({ camera: controller.getCameraSnapshot(), hour: state.timeHours, appearance, weather: weather.simulated()?.id });
     window.history.replaceState(null, '', url);
     if (isTouch && navigator.share) {
       navigator.share({ title: 'Sydney in 3D', url }).catch(() => {});
@@ -822,10 +755,14 @@ export function initUI(ctx) {
     setIcon(btnSound, on ? 'sound' : 'mute');
   });
 
-  function applySharedView({ camera: view, hour, appearance: season }) {
+  function applySharedView({ camera: view, hour, appearance: season, weather: simulated }) {
     if (season) setAppearance(season);
     if (hour !== null) setHour(hour);
     else if (season && APPEARANCES[season].defaultHour !== null) setHour(APPEARANCES[season].defaultHour);
+    if (simulated) {
+      weather.pick(simulated);
+      noteSimulated();
+    }
     if (view) {
       controller.restoreCameraSnapshot(view, 0.01);
       updateActiveBar(null);
@@ -881,6 +818,7 @@ export function initUI(ctx) {
       helpModal.classList.add('hidden');
       themeNote.classList.add('hidden');
       setScenePanel(false);
+      weather.close();
       explore?.close();
       followBanner.classList.add('hidden');
       if (controller.getMode() !== 'model') controller.setMode('model', { fromFP: true });
@@ -937,6 +875,7 @@ export function initUI(ctx) {
     beforeOpen() {
       closeTour();
       setScenePanel(false);
+      weather.close();
     },
     onLayout: refreshHudRects,
   });

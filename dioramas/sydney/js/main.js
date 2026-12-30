@@ -140,7 +140,7 @@ async function boot() {
       parks: parksData.parks.length,
     };
 
-    const sound = createSound({ camera, transit, getElevation: terrain.getElevation });
+    const sound = createSound({ camera, environment, transit, getElevation: terrain.getElevation });
 
     const ui = initUI({
       camera,
@@ -176,7 +176,7 @@ async function boot() {
       }
       controller.update(dt);
       controller.getFocusTarget(focusTarget);
-      const { dayFactor, nightFactor, horizonColor, sunDir, sunColor, fireworkGlow } = environment.updateEnvironment(
+      const { gray, blow, lamps, dayFactor, nightFactor, horizonColor, sunDir, sunColor, fireworkGlow } = environment.updateEnvironment(
         state.timeHours,
         dt,
         focusTarget,
@@ -187,11 +187,11 @@ async function boot() {
       const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1600) / 2800, 0, 1);
       renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.65);
       terrain.setFireworkGlow(fireworkGlow || null);
-      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
-      buildings.updateNightLights(nightFactor);
+      terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor, gray, blow);
+      buildings.updateNightLights(nightFactor, lamps);
       landmarks.updateLandmarks(elapsed, nightFactor);
       streetDetails.updateStreetDetails(elapsed, nightFactor);
-      transit.updateTransit(dt, state.trafficPlaying, nightFactor);
+      transit.updateTransit(dt, state.trafficPlaying, lamps);
       pedestrians.updatePedestrians(dt, state.trafficPlaying, dayFactor, camera.position);
       ui.updateHUD();
       sound.update();

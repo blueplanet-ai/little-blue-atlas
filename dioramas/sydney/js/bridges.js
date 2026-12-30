@@ -411,6 +411,7 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
       continue;
     }
     const mesh = new THREE.Mesh(geo, isTimber ? timberDeckMat : concreteDeckMat);
+    mesh.name = isTimber ? 'TimberWharves' : 'ConcreteWharves';
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     if (isTimber) timberGroup.add(mesh);

@@ -389,13 +389,14 @@ export function buildTerrain(terrainData, context = {}) {
   );
   skirtMesh.castShadow = true;
   skirtMesh.receiveShadow = true;
-  skirtMesh.name = 'HawkesburySandstoneSkirt';
+  skirtMesh.name = 'EarthStrataSkirt';
   group.add(skirtMesh);
 
   const capGeo = new THREE.PlaneGeometry(width_m, depth_m);
   capGeo.rotateX(Math.PI / 2);
   const capMesh = new THREE.Mesh(capGeo, new THREE.MeshStandardMaterial({ color: 0x261e18, roughness: 0.95 }));
   capMesh.position.y = plinthBottomY;
+  capMesh.name = 'PlinthCap';
   group.add(capMesh);
 
   const waterEdgeMat = new THREE.MeshStandardMaterial({
@@ -444,8 +445,10 @@ export function buildTerrain(terrainData, context = {}) {
   const shoreDistTex = createShoreDistanceTexture(width_m, depth_m, getElevation);
   const rippleNormalTex = createWaterRippleNormalMap();
   const cShallowDay = new THREE.Color(0x28849a);
+  const cShallowGray = new THREE.Color(0x5d727c);
   const cShallowNight = new THREE.Color(0x133e5c);
   const cDeepDay = new THREE.Color(0x0f4d70);
+  const cDeepGray = new THREE.Color(0x3a4a55);
   const cDeepNight = new THREE.Color(0x071d36);
   const cFloorDay = new THREE.Color(0xd4dde2);
   const cFloorNight = new THREE.Color(0x0d1522);
@@ -461,6 +464,7 @@ export function buildTerrain(terrainData, context = {}) {
     uSunDir: { value: new THREE.Vector3(0.45, 0.72, -0.52).normalize() },
     uSunColor: { value: new THREE.Color(0xfff4df) },
     uDayFactor: { value: 1.0 },
+    uBlow: { value: 0.0 },
     uBridgeTint: { value: new THREE.Color(1.0, 0.78, 0.46) },
     uFwC0: { value: new THREE.Vector2(-150, -680) },
     uFwC1: { value: new THREE.Vector2(180, -550) },
@@ -514,6 +518,7 @@ uniform vec3 uSkyColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uDayFactor;
+uniform float uBlow;
 uniform vec3 uBridgeTint;
 uniform vec2 uFwC0;
 uniform vec2 uFwC1;
@@ -523,7 +528,13 @@ uniform vec3 uFwCol1;
 uniform vec3 uFwCol2;
 uniform vec3 uFwG;
 varying vec3 vWaterWorldPos;
-varying vec2 vWaterMapUV;`
+varying vec2 vWaterMapUV;
+float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float wNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), f.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`
       )
       .replace(
         '#include <color_fragment>',
@@ -547,6 +558,13 @@ wBase = mix(wBase, uSkyColor, wFres * (0.28 + 0.24 * uDayFactor));
 float wFoamNoise = texture2D(uRippleMap, vWaterWorldPos.xz * 0.05 + vec2(uTime * 0.01, -uTime * 0.008)).r;
 float wFoamMask = (1.0 - smoothstep(0.2, 5.5, wFoamD)) * (0.45 + 0.55 * wFoamNoise);
 wBase = mix(wBase, vec3(0.88, 0.94, 0.96) * (0.35 + 0.65 * uDayFactor), wFoamMask * 0.36);
+if (uBlow > 0.01) {
+  // Short crests that drift downwind and break up in strong wind
+  vec2 wCapUv = wRotXZ * vec2(0.09, 0.26) + vec2(-uTime * 0.12, uTime * 0.05);
+  float wCap = wNoise(wCapUv) * 0.6 + wNoise(wCapUv * 2.7 + uTime * 0.1) * 0.25 + wNoise(wRotXZ * 0.006) * 0.15;
+  wCap = smoothstep(0.69, 0.82, wCap) * smoothstep(0.05, 0.3, wBathT) * smoothstep(3200.0, 500.0, wCamDist);
+  wBase = mix(wBase, vec3(0.88, 0.93, 0.95) * (0.3 + 0.7 * uDayFactor), wCap * uBlow * 0.75);
+}
 vec3 wHalfV = normalize(normalize(uSunDir) + wViewDir);
 float wSpec = pow(max(dot(wN, wHalfV), 0.0), 120.0) * 0.72 + pow(max(dot(wN, wHalfV), 0.0), 24.0) * 0.10;
 wBase += uSunColor * wSpec * (0.04 + 0.96 * uDayFactor);
@@ -643,23 +661,25 @@ diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
       });
       const bMesh = new THREE.Mesh(bGeo, bMat);
       bMesh.receiveShadow = true;
-      bMesh.name = 'ParkBasins';
+      bMesh.name = 'ParkBasinWater';
       group.add(bMesh);
     }
   }
 
-  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null) {
+  /** `gray` 0 to 1 takes the blue out of the harbour under a closed cloud cover. */
+  function updateWater(elapsed, dayFactor, horizonColor = null, sunDir = null, sunColor = null, gray = 0, blow = 0) {
     const calm = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     waterUniforms.uTime.value = calm ? 0.0 : elapsed;
+    waterUniforms.uBlow.value = blow;
     waterUniforms.uDayFactor.value = dayFactor;
     waterMat.roughness = THREE.MathUtils.lerp(0.58, 0.22, dayFactor);
     waterMat.metalness = THREE.MathUtils.lerp(0.04, 0.14, dayFactor);
-    waterUniforms.uShallowColor.value.copy(cShallowNight).lerp(cShallowDay, dayFactor);
-    waterUniforms.uDeepColor.value.copy(cDeepNight).lerp(cDeepDay, dayFactor);
+    waterUniforms.uShallowColor.value.copy(cShallowDay).lerp(cShallowGray, gray).lerp(cShallowNight, 1 - dayFactor);
+    waterUniforms.uDeepColor.value.copy(cDeepDay).lerp(cDeepGray, gray).lerp(cDeepNight, 1 - dayFactor);
     if (horizonColor) waterUniforms.uSkyColor.value.copy(horizonColor);
     if (sunDir) waterUniforms.uSunDir.value.copy(sunDir);
-    if (sunColor) waterUniforms.uSunColor.value.copy(sunColor);
-    waterEdgeMat.color.copy(cDeepNight).lerp(cDeepDay, dayFactor).multiplyScalar(0.9);
+    if (sunColor) waterUniforms.uSunColor.value.copy(sunColor).multiplyScalar(1 - gray * 0.85);
+    waterEdgeMat.color.copy(waterUniforms.uDeepColor.value).multiplyScalar(0.9);
     floorMat.color.copy(cFloorNight).lerp(cFloorDay, dayFactor);
     if (horizonColor) floorMat.color.lerp(horizonColor, 0.45);
   }
