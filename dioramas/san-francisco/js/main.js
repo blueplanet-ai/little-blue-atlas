@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { inMap } from './config.js';
+import { MAP, inMap, getRoadWidth, APPEARANCES, latLonToXZ } from './config.js';
 import { buildSouthBeachHarbor } from './south_beach.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex } from './spatial.js';
 import { buildTerrain } from './terrain.js';
+import { unpackGround, buildGround, buildWaterBasins } from './ground.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
 import { BALLPARK_OUTLINE, createBallpark } from './ballpark.js';
@@ -59,7 +60,9 @@ async function boot() {
       preloadIllustratedTextures(),
     ]);
 
+    const perf = {};
     // Unpack delta-encoded building footprints immediately (exact 0.1 m coordinates, same index order)
+    const tUnpackB = performance.now();
     if (buildingsData.unit) {
       const u = buildingsData.unit;
       const unpackRing = (arr) => {
@@ -79,24 +82,13 @@ async function boot() {
         if (b.i) b.i = b.i.map(unpackRing);
       }
     }
+    perf.unpackBuildingsMs = Math.round((performance.now() - tUnpackB) * 10) / 10;
 
-    const unpackSteps = (arr, unit) => {
-      if (!arr?.length || Array.isArray(arr[0])) return arr || [];
-      const out = new Array(arr.length >> 1);
-      let x = 0;
-      let z = 0;
-      for (let i = 0, j = 0; i < arr.length; i += 2, j++) {
-        x += arr[i];
-        z += arr[i + 1];
-        out[j] = [x * unit, z * unit];
-      }
-      return out;
-    };
-    const gUnit = rawGroundData.unit || 0.5;
+    const tUnpackG = performance.now();
+    const groundData = unpackGround(rawGroundData);
+    perf.unpackGroundMs = Math.round((performance.now() - tUnpackG) * 10) / 10;
     const parksData = {
-      parks: (rawGroundData.areas || [])
-        .filter((a) => a.k === 'park' || a.k === 'grass')
-        .map((a) => ({ p: unpackSteps(a.p, gUnit), n: a.n || '' })),
+      parks: groundData.areas.filter((a) => a.k === 'park' || a.k === 'grass'),
     };
 
     setProgress(52, 'Shaping the hills and the bay…');
@@ -170,12 +162,69 @@ async function boot() {
     const pedestrians = buildPedestrians(roadsData, terrain.getElevation, parksData, roadIndex, pierIndex);
     scene.add(pedestrians.group);
 
+    // Ground map canvas + mapped water basins (Step 1)
+    const ground = buildGround(groundData, {
+      box: MAP,
+      roads: roadsData.roads,
+      getRoadWidth,
+      colors: {
+        slab: 0xa9a295,
+        defaultGround: 0xa49d90,
+        grass: APPEARANCES.normal.parkColor,
+        gravel: 0xb6a180,
+        brick: 0x9b4f3b,
+        courtA: 0x457464,
+        courtB: 0x96513a,
+      },
+      defaultLineKind: 'slab',
+      hillBlend: { minElev: 18, range: 42, strength: 0.72 },
+      classifyArea(area, kind) {
+        if (/Salesforce Park|Rooftop Park/i.test(area.n)) return null;
+        if (/Embarcadero Plaza|United Nations Plaza|Hallidie Plaza/i.test(area.n)) return 'brick';
+        if (/Washington Square Park/i.test(area.n)) return 'slab';
+        if (/Levi's Plaza/i.test(area.n)) return area.k === 'plaza' ? 'slab' : 'grass';
+        return kind;
+      },
+    });
+    perf.paintGroundCanvasMs = Math.round(ground.paintMs * 10) / 10;
+
+    // Skip mapped water polygons that already have hand-built basins or sit on elevated rooftops
+    const sfTcCenter = latLonToXZ(37.7897, -122.3969);
+    const rwCenter = { x: 394.5, z: -104.2 };
+    const ccpCenter = latLonToXZ(37.77939, -122.41763);
+    const usqCenter = latLonToXZ(37.78793, -122.40751);
+    const hpCenter = latLonToXZ(37.792174, -122.412176);
+    const fmCenter = latLonToXZ(37.79240, -122.41012);
+    const ghCenter = latLonToXZ(37.80587, -122.42290);
+    const waterBasins = buildWaterBasins(groundData, {
+      box: MAP,
+      getElevation: terrain.getElevation,
+      buildingIndex,
+      skipWater(a) {
+        // Salesforce Transit Center rooftop park basins
+        if (a.cx > sfTcCenter.x - 120 && a.cx < sfTcCenter.x + 150 && a.cz > sfTcCenter.z - 80 && a.cz < sfTcCenter.z + 180) return true;
+        // Transamerica Redwood Park (already has fountain + lily pond in landmarks.js)
+        if (Math.hypot(a.cx - rwCenter.x, a.cz - rwCenter.z) < 28) return true;
+        // Already custom-built landmark water features
+        if (Math.hypot(a.cx - ccpCenter.x, a.cz - ccpCenter.z) < 70) return true;
+        if (Math.hypot(a.cx - usqCenter.x, a.cz - usqCenter.z) < 60) return true;
+        if (Math.hypot(a.cx - hpCenter.x, a.cz - hpCenter.z) < 20) return true;
+        if (Math.hypot(a.cx - fmCenter.x, a.cz - fmCenter.z) < 60) return true;
+        if (Math.hypot(a.cx - ghCenter.x, a.cz - ghCenter.z) < 55) return true;
+        return false;
+      },
+    });
+    scene.add(waterBasins.group);
+    window.__SF_PERF__ = perf;
+
     // 7. Museum Daylight, OSM Park Lawns, PMREM Reflections, Multi-Clustered Trees, Karl Fog & Live Weather
     const environment = buildEnvironment(scene, renderer, parksData, terrain.getElevation, {
       roadIndex,
       buildingIndex,
       pierIndex,
       roadsData,
+      ground,
+      terrainMesh: terrain.terrainMesh,
       streetObstacles: streetDetails.obstacles,
       signals: transit.signals,
       islandAnchors: transit.islandAnchors,

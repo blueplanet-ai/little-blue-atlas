@@ -3,6 +3,7 @@ import { QUALITY, prefersCalm } from './device.js';
 import { createFogBank, morningFog } from './fog.js';
 import { mergeStatic } from './batch.js';
 import { SEASONS, APPEARANCES, inMap, latLonToXZ } from './config.js';
+import { clipToSlab } from './spatial.js';
 import { buildThemes } from './themes.js';
 import { createLightning, createPrecipitation, createWetGround } from './weather.js';
 
@@ -21,7 +22,7 @@ const SOAKS = [
  * Karl the Fog cloud deck, live weather, dynamic shadows & attenuated night reflections.
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, buildingIndex = null } = spatial;
+  const { roadIndex = null, buildingIndex = null, ground = null, terrainMesh = null } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -287,29 +288,63 @@ void main() {
     return true;
   };
 
+  const SKIP_LAWN_NAMES = /Salesforce Park|Rooftop Park|Embarcadero Plaza|United Nations Plaza|Hallidie Plaza|Union Square|Civic Center Plaza|War Memorial Court|Fulton Plaza/i;
+  const emitSubdividedTri = (ax, az, bx, bz, cxp, czp, isLandwardPark, depth) => {
+    const ab = (bx - ax) ** 2 + (bz - az) ** 2;
+    const bc = (cxp - bx) ** 2 + (czp - bz) ** 2;
+    const ca = (ax - cxp) ** 2 + (az - czp) ** 2;
+    // Subdivide long triangles on hills so OSMParkLawns conforms cleanly to TerrainMesh without flicker
+    if (depth < 3 && Math.max(ab, bc, ca) > 26 * 26) {
+      const mabx = (ax + bx) * 0.5, mabz = (az + bz) * 0.5;
+      const mbcx = (bx + cxp) * 0.5, mbcz = (bz + czp) * 0.5;
+      const mcax = (cxp + ax) * 0.5, mcaz = (czp + az) * 0.5;
+      emitSubdividedTri(ax, az, mabx, mabz, mcax, mcaz, isLandwardPark, depth + 1);
+      emitSubdividedTri(mabx, mabz, bx, bz, mbcx, mbcz, isLandwardPark, depth + 1);
+      emitSubdividedTri(mcax, mcaz, mbcx, mbcz, cxp, czp, isLandwardPark, depth + 1);
+      emitSubdividedTri(mabx, mabz, mbcx, mbcz, mcax, mcaz, isLandwardPark, depth + 1);
+      return;
+    }
+    const triElev = getElevation((ax + bx + cxp) / 3, (az + bz + czp) / 3);
+    if (triElev < 0.45) return;
+    const ay = (isLandwardPark ? Math.max(1.2, getElevation(ax, az)) : getElevation(ax, az)) + 0.26;
+    const by = (isLandwardPark ? Math.max(1.2, getElevation(bx, bz)) : getElevation(bx, bz)) + 0.26;
+    const cyv = (isLandwardPark ? Math.max(1.2, getElevation(cxp, czp)) : getElevation(cxp, czp)) + 0.26;
+    if (!isLandwardPark && (ay < 0.76 || by < 0.76 || cyv < 0.76)) return;
+    const ny = (bz - az) * (cxp - ax) - (bx - ax) * (czp - az);
+    if (ny >= 0) {
+      parkPos.push(ax, ay, az, bx, by, bz, cxp, cyv, czp);
+      parkUV.push(ax * 0.04, az * 0.04, bx * 0.04, bz * 0.04, cxp * 0.04, czp * 0.04);
+    } else {
+      parkPos.push(ax, ay, az, cxp, cyv, czp, bx, by, bz);
+      parkUV.push(ax * 0.04, az * 0.04, cxp * 0.04, czp * 0.04, bx * 0.04, bz * 0.04);
+    }
+  };
+
   for (const park of parksData?.parks || []) {
-    const pts = park.p;
-    if (!pts || pts.length < 3) continue;
+    const rawPts = park.p;
+    if (!rawPts || rawPts.length < 3) continue;
+    if (park.n && SKIP_LAWN_NAMES.test(park.n)) continue;
+    // Clip parks that reach the slab edge (Fort Mason, Lafayette Park, etc.) instead of dropping them
+    const pts = clipToSlab(rawPts, 2);
+    if (pts.length < 3) continue;
     let cx = 0;
     let cz = 0;
-    let outOfBounds = false;
     let waterVerts = 0;
     for (const [px, pz] of pts) {
       cx += px;
       cz += pz;
-      if (!inMap(px, pz, 2)) outOfBounds = true;
       if (getElevation(px, pz) < 0.5) waterVerts++;
     }
     cx /= pts.length;
     cz /= pts.length;
     const cy = getElevation(cx, cz);
-    if (cy < 0.7) continue;
+    if (cy < 0.7 && waterVerts > pts.length * 0.5) continue;
     // Skip raw duplicate OSM park polygons underneath custom-draped Civic Center Plaza, War Memorial Court, Fulton Mall & Union Square
     if (isInsideCivicCustomPlaza(cx, cz)) continue;
     if (Math.hypot(cx - usqPt.x, cz - usqPt.z) < 30.0) continue;
 
-    // Draped park lawn polygon (skip parks extending far past slab edge or mostly water)
-    if (!outOfBounds && waterVerts <= pts.length * 0.25) {
+    // Draped park lawn polygon (clipped cleanly at slab edge)
+    if (waterVerts <= pts.length * 0.45) {
       let signedArea = 0;
       for (let i = 0; i < pts.length; i++) {
         const [x1, z1] = pts[i];
@@ -322,23 +357,13 @@ void main() {
       const isLandwardPark = cy >= 1.2;
       for (let t = 0; t < tris.length; t++) {
         const [ia, ib, ic] = tris[t];
-        const ax = ordered[ia][0], az = ordered[ia][1];
-        const bx = ordered[ib][0], bz = ordered[ib][1];
-        const cxp = ordered[ic][0], czp = ordered[ic][1];
-        const triElev = getElevation((ax + bx + cxp) / 3, (az + bz + czp) / 3);
-        if (triElev < 0.4) continue;
-        const ay = (isLandwardPark ? Math.max(1.2, getElevation(ax, az)) : getElevation(ax, az)) + 0.24;
-        const by = (isLandwardPark ? Math.max(1.2, getElevation(bx, bz)) : getElevation(bx, bz)) + 0.24;
-        const cyv = (isLandwardPark ? Math.max(1.2, getElevation(cxp, czp)) : getElevation(cxp, czp)) + 0.24;
-        if (!isLandwardPark && (ay < 0.74 || by < 0.74 || cyv < 0.74)) continue;
-        const ny = (bz - az) * (cxp - ax) - (bx - ax) * (czp - az);
-        if (ny >= 0) {
-          parkPos.push(ax, ay, az, bx, by, bz, cxp, cyv, czp);
-          parkUV.push(ax * 0.04, az * 0.04, bx * 0.04, bz * 0.04, cxp * 0.04, czp * 0.04);
-        } else {
-          parkPos.push(ax, ay, az, cxp, cyv, czp, bx, by, bz);
-          parkUV.push(ax * 0.04, az * 0.04, cxp * 0.04, czp * 0.04, bx * 0.04, bz * 0.04);
-        }
+        emitSubdividedTri(
+          ordered[ia][0], ordered[ia][1],
+          ordered[ib][0], ordered[ib][1],
+          ordered[ic][0], ordered[ic][1],
+          isLandwardPark,
+          0
+        );
       }
     }
 
@@ -353,6 +378,7 @@ void main() {
   }
 
   let parkMat = null;
+  let parkMesh = null;
   if (parkPos.length > 0) {
     const parkGeo = new THREE.BufferGeometry();
     parkGeo.setAttribute('position', new THREE.Float32BufferAttribute(parkPos, 3));
@@ -360,15 +386,15 @@ void main() {
     parkGeo.computeVertexNormals();
     const parkLawnTex = createParkLawnTexture();
     parkMat = new THREE.MeshStandardMaterial({
-      color: SEASONS.spring.parkColor,
+      color: ground ? 0xffffff : SEASONS.spring.parkColor,
       map: parkLawnTex,
       roughness: 0.92,
       metalness: 0.02,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
-    const parkMesh = new THREE.Mesh(parkGeo, parkMat);
+    parkMesh = new THREE.Mesh(parkGeo, parkMat);
     parkMesh.receiveShadow = true;
     parkMesh.name = 'OSMParkLawns';
     group.add(parkMesh);
@@ -458,7 +484,8 @@ void main() {
       }
     }
     if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-    if (parkMat) parkMat.color.setHex(themeObj.parkColor);
+    if (ground) ground.setParkColor(themeObj.parkColor);
+    else if (parkMat) parkMat.color.setHex(themeObj.parkColor);
   }
   applyTreePalette(APPEARANCES.normal);
 
@@ -556,6 +583,11 @@ void main() {
   group.add(themes.group);
 
   scene.add(group);
+  // Patch TerrainMesh and OSMParkLawns with the ground map BEFORE createWetGround() runs so weather layers on top
+  if (ground) {
+    if (terrainMesh) ground.patchMaterial(terrainMesh, false);
+    if (parkMesh) ground.patchMaterial(parkMesh, true);
+  }
   const wetGround = createWetGround(scene, SOAKS);
 
   let currentSeason = 'spring';
