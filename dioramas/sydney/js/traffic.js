@@ -175,23 +175,36 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     }
   };
 
-  const isPortal = (node) => node?.pos && (isNearEdge(node.pos.x, node.pos.z, hw, hd, 32) || isNearTunnel(node.pos.x, node.pos.z, 28));
+  // Strictly tighter than (30 m - FADE) so fade-in and fade-out both stay within 30 m of a portal
+  const isPortal = (node) => Boolean(node?.pos && (isNearEdge(node.pos.x, node.pos.z, hw, hd, 19) || isNearTunnel(node.pos.x, node.pos.z, 19)));
 
-  for (let pass = 0; pass < 8; pass++) {
+  const canContinue = (edge, dir) => {
+    const nextNode = nodes.get(dir > 0 ? edge.to : edge.from);
+    if (!nextNode) return false;
+    if (isPortal(nextNode)) return true;
+    const [hx, hz] = heading(edge, dir > 0 ? edge.pts.length - 2 : 0, dir);
+    for (const arm of nextNode.out) {
+      if (arm.edge === edge) continue;
+      const [nx, nz] = heading(arm.edge, arm.dir > 0 ? 0 : arm.edge.pts.length - 2, arm.dir);
+      if (hx * nx + hz * nz > -0.25) return true;
+    }
+    return false;
+  };
+
+  for (let pass = 0; pass < 60; pass++) {
     const toDrop = [];
     for (const e of edges) {
-      if (e.bridge) continue;
       const nf = nodes.get(e.from);
       const nt = nodes.get(e.to);
       if (e.length < FADE * 2 && nf.all.length <= 1 && nt.all.length <= 1) {
         toDrop.push(e);
         continue;
       }
-      if (e.ow && nt.out.length === 0 && !isPortal(nt)) {
+      if (e.ow && !canContinue(e, 1)) {
         toDrop.push(e);
         continue;
       }
-      if (!e.ow && nf.all.length === 1 && !isPortal(nf) && nt.all.length === 1 && !isPortal(nt)) {
+      if (!e.ow && (!canContinue(e, 1) || !canContinue(e, -1))) {
         toDrop.push(e);
       }
     }
@@ -199,7 +212,7 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     for (const e of toDrop) removeEdge(e);
   }
 
-  return { edges, nodes, isPortal };
+  return { edges, nodes, isPortal, canContinue };
 }
 
 const heading = (edge, i, dir) => {
@@ -219,7 +232,7 @@ function signalState(phaseOffset, clock) {
 }
 
 export function buildTraffic(options) {
-  const { edges, nodes, isPortal } = createNetwork(options);
+  const { edges, nodes, isPortal, canContinue } = createNetwork(options);
   const main = edges.filter((e) => e.tier <= 2);
   if (!main.length) return null;
 
@@ -611,22 +624,42 @@ export function buildTraffic(options) {
   }
 
   function getSnapshot() {
-    return cars.map((c) => ({
-      x: c.lastX,
-      y: c.lastY,
-      z: c.lastZ,
-      mx: c.lastMx,
-      mz: c.lastMz,
-      lane: c.lastLane,
-      hx: c.lastHx,
-      hz: c.lastHz,
-      scale: c.lastScale,
-      ow: c.edge.ow,
-      dir: c.dir,
-      bridge: c.edge.bridge,
-      fresh: c.fresh,
-      hasNext: Boolean(c.next),
-    }));
+    return cars.map((c) => {
+      const endNode = nodes.get(c.dir > 0 ? c.edge.to : c.edge.from);
+      return {
+        x: c.lastX,
+        y: c.lastY,
+        z: c.lastZ,
+        mx: c.lastMx,
+        mz: c.lastMz,
+        endX: endNode?.pos?.x ?? c.lastX,
+        endZ: endNode?.pos?.z ?? c.lastZ,
+        lane: c.lastLane,
+        hx: c.lastHx,
+        hz: c.lastHz,
+        scale: c.lastScale,
+        ow: c.edge.ow,
+        dir: c.dir,
+        bridge: c.edge.bridge,
+        fresh: c.fresh,
+        hasNext: Boolean(c.next),
+      };
+    });
+  }
+
+  function getInteriorSinks() {
+    const sinks = [];
+    for (const e of edges) {
+      if (!canContinue(e, 1)) {
+        const n = nodes.get(e.to);
+        sinks.push({ dir: 1, bridge: e.bridge, ow: e.ow, x: n?.pos?.x ?? 0, z: n?.pos?.z ?? 0 });
+      }
+      if (!e.ow && !canContinue(e, -1)) {
+        const n = nodes.get(e.from);
+        sinks.push({ dir: -1, bridge: e.bridge, ow: e.ow, x: n?.pos?.x ?? 0, z: n?.pos?.z ?? 0 });
+      }
+    }
+    return sinks;
   }
 
   update(0, false);
@@ -636,6 +669,8 @@ export function buildTraffic(options) {
     update,
     cars,
     getSnapshot,
+    getInteriorSinks,
+    bridgeEdgeCount: bridgeEdges.length,
     signalCount: signalList.length,
     getSignalStates: () => signalList.map((s) => ({ x: s.x, z: s.z, state: s.state })),
   };

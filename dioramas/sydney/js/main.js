@@ -114,6 +114,7 @@ async function boot() {
       roadIndex,
       pathIndex,
       buildingIndex,
+      basins: terrainData.basins,
       isBuilt: createFootprint(landmarks.group, transit.isNearMetro, terrain.getElevation),
     });
 
@@ -122,7 +123,15 @@ async function boot() {
       renderer.domElement,
       terrain.getElevation,
       [terrain.terrainMesh, buildings.group, landmarks.group],
-      { roadIndex, buildingIndex, getSmoothElevation: terrain.getSmoothElevation }
+      {
+        roadIndex,
+        pathIndex,
+        buildingIndex,
+        pierIndex,
+        isWater: terrain.isWater,
+        basins: terrainData.basins,
+        getSmoothElevation: terrain.getSmoothElevation,
+      }
     );
 
     const state = {
@@ -212,6 +221,7 @@ async function boot() {
       landmarks,
       buildings,
       transit,
+      sound,
       getElevation: terrain.getElevation,
       state,
       stepFrame,

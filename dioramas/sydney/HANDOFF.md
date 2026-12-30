@@ -1,36 +1,48 @@
 # Sydney Harbour Diorama — Handoff
 
 ## Done / Next
-- **Done:** Part 1 Steps 1–7 complete and pushed on `gemini/sydney` (PR #39 updated, awaiting owner review/merge). Not merged.
-- **Next:** Part 2 (`gemini/sydney-details`, branched from `main`) once Part 1 is live.
+- **Done:** Part 1 merged in PR #39 (`e4d4235`). Part 2 items 1–9 finished on `gemini/sydney-details` (not merged), with refreshed `images/sydney/` assets and passing QA checks.
+- **Next:** Owner review and merge of the Part 2 pull request. (San Francisco's new sound upgrade remains deferred until finished there.)
 
-## Finished (Part 1)
-- **Merged `main` & Paris viewer parity:** Kept all of `main` + Sydney in `README.md`; linked `atlas-icon.ico`, `atlas-icon.svg`, and `atlas-touch-icon.png`; ported `grab.js`, `tips.js`, `#view-hint`, `people.js` (with Sydney summer `WARDROBE`, camera distance arg, pond exclusion), labelled ride buttons, collapsed Camera pad, and short mobile tour card.
-- **Home page & assets:** Updated `globe.js` pitch (`facing(d)` southern-hemisphere `58°` + opening spin `facing(place)[1]`), added Sydney link above Paris in `#entries`, converted cover and 4 close-ups to WebP (`share.jpg` kept), and remade all `images/sydney/` assets. Cutouts recaptured at `fov = 13.8°`, leveled NE azimuth `48.062°`, unclipped bottom corner (`164..2236, 175..1186` scaled to `1605×783` at `(4, 15)` on `1616×804`, `corner_alpha = [0, 0, 0, 0]`).
-- **Harbour Bridge approaches:** Replaced `isHarbourBridgeCore` whole-road skip with `clipPolylineOutsideMainBridge` in `bridges.js` and removed stub ramps in `harbour_bridge.js`. Built unified shared road+rail viaducts joining the mapped Bradfield Highway / Warringah Freeway (north) and Western Distributor / city streets (south), switched centre lines to double white, and smoothed `NORTH_RAIL_SPINE` (`max grade 0.0271`, `1 in 36.9 <= 1 in 25`).
-- **Sydney Opera House:** Placed world-aligned (`rotY = 0`) at OSM `relation 9596872` (`OPERA_PODIUM_RING`, 57 verts, centre `(245.7, -235.7)`), stepped podium + flush Monumental Steps (`rotY = -0.218`), and 12 overlapping forward-leaning `R = 75.2 m` spherical shells aligned to OSM bearings (`67 m` peak).
-- **Continuous left-hand traffic:** Ported `junctions.js` (21 tunnel mouths, gap bridging `<= 14 m`, `ow` respected) and `traffic.js` (left-hand `(+tz*lane, -tx*lane)`, smooth slope pitch, edge/tunnel fade-out); removed jumping cars and old `createBridgeTraffic`.
-- **Smaller fixes:** Removed Botanic Garden pink flower-bed grid overlapping pond/paths; expanded Circular Quay exclusion + skipped overlapping wharf piers and unnamed `t >= 4` wharf boarding gangways; added Central Barangaroo Harbour Park turf & fenced construction site; skipped Luna Park elevated boardwalk stubs and switched its apron to paved concrete/stone; switched bare foreshore sand to paved stone tones; added the 3 fault bullets to `AGENTS.md` and Checks 10–11 to `qa_geometry.py`.
+## Finished (Part 2)
+1. **City towers (`tower_styles.js`, `buildings.js`):** Procedural GLSL facades across 47 named towers plus varied CBD styles (pale concrete, dark glass, bronze, sandstone, white fins), rounded `bSeed` randomness, sub-pixel `stripe()` fading, shopfronts, louvred mechanical bands, setbacks, and instanced `RoofKit`.
+2. **City at night (`buildings.js`, `terrain.js`):** Smaller, warmer, uneven window lights and deep navy harbour water with 3-octave ripple shimmer, shore rim glow, 5 city reflection pools, and a Harbour Bridge reflection ribbon.
+3. **Themes (`config.js`, `themes.js`):** Fly-to `view` targets on all 4 buttons (`Everyday` returns to `14:30` and the opening view). *New Year's Eve:* 5 barges, 16 large bursts, 220 deck waterfall sparks, amber comet tails, and 3 soft Gaussian ripple-modulated water glow pools. *Winter lights:* lights the bridge, Opera House, Circular Quay, Customs House, and MCA. *Boxing Day sails:* tighter racing yacht fleet heading east with spectator boats flanking.
+4. **Train ride camera (`controls.js`, `ui.js`):** Moved west-outboard of the Harbour Bridge track, clear of the steel arch trusses and hangers.
+5. **Flicker reduction (`controls.js`, `st_marys.js`, `the_rocks.js`, `buildings.js`, `streets.js`, `roads_transit.js`):** Distance-scaled `camera.near` (`(y-355)*0.15`, clamped `[1.5, 1200]`) and vertical separation on coplanar surfaces.
+6. **Landmarks close up:** Walsh Bay and Woolloomooloo Finger Wharf switched to dark timber cladding with no HVAC `RoofKit`. Luna Park got its boardwalk, smiling gateway, Coney Island, horizontal-vault Big Top, midway stalls, Ferris wheel, and coaster. Government House rebuilt from its exact 30-vertex OSM footprint (`b[308]`) with tower, porte-cochère wing, battlements, and corner turrets.
+7. **Extras (`traffic.js`, `explore.js`):** 68 signalized CBD intersections (38 lite) with 2-phase lights and queueing; search box and clickable building/landmark/vehicle cards.
+8. **Weather menu & visible weather:** Byte-identical `weather.js`, `weather_menu.js`, and `share.js` copied from Paris, with Paris's weather panel HTML/CSS/icons, Sydney `SOAKS` surfaces, `Fig`/`Eucalypt`/`PalmTreeCrowns`, northern sun preserved, lightning/precipitation/wet-ground shaders, `uBlow` whitecaps, and sound cues. Simulated modes always show "Simulated" on desktop, phones, and `#w=` share links.
+9. **Part 1 leftovers:**
+   - **Walk mode:** Starts on nearest dry street/quay/path, keeps Harbour Bridge, Pyrmont Bridge, Circular Quay promenade/wharves, OPT apron, and Luna Park boardwalk walkable, and blocks walking into the harbour.
+   - **Mid-street car fades:** Tapered bridge lane offsets to exact OSM junction nodes, widened `isCQViaduct`, converged directed-sink pruning (60 passes across all edges including bridges), and tightened portal margin to `19 m` (`+ 9 m` fade `< 30 m`).
+   - **Cahill Expressway east end:** Smooth ramped continuation from `(6.5, 253)` onto the Botanic Garden bluff road (`(77, 267.5)`) with piers clear of Macquarie St, abutment, and City Circle rail tunnel portal.
+   - **Botanic Garden pond trees:** Moved pond-overlapping OSM trees onto lawn (`moveOutOfBasin`, Check 12 in `qa_geometry.py`).
+   - **Circular Quay ferry wharves:** Continuous foreshore promenade deck and 73 m Wharf 2–6 aprons joined flush with zero water gap.
+   - **Sound (`sound.js`):** Balanced `master = 0.8` via `DynamicsCompressorNode`, swell-modulated water, wind/gull/horn/rain layers, and split steel-deck Harbour Bridge train resonance + metallic rail clatter.
+- **Home page images:** Regenerated `images/sydney/` (`cutout-{8,13,18,20}.webp` `1616×804` leveled `az=48.062°` with `corner_alpha=[0,0,0,0]`, `cover.webp` `2400×1350`, `share.jpg` `1200×630`, and 4 `1000×750` WebP close-ups).
 
-## Weak or Missing (deferred to Part 2)
-- **City towers:** ~180 of 207 towers over 60 m still share one grey-blue glass facade (replace with procedural tower shader styles).
-- **City at night:** Coarse white window dots and flat dark harbour water reflections.
-- **Themes:** Theme buttons need `view` fly-to targets; NYE fireworks are too few/small from the overview and the water glow disc has a hard edge.
-- **Train ride camera:** Partially obstructed by bridge steel beams near the arch/approach.
-- **Z-fighting:** Minor flicker near St Mary's Cathedral, MCA, and Observatory (needs dynamic near plane + surface separation).
-- **Close-up detail & extras:** Luna Park midway, Walsh Bay / Finger Wharf timber walls, Government House outline/battlements; traffic lights, search, and clickable buildings (`explore.js`).
+## Weak or Missing
+- **Crown Sydney at night:** Appears slightly pale/bright compared with neighboring glass towers in overview night shots.
+- **Cahill east ramp seam:** Minor triangular overlap where the ground street meets the ramp crest near `(68, 265)`.
+- **Cover clouds:** Two faint sky clouds pass over the Royal Botanic Garden / Barangaroo region in `cover.webp` and `share.jpg`.
+- **Government House annex:** The plain adjacent OSM office block connects visually to the porte-cochère wing.
+- **Circular Quay piers:** Narrow yellow seawall edge segments remain visible alongside Wharves 2–6.
+- **QA clock quirk:** Calling `qa.js` `setHour()` while paused updates the 3D sky but leaves `#time-readout` showing its previous text.
 
 ## What Was Checked vs. Not Checked
-- **Checked:**
-  - `node --check` on all 40 Sydney JS modules + `globe.js` + `dioramas.js`: 0 errors.
-  - `python3 dioramas/sydney/scripts/qa_geometry.py` (11 checks): `RESULT: PASS (0 failures)` — 4,135 buildings / 0 overhangs, 0/643 CBD street hits, 11 water loops, 0/789 wet garden paths, bridge joins N/S `0.07 m / 0.05 m`, max rail grade `0.0271`, Opera House podium `57` verts / `0` outside parts, 0 Paris/SF leftovers.
-  - **10-min continuous traffic test** (`3,000 × 0.2 s`): `280` cars (`107` bridge init, `67` end), `jumps=0`, `uturns=0`, `wrongOneWay=0`, `wrongLaneSide=0`, `respawns=3,945`, `badRespawns=0`.
-  - **Headless Chromium (Playwright + SwiftShader):** 0 console/page/local HTTP errors on `/`, `/dioramas/paris/`, `/dioramas/san-francisco/`, and `/dioramas/sydney/`; `16/16` images loaded on `/` at `1440×900` and `390×844`; all 3 `atlas-icon.*` returned HTTP `200`.
-  - **1,500 moving camera frames with labels ON:** `8.22 s`, `21` pins, up to `11` visible, `15` rendered frames, `0` freezes.
-  - Rides (`#btn-follow-boat` `978.8 m` mid-disp, `#btn-follow-metro` `1,002.5 m` mid-disp, both unobstructed & labelled), all 4 themes + notes, Walk/Jetpack/Tour/Share reload (`#v=600,380,-700,0,20,0&t=18.3` -> `hour=18.3`), `#btn-grab` toggle, collapsed Camera pad, first-visit `#view-hint`, `1440×900` light & dark, `390×844` touch (`Scene`/`Camera`/`More` + short tour card `390×309`), Reduce Motion (`identical=True`), `?quality=lite`, and visual inspection of remade WebPs/cutouts + review screenshots (both bridge ends & Opera House from above, home `1440×900` & `390×844`).
+- **Checked (Headless Chromium + SwiftShader):**
+  - `node --check` on all 44 Sydney JS modules, `diff -u` parity on `weather.js` / `weather_menu.js` / `share.js` vs Paris, and `qa_geometry.py` (12 checks, `0` failures).
+  - `0` console/page errors across `/`, Paris, San Francisco, and Sydney (desktop `1440×900` light/dark & phone `390×844` touch + lite + dark).
+  - `1,500` moving camera frames with labels ON (`1.7 s`, up to `12` visible pins, no freeze).
+  - 10-minute traffic run (`6,000 × 0.1 s`): `280` cars, `68` signals, `33` bridge edges, `0` interior sinks, `0` jumps, `0` U-turns, `0` mid-street fades (`> 30 m` from edge/tunnel), `bridgeNB=25,145`, `bridgeSB=9,562`, `cahill=44,821`, `sigChanged=True`.
+  - Weather suite (Step 8): all 12 simulated kinds, mocked live weather (`22°C, light rain`), `Usual sky` reset (`diff=0.23`), Reduce Motion stillness (`diff=0.0` over 10 s), and fresh `#w=storm` share link showing `"Simulated"` on desktop & phone.
+  - Walk mode (`overview` `(-104, 5.3, 160)`, `harbour_bridge` `minY=55.45`, `circular_quay` `minY=5.0`, wharf edge blocked at `z=106.53`), Search (`Opera House`), Tour, Jetpack, and all 4 themes (`Everyday` returned to `14.5`).
+  - Sound telemetry: `master=0.8`, train on steel deck `0.674` vs off-bridge `0.208` (`3.25×`) vs ferry water `0.360` (`1.87×`), simulated rain `0.072`.
+  - Visual inspection of all 12 `"after"` screenshots and all 10 regenerated `images/sydney/` files.
 - **Not checked:** Hardware GPU frame rate / animation smoothness, Safari, real mobile phone touch gestures, and audible Web Audio playback.
 
-## Metrics
-- **Desktop, opening view (`?quality=high`):** `430` draw calls, `816,748` triangles (`397` geometries, `40` textures; limits `900` / `2,500,000`).
-- **Lite, opening view (`?quality=lite`):** `394` draw calls, `782,068` triangles (`361` geometries, `40` textures; limit `1,800,000`).
-- **Compressed page download (excl. Three.js CDN & fonts):** `0.53 MB` gzipped across `47` files (`1.93 MB` raw; `0.69 MB` including loader `cutout-13.webp`; limit `4 MB`).
+## Metrics (Before → After)
+- **Desktop, opening view (`?quality=high`):** `430 → 461` draw calls (`<= 900`), `816,748 → 881,071` triangles (`<= 2,500,000`); `427` geometries, `49` textures.
+- **Lite, opening view (`?quality=lite`):** `394 → 426` draw calls (`<= 900`), `782,068 → 839,879` triangles (`<= 1,800,000`); `392` geometries, `49` textures.
+- **Compressed download (excl. Three.js CDN & fonts):** `0.53 → 0.55 MB` gzipped (`2.01 MB` raw; limit `4 MB`).

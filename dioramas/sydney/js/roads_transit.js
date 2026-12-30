@@ -520,10 +520,19 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       return Math.abs(l.lx) < 300 && l.lz > -820 && l.lz < 860;
     });
   };
-  const isCQViaduct = (r) => Boolean(r.b) && r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285);
+  const isCQViaduct = (r) => Boolean(r.b) && (
+    r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285) ||
+    ((r.n || '').toLowerCase().includes('cahill') && r.p.some(([x, z]) => x > -580 && x < 80 && z > 145 && z < 285))
+  );
 
   const cqExpyY = Math.max(2.6, getLandElevation(-200.25, 229.25)) + 15.6;
-  const makeLinePts = (pts, y) => pts.map(([x, z]) => ({ x, y, z }));
+  const cqRampEndY = Math.max(cqExpyY, getLandElevation(70.0, 265.5) + 0.55);
+  const cqDeckY = (x, z) => {
+    if (x <= 6.5) return cqExpyY;
+    const t = Math.max(0, Math.min(1, (x - 6.5) / (70.0 - 6.5)));
+    return THREE.MathUtils.lerp(cqExpyY, Math.max(cqRampEndY, streetHeight(x, z, ROAD_LEVEL + 0.02)), t);
+  };
+  const makeLinePts = (pts, yFn) => pts.map(([x, z]) => ({ x, y: typeof yFn === 'function' ? yFn(x, z) : yFn, z }));
   const trafficBridgePaths = [
     ...getHarbourBridgeTrafficPaths(getLandElevation).map((p) => ({
       points: p.pts.map(([x, y, z]) => ({ x, y, z })),
@@ -532,16 +541,25 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       ow: true,
       laneOverride: 0,
     })),
-    // Circular Quay Cahill Expressway eastbound (left-hand north lane) & westbound (south lane)
+    // Circular Quay Cahill Expressway eastbound (left-hand north lane) ramping smoothly to (70, 261.6)
     {
-      points: makeLinePts([[-571.0, 151.3], [-407.0, 205.5], [5.9, 249.6], [70.0, 261.6]], cqExpyY),
+      points: makeLinePts([[-571.0, 151.3], [-407.0, 205.5], [5.9, 249.6], [29.8, 252.6], [52.0, 256.5], [70.0, 261.6]], cqDeckY),
       halfW: 2.0,
       tier: 1,
       ow: true,
       laneOverride: 0,
     },
+    // Westbound Cahill Expressway (south lane) ramping down from (68.9, 270.0) across station viaduct
     {
-      points: makeLinePts([[68.9, 270.0], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqExpyY),
+      points: makeLinePts([[68.9, 270.0], [50.1, 263.1], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqDeckY),
+      halfW: 2.0,
+      tier: 1,
+      ow: true,
+      laneOverride: 0,
+    },
+    // Westbound Cahill Expressway onramp merging cleanly into (28.3, 260.3)
+    {
+      points: makeLinePts([[68.1, 277.5], [53.3, 269.2], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqDeckY),
       halfW: 2.0,
       tier: 1,
       ow: true,
@@ -856,8 +874,9 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       const onBridge = metro.position.z > -1060 && metro.position.z < -470;
       return { active: trainDwell <= 0, onBridge, speed: trainDwell > 0 ? 0 : 26, pos: metro.position };
     },
-    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0, signals: traffic ? traffic.signalCount : 0 }),
+    getBridgeTrafficInfo: () => ({ count: traffic ? traffic.cars.length : 0, signals: traffic ? traffic.signalCount : 0, bridgeEdges: traffic ? traffic.bridgeEdgeCount : 0 }),
     getSignalStates: () => (traffic ? traffic.getSignalStates() : []),
+    getTrafficSinks: () => (traffic ? traffic.getInteriorSinks() : []),
     getTrafficSnapshot: () => (traffic ? traffic.getSnapshot() : []),
   };
 }

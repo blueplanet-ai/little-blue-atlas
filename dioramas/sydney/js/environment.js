@@ -29,7 +29,7 @@ const SOAKS = [
  * so noon shadows point SOUTH (+z). December is summer (no snow, no bare trees).
  */
 export function buildEnvironment(scene, renderer, parksData, getElevation, spatial = {}) {
-  const { roadIndex = null, pathIndex = null, buildingIndex = null, isBuilt = () => false } = spatial;
+  const { roadIndex = null, pathIndex = null, buildingIndex = null, basins = [], isBuilt = () => false } = spatial;
   const group = new THREE.Group();
   group.name = 'EnvironmentGroup';
 
@@ -267,7 +267,7 @@ void main() {
   });
   group.add(lawns.mesh('OSMParkLawns', parkMat, 25));
 
-  // 3. Evergreen Australian trees: Moreton Bay figs, eucalypts & palms
+  // 3. Evergreen Australian trees: Moreton Bay figs, eucalypts & palms (kept clear of ponds/basins)
   const botanicPt = latLonToXZ(-33.8640, 151.2169);
   const cqPt = latLonToXZ(-33.8615, 151.2108);
   const figSpots = [];
@@ -275,12 +275,72 @@ void main() {
   const palmSpots = [];
   const taken = new Set();
 
+  const pointInRing = (x, z, ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, zi] = ring[i];
+      const [xj, zj] = ring[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi || 1e-9) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  const segDist = (px, pz, ax, az, bx, bz) => {
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  };
+  const isInBasin = (x, z, pad = 2.5) => {
+    for (let i = 0; i < basins.length; i++) {
+      const bs = basins[i];
+      const ring = bs?.o;
+      if (!ring || ring.length < 3) continue;
+      if (pointInRing(x, z, ring)) {
+        let onIsland = false;
+        const holes = bs.i || [];
+        for (let h = 0; h < holes.length; h++) {
+          if (holes[h].length >= 3 && pointInRing(x, z, holes[h])) { onIsland = true; break; }
+        }
+        if (!onIsland) return true;
+      }
+      if (pad > 0) {
+        for (let k = 0; k < ring.length; k++) {
+          const a = ring[k], b = ring[(k + 1) % ring.length];
+          if (segDist(x, z, a[0], a[1], b[0], b[1]) <= pad) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const moveOutOfBasin = (x, z) => {
+    for (const r of [6, 10, 14, 18, 24]) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const nx = x + Math.cos(a) * r;
+        const nz = z + Math.sin(a) * r;
+        if (Math.abs(nx) > maxParkX - 4 || Math.abs(nz) > maxParkZ - 4) continue;
+        if (isInBasin(nx, nz, 2.5)) continue;
+        if (getElevation(nx, nz) < 1.8) continue;
+        if (roadIndex && roadIndex.isOnRoadAsphalt(nx, nz, 2.0)) continue;
+        if (pathIndex && pathIndex.isOnRoadAsphalt(nx, nz, 1.2)) continue;
+        if (buildingIndex && buildingIndex.isInsideBuilding(nx, nz, 2)) continue;
+        if (isBuilt(nx, nz)) continue;
+        return [nx, nz];
+      }
+    }
+    return null;
+  };
+
   for (const [mx, mz] of parksData?.trees || []) {
     if (Math.abs(mx) > maxParkX - 4 || Math.abs(mz) > maxParkZ - 4) continue;
     const beside = pathIndex ? pathIndex.moveToKerb(mx, mz, 1.2) || [mx, mz] : [mx, mz];
     const spot = roadIndex ? roadIndex.moveToKerb(...beside, 2.2) : beside;
     if (!spot) continue;
-    const [tx, tz] = spot;
+    let [tx, tz] = spot;
+    if (isInBasin(tx, tz, 2.5)) {
+      const moved = moveOutOfBasin(tx, tz);
+      if (!moved) continue;
+      [tx, tz] = moved;
+    }
     const key = `${Math.round(tx / 5)},${Math.round(tz / 5)}`;
     if (taken.has(key)) continue;
     const ty = getElevation(tx, tz);
