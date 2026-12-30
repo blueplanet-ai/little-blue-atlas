@@ -252,11 +252,11 @@ The call and triangle limits were already exceeded before this change.
 ### What changed
 - **`js/sound.js`** is made in the browser, except for fireworks and firecrackers. Those are CC0 recordings in `assets/sounds/` (142 KB, sources in `README.md`), loaded the first time sound is turned on. `beds` play all the time and only change volume (surf, wind, streets, rain, jets, crowd, the ridden vehicle). Calls are short and start on their own (fireworks, gulls, parrots, horns, bells, sea lions, holiday sounds). `loudness()` and `sideOf()` give each one its distance and side.
 - **What it follows:** `environment.getSoundCues()` gives the theme, night, rain, fog, wind, firework bursts, jets and parade ships. A theme adds its own moving sounds in the `sounds` field it returns from `themes.js`.
-- **Fireworks:** a boom for each drawn burst, and a rocket whistle before some. If a recording fails to load, its sound stays out. The boom comes at most 0.35 s after the light. The true gap, near 3 s from the July 4 view, would tie it to the wrong burst.
+- **Fireworks and lion dance (changed 2026-12-30):** both are now real recordings in `../shared/sounds/`. One 36 second stretch of a whole show repeats while bursts are in the sky. Its booms don't match single bursts, on purpose: single booms played for each burst sounded fake.
 - **Fixed:** the July 4 view had no waves; gulls called at night after the birds had gone; the foghorn sounded on clear days (now only in fog); the California Street cable car had no bell.
 
 ### Checked (Chromium)
-- Recorded 14 views from the running model and measured them: about -18 to -32 LUFS, no clipping. The number of booms matches the number of bursts.
+- Recorded 14 views from the running model and measured them: about -18 to -32 LUFS, no clipping.
 - `node --check`, `qa_geometry.py` (0 failures), no console errors, 390 x 844 lite, sound off suspends the audio. Reduce Motion: still fireworks and jets are silent. Updating the sound takes about 0.02 ms.
 
 ### Not checked

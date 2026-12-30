@@ -2,7 +2,7 @@
 
 ## Season views and shared sound (Claude, 2026-12-30)
 - **Views:** each theme has a `view` in `config.js` and its button flies there (`showView()` in `controls.js`, the same as in San Francisco). Everyday now goes back to the opening view at 14:30; it used to keep the hour. Walkers, flyers and riders stay where they are.
-- **Sound:** `js/sound.js` is gone. `../shared/sound.js` makes the sounds for every city and `js/sounds.js` lists the ones heard here. New: streets near the camera, a motor on both rides, the real bell of Notre-Dame, and the seasons: blackbirds in spring, a boom for each firework burst and the flypast by day on Bastille Day, a café in autumn, "Vive le vent" (Jingle Bells) at the Christmas market.
+- **Sound:** `js/sound.js` is gone. `../shared/sound.js` makes the sounds for every city and `js/sounds.js` lists the ones heard here. New: streets near the camera, a motor on both rides, the real bell of Notre-Dame, and the seasons: blackbirds in spring, a real fireworks show and the flypast by day on Bastille Day, a café in autumn, "Vive le vent" (Jingle Bells) at the Christmas market.
 - **Cues:** `getSoundCues()` in `environment.js`; a theme adds its own in the `sounds` field it returns from `themes.js` (`flights`, `cafes`). `cars` from `traffic.js` now carry a `position`.
 - **Download:** ten recordings, about 315 KB, only once sound is turned on.
 - **Checked** (Chromium, software WebGL): all five themes at 900 x 560 and 390 x 844, Reduce Motion, walking while a theme is picked, a share link, the loudness of nine recorded views, no console errors, `qa_geometry.py` 0 failures.

@@ -11,7 +11,7 @@ import * as THREE from 'three';
  * Every city has water, wind, rain and thunder. The rest comes from the list, where all but `water` may be left out:
  *   water    { tone, level }: brightness in Hz and loudness of its waves. The sea is about 520 and 0.6
  *   inCity   (x, z) => true over land inside the model, for a faint hum of streets
- *   fireworks true if any theme draws fireworks, so that their recordings load
+ *   fireworks true if any theme draws fireworks: a real show is heard while they are in the sky
  *   cars     [{ position, isOut }] the cars that are heard close by
  *   rides    [{ object, motor }] what people can ride along with, and its MOTORS name
  *   hums     sounds that go on: { sound: a name in HUMS, at }
@@ -28,12 +28,11 @@ import * as THREE from 'three';
  *
  * The cues come from environment.getSoundCues():
  *   theme, night 0-1, rain 0-1, fog 0-1, wind (1 is normal), strike { id, age, distance } for thunder
- *   bursts   the fireworks being drawn: [{ age, period, originX, originY, originZ }], or an empty list
+ *   bursts   the fireworks being drawn: [{ age, originX, originY, originZ }], or an empty list
  *   flights  jets: [{ on, at: Vector3 }]
  *   and anything else a theme adds for its own `at` or `when`
  */
 
-const FIREWORKS = ['firework-1', 'firework-2', 'firework-3', 'firework-4', 'rocket'];
 const TICK = 0.12; // seconds between updates of the beds
 const between = (a, b) => a + Math.random() * (b - a);
 
@@ -71,8 +70,11 @@ export function createSound({ city, camera, controller, environment, state, getE
   const focus = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const ridePos = new THREE.Vector3();
+  const show = new THREE.Vector3();
+  let heardAge = null;
   let rideOf = null;
-  const { water, inCity = () => false, cars = [], rides = [], hums = [], calls = [] } = city;
+  const { water, inCity = () => false, cars = [], rides = [], calls = [] } = city;
+  const hums = [...(city.hums ?? []), ...(city.fireworks ? [{ sound: 'fireworks', at: showInTheSky }] : [])];
 
   // ---- Building blocks ----
 
@@ -322,30 +324,11 @@ export function createSound({ city, camera, controller, environment, state, getE
     }
   }
 
-  /** Now and then a rocket whistles on its way up. */
-  function launch(pos) {
-    if (Math.random() < 0.35) play(voice(pos, loudness(pos, 900), 1.5), 'rocket', { rate: between(0.9, 1.2), level: 0.16 });
-  }
-
-  function boom(pos) {
-    const out = voice(pos, loudness(pos, 1000) * between(0.7, 1), 5);
-    // Sound trails the light. The true gap, near 3 s from the July 4 view, would tie each boom to the wrong burst
-    const delay = Math.min(0.35, pos.distanceTo(camera.position) / 3430);
-    play(out, `firework-${1 + Math.floor(Math.random() * 4)}`, { delay, rate: between(0.72, 1.02), level: 1.6 });
-  }
-
-  /** Lion dance drum with cymbals, then a string of firecrackers. */
+  /** The drum and cymbals of a lion dance, then a string of firecrackers. */
   function lunarDrums(pos, level) {
     const out = voice(pos, level * 1.6, 13);
-    const beat = 0.21;
-    const rhythm = 'D..dD.d.D.ddD...D..dD.d.DdDdD...';
-    [...rhythm].forEach((hit, i) => {
-      if (hit === '.') return;
-      const hard = hit === 'D';
-      tone(out, { from: hard ? 150 : 210, to: hard ? 62 : 120, delay: i * beat, length: 0.34, level: hard ? 0.6 : 0.28, attack: 0.004 });
-      if (hard) hiss(out, { type: 'highpass', from: 4200, delay: i * beat, length: 0.32, level: 0.09 });
-    });
-    play(out, 'firecrackers', { delay: 32 * beat, level: 0.55 });
+    play(out, 'lion-dance');
+    play(out, 'firecrackers', { delay: 8.2, level: 0.55 });
   }
 
   function jingleBells(pos, level) {
@@ -391,7 +374,7 @@ export function createSound({ city, camera, controller, environment, state, getE
     streetcarGong: { play: streetcarGong, reach: 150 },
     notreDame: { play: notreDame, reach: 1000, recordings: ['notre-dame'] },
     cheer: { play: cheer, reach: 200 },
-    lunarDrums: { play: lunarDrums, reach: 260, recordings: ['firecrackers'] },
+    lunarDrums: { play: lunarDrums, reach: 260, recordings: ['lion-dance', 'firecrackers'] },
     jingleBells: { play: jingleBells, reach: 280 },
   };
 
@@ -437,6 +420,15 @@ export function createSound({ city, camera, controller, environment, state, getE
         return (level, pos) => setBed(tables, level * 0.9, pos);
       },
     },
+    /** A whole fireworks show. Its booms don't belong to single bursts: single booms, played for each burst, sound fake. */
+    fireworks: {
+      reach: 1000,
+      recordings: ['fireworks'],
+      build() {
+        const sky = loop('fireworks', 0.05, 36);
+        return (level, pos) => setBed(sky, level * 3.2, pos);
+      },
+    },
     /** A train going by on a viaduct. */
     train: {
       reach: 90,
@@ -448,7 +440,6 @@ export function createSound({ city, camera, controller, environment, state, getE
   };
 
   const recordings = new Set([...hums.map((h) => HUMS[h.sound]), ...calls.map((c) => CALLS[c.sound])].flatMap((s) => s.recordings ?? []));
-  if (city.fireworks) FIREWORKS.forEach((name) => recordings.add(name));
 
   // ---- Every frame ----
 
@@ -471,17 +462,16 @@ export function createSound({ city, camera, controller, environment, state, getE
     return true;
   }
 
-  /** Booms follow the drawn bursts, so this runs on every frame. */
-  function fireworks(bursts) {
-    for (const b of bursts) {
-      const was = b.heardAge;
-      b.heardAge = b.age;
-      if (was === undefined || was === b.age) continue; // just switched on, or held still by Reduce Motion
-      spot.set(b.originX, b.originY, b.originZ);
-      if (b.age < was) boom(spot);
-      const start = b.period - 0.75;
-      if (was < start && b.age >= start) launch(spot);
-    }
+  /** The middle of the bursts being drawn, or null without any, or while Reduce Motion holds them still. */
+  function showInTheSky({ bursts }) {
+    if (!bursts.length) return null;
+    const { age } = bursts[0];
+    const still = age === heardAge;
+    heardAge = age;
+    if (still) return null;
+    show.set(0, 0, 0);
+    for (const b of bursts) show.add(spot.set(b.originX, b.originY, b.originZ));
+    return show.divideScalar(bursts.length);
   }
 
   function updateJets(flights) {
@@ -564,8 +554,7 @@ export function createSound({ city, camera, controller, environment, state, getE
   function update(dt) {
     if (!on || !ctx) return;
     const cues = environment.getSoundCues();
-    const { rain, wind, strike, bursts, flights } = cues;
-    fireworks(bursts);
+    const { rain, wind, strike, flights } = cues;
     if (strike && strike.id !== lastStrike) {
       lastStrike = strike.id;
       if (strike.age < 1) thunder(strike.distance); // not one from before Sound was turned on
