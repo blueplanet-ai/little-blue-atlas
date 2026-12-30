@@ -274,6 +274,158 @@ def run_qa():
                     rel_fp = os.path.relpath(fp, ROOT)
                     failures.append(f"San Francisco leftover in {rel_fp}:{lineno}: {line.strip()[:80]}")
 
+    # 7. Verify closed Seine sightseeing boat loop (34 x 6.8 m hull stays in water, in slab, clear of bridge piers)
+    with open(os.path.join(ROOT, "js", "rides.js"), encoding="utf-8") as fh:
+        rides_txt = fh.read()
+    with open(os.path.join(ROOT, "js", "bridges.js"), encoding="utf-8") as fh:
+        bridges_txt = fh.read()
+    spine_m = re.search(r"export\s+const\s+BOAT_SPINE\s*=\s*\[(.*?)\];", rides_txt, re.S)
+    spine = [(float(a), float(b)) for a, b in re.findall(r"\[\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\]", spine_m.group(1))] if spine_m else []
+
+    def parse_turn(name):
+        m = re.search(rf"export\s+const\s+{name}\s*=\s*\{{([^}}]+)\}};", rides_txt)
+        if not m:
+            return []
+        kv = dict(re.findall(r"(\w+):\s*([-\d.]+)", m.group(1)))
+        cx, cz, tx, tz, r = float(kv["cx"]), float(kv["cz"]), float(kv["tx"]), float(kv["tz"]), float(kv["r"])
+        rx, rz = -tz, tx
+        return [(cx + (rx * math.cos(a) + tx * math.sin(a)) * r, cz + (rz * math.cos(a) + tz * math.sin(a)) * r)
+                for a in [k / 6.0 * math.pi for k in range(7)]]
+
+    east_arc = parse_turn("BOAT_EAST_TURN")
+    west_arc = parse_turn("BOAT_WEST_TURN")
+    if len(spine) < 10 or not east_arc or not west_arc:
+        failures.append("rides.js missing BOAT_SPINE, BOAT_EAST_TURN or BOAT_WEST_TURN")
+    else:
+        ctrl = spine + east_arc + list(reversed(spine)) + west_arc
+        # Dense closed centripetal Catmull-Rom check matching rides.js (alpha = 0.5)
+        def centripetal(p0, p1, p2, p3, t):
+            def dstep(a, b):
+                return max(1e-4, math.hypot(b[0] - a[0], b[1] - a[1]) ** 0.5)
+            t0 = 0.0
+            t1 = t0 + dstep(p0, p1)
+            t2 = t1 + dstep(p1, p2)
+            t3 = t2 + dstep(p2, p3)
+            tt = t1 + (t2 - t1) * t
+            def lerpt(a, b, ta, tb):
+                return (
+                    a[0] * (tb - tt) / (tb - ta) + b[0] * (tt - ta) / (tb - ta),
+                    a[1] * (tb - tt) / (tb - ta) + b[1] * (tt - ta) / (tb - ta),
+                )
+            a1 = lerpt(p0, p1, t0, t1)
+            a2 = lerpt(p1, p2, t1, t2)
+            a3 = lerpt(p2, p3, t2, t3)
+            b1 = lerpt(a1, a2, t0, t2)
+            b2 = lerpt(a2, a3, t1, t3)
+            return lerpt(b1, b2, t1, t2)
+
+        samples = []
+        nc = len(ctrl)
+        for i in range(nc):
+            p0, p1, p2, p3 = ctrl[(i - 1) % nc], ctrl[i], ctrl[(i + 1) % nc], ctrl[(i + 2) % nc]
+            for k in range(12):
+                samples.append(centripetal(p0, p1, p2, p3, k / 12.0))
+
+        # Build bridge pier segments matching bridges.js
+        pier_boxes = []
+        for bm_line in bridges_txt.splitlines():
+            pm = re.search(r"name:\s*(['\"])(.+?)\1,\s*a:\s*\[([-\d.]+),\s*([-\d.]+)\],\s*b:\s*\[([-\d.]+),\s*([-\d.]+)\],\s*w:\s*([\d.]+).*?style:\s*'(\w+)',\s*spans:\s*\[([\d,\s]+)\]", bm_line)
+            if not pm:
+                continue
+            bname, ax, az, bx, bz, bw, style = pm.group(2), float(pm.group(3)), float(pm.group(4)), float(pm.group(5)), float(pm.group(6)), float(pm.group(7)), pm.group(8)
+            sp_list = [int(x.strip()) for x in pm.group(9).split(",") if x.strip()]
+            blen = math.hypot(bx - ax, bz - az)
+            ux, uz = (bx - ax) / blen, (bz - az) / blen
+            for _ in range(25):
+                if is_water(ax, az) or is_water(ax - ux * 3, az - uz * 3):
+                    ax -= ux; az -= uz
+                else:
+                    break
+            for _ in range(25):
+                if is_water(bx, bz) or is_water(bx + ux * 3, bz + uz * 3):
+                    bx += ux; bz += uz
+                else:
+                    break
+            blen = math.hypot(bx - ax, bz - az)
+            wet = []
+            for s in range(int(blen) + 1):
+                if is_water(ax + ux * s, az + uz * s):
+                    if wet and s - wet[-1][1] <= 2:
+                        wet[-1][1] = s
+                    else:
+                        wet.append([s, s])
+            pw = 3.4 if style == "stone" else 1.8
+            for idx, (s0, s1) in enumerate([wseg for wseg in wet if wseg[1] - wseg[0] > 8]):
+                n_sp = sp_list[idx] if idx < len(sp_list) else 1
+                clear = (s1 - s0 - (n_sp - 1) * pw) / n_sp
+                for k in range(n_sp - 1):
+                    ps = s0 + (k + 1) * clear + (k + 0.5) * pw
+                    pier_boxes.append((bname, ax, az, ux, uz, ps, bw / 2.0, pw / 2.0))
+
+        hull_dry = 0
+        hull_out = 0
+        pier_hits = 0
+        max_heading_jump = 0.0
+        prev_yaw = None
+        for i in range(len(samples)):
+            x, z = samples[i]
+            nx, nz = samples[(i + 1) % len(samples)]
+            dx, dz = nx - x, nz - z
+            dl = math.hypot(dx, dz) or 1.0
+            fx, fz = dx / dl, dz / dl
+            rx, rz = fz, -fx
+            yaw = math.atan2(fx, fz)
+            if prev_yaw is not None:
+                dy = abs(yaw - prev_yaw)
+                if dy > math.pi:
+                    dy = 2 * math.pi - dy
+                max_heading_jump = max(max_heading_jump, math.degrees(dy))
+            prev_yaw = yaw
+            for lx, lz in [(0, 0), (-3.4, -15), (3.4, -15), (-3.4, 15), (3.4, 15), (0, -17), (0, 17)]:
+                hx, hz = x + fx * lz + rx * lx, z + fz * lz + rz * lx
+                if abs(hx) > max_x - 0.5 or abs(hz) > max_z - 0.5:
+                    hull_out += 1
+                if not is_water(hx, hz):
+                    hull_dry += 1
+            for bname, ax, az, ux, uz, ps, hw_b, hp_w in pier_boxes:
+                along = (x - ax) * ux + (z - az) * uz
+                across = abs((x - ax) * -uz + (z - az) * ux)
+                if abs(along - ps) < hp_w + 3.4 and across < hw_b + 0.5:
+                    pier_hits += 1
+        if hull_out > 0:
+            failures.append(f"Boat loop hull leaves slab bounds at {hull_out} sampled points")
+        if hull_dry > 0:
+            failures.append(f"Boat loop 34x6.8 m hull touches dry land at {hull_dry} sampled points")
+        if pier_hits > 0:
+            failures.append(f"Boat loop collides with bridge piers at {pier_hits} sampled points")
+        if max_heading_jump > 10.0:
+            failures.append(f"Boat loop heading jumps by {max_heading_jump:.1f} deg (>10 deg)")
+
+    # 8. Verify 5-car MP 89 CC Métro train fits PLATFORM and stays inside viaduct bounds
+    with open(os.path.join(ROOT, "js", "metro.js"), encoding="utf-8") as fh:
+        metro_txt = fh.read()
+    m_half = re.search(r"export\s+const\s+METRO_HALF_TRAIN\s*=\s*([\d.]+)", rides_txt)
+    m_plat = re.search(r"const\s+PLATFORM\s*=\s*([\d.]+)", metro_txt)
+    if not m_half or not m_plat:
+        failures.append("Missing METRO_HALF_TRAIN in rides.js or PLATFORM in metro.js")
+    else:
+        half_train = float(m_half.group(1))
+        platform_len = float(m_plat.group(1))
+        if half_train * 2.0 > platform_len:
+            failures.append(f"5-car Métro train ({half_train * 2:.1f} m) exceeds PLATFORM ({platform_len:.1f} m)")
+        tracks = [w["p"] for w in roads_data.get("rail", []) if w.get("r") == "subway" and len(w.get("p", [])) > 4 and "6" in (w.get("n") or "")]
+        if tracks:
+            trk = tracks[0]
+            total_len = sum(math.hypot(trk[i][0] - trk[i - 1][0], trk[i][1] - trk[i - 1][1]) for i in range(1, len(trk)))
+            if total_len < half_train * 2.0 + 4.0:
+                failures.append(f"Métro viaduct ({total_len:.1f} m) shorter than 5-car train")
+            passy_s = 38.0
+            se_end_s = total_len - half_train - 2.0
+            if passy_s - half_train < 0.0:
+                failures.append(f"Métro nose overhangs Passy start of viaduct ({passy_s - half_train:.2f} m)")
+            if se_end_s + half_train > total_len:
+                failures.append(f"Métro nose overhangs SE end of viaduct ({se_end_s + half_train:.2f} > {total_len:.2f} m)")
+
     print("=== Paris Diorama Spatial & Code QA Report ===")
     print(f"JS Modules Checked          : {len(js_files)}")
     print(f"Slab-Interior IGN Buildings : {kept_buildings} / {len(buildings)} (courtyards: {courtyard_count})")

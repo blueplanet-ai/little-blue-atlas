@@ -195,9 +195,15 @@ export function initQAHarness({ scene, camera, renderer, controller, environment
       target: [controller.orbit.target.x, controller.orbit.target.y, controller.orbit.target.z],
     }),
     setDebug: (v) => { debugGroup.visible = v; },
-    renderNow: (dt = 0.016) => { if (stepFrame) stepFrame(dt); else renderer.render(scene, camera); },
+    stepLogic: (dt = 0.016) => { if (stepFrame) stepFrame(dt, false); },
+    getMeshState: (name) => {
+      const m = scene.getObjectByName(name);
+      if (!m) return null;
+      return { visible: m.visible, emissive: m.material?.emissive?.getHex?.() ?? null };
+    },
+    renderNow: (dt = 0.016) => { if (stepFrame) stepFrame(dt, true); else renderer.render(scene, camera); },
     captureDataURL: () => {
-      if (stepFrame) stepFrame(0.016);
+      if (stepFrame) stepFrame(0.016, true);
       else renderer.render(scene, camera);
       return renderer.domElement.toDataURL('image/png');
     },

@@ -67,7 +67,7 @@ export function buildBoatLoop() {
     'centripetal'
   );
 
-  const count = 720;
+  const count = 2400;
   const pts = curve.getSpacedPoints(count); // count + 1 points, last === first
   const totalLen = curve.getLength();
   const stepLen = totalLen / count;
