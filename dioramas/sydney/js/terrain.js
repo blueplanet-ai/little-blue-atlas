@@ -462,9 +462,13 @@ export function buildTerrain(terrainData, context = {}) {
     uSunColor: { value: new THREE.Color(0xfff4df) },
     uDayFactor: { value: 1.0 },
     uBridgeTint: { value: new THREE.Color(1.0, 0.78, 0.46) },
-    uFireworkGlow: { value: 0.0 },
-    uFireworkColor: { value: new THREE.Color(0xffb858) },
-    uFireworkCenter: { value: new THREE.Vector2(-150, -680) },
+    uFwC0: { value: new THREE.Vector2(-150, -680) },
+    uFwC1: { value: new THREE.Vector2(180, -550) },
+    uFwC2: { value: new THREE.Vector2(-340, -680) },
+    uFwCol0: { value: new THREE.Color(0xffb858) },
+    uFwCol1: { value: new THREE.Color(0x36dcff) },
+    uFwCol2: { value: new THREE.Color(0xff458a) },
+    uFwG: { value: new THREE.Vector3(0, 0, 0) },
   };
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -511,9 +515,13 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uDayFactor;
 uniform vec3 uBridgeTint;
-uniform float uFireworkGlow;
-uniform vec3 uFireworkColor;
-uniform vec2 uFireworkCenter;
+uniform vec2 uFwC0;
+uniform vec2 uFwC1;
+uniform vec2 uFwC2;
+uniform vec3 uFwCol0;
+uniform vec3 uFwCol1;
+uniform vec3 uFwCol2;
+uniform vec3 uFwG;
 varying vec3 vWaterWorldPos;
 varying vec2 vWaterMapUV;`
       )
@@ -569,14 +577,16 @@ if (wNight > 0.01) {
   float bCross = exp(-(blx * blx) / (90.0 * 90.0));
   float bArch = 0.55 + 0.45 * (1.0 - abs(blz) / 260.0);
   wBase += uBridgeTint * bSpan * bCross * bArch * wStreak * wNight * 0.52;
+  // 4. Soft multi-center firework reflections modulated by ripples (zero hard edge)
+  float fwR = 0.35 + 0.90 * wStreak;
+  float d0 = length(wp - uFwC0);
+  float d1 = length(wp - uFwC1);
+  float d2 = length(wp - uFwC2);
+  wBase += uFwCol0 * exp(-(d0 * d0) / (560.0 * 560.0)) * uFwG.x * fwR * wNight * 0.44;
+  wBase += uFwCol1 * exp(-(d1 * d1) / (520.0 * 520.0)) * uFwG.y * fwR * wNight * 0.38;
+  wBase += uFwCol2 * exp(-(d2 * d2) / (520.0 * 520.0)) * uFwG.z * fwR * wNight * 0.38;
   // Subtle moon/sky ambient ripple so open harbour reads deep navy, never flat black
   wBase += vec3(0.04, 0.10, 0.19) * (0.35 + 0.65 * wFres) * wNight * (0.72 + 0.28 * wStreak);
-}
-if (uFireworkGlow > 0.01) {
-  float fwDist = length(vWaterWorldPos.xz - uFireworkCenter);
-  float fwPool = exp(-(fwDist * fwDist) / (860.0 * 860.0)) * smoothstep(1550.0, 180.0, fwDist);
-  float fwRipple = 0.40 + 0.85 * pow(clamp(0.5 + 0.5 * (wRN1.x * 0.8 + wRN2.x * 0.6), 0.0, 1.0), 1.8);
-  wBase += uFireworkColor * fwPool * fwRipple * uFireworkGlow * wNight * 0.78;
 }
 diffuseColor.rgb = wBase;
 diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
@@ -654,10 +664,25 @@ diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
     if (horizonColor) floorMat.color.lerp(horizonColor, 0.45);
   }
 
-  function setFireworkGlow(intensity, hexColor = 0xffb858, cx = -150, cz = -680) {
-    waterUniforms.uFireworkGlow.value = intensity;
-    waterUniforms.uFireworkColor.value.setHex(hexColor);
-    waterUniforms.uFireworkCenter.value.set(cx, cz);
+  function setFireworkGlow(glow) {
+    if (!glow) {
+      waterUniforms.uFwG.value.set(0, 0, 0);
+      waterUniforms.uBridgeTint.value.setHex(0xffc675);
+      return;
+    }
+    waterUniforms.uBridgeTint.value.setHex(glow.bridgeTint ?? 0xffc675);
+    const pools = glow.pools || [];
+    const cs = [waterUniforms.uFwC0, waterUniforms.uFwC1, waterUniforms.uFwC2];
+    const cols = [waterUniforms.uFwCol0, waterUniforms.uFwCol1, waterUniforms.uFwCol2];
+    const g = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      if (pools[i]) {
+        cs[i].value.set(pools[i].cx, pools[i].cz);
+        cols[i].value.setHex(pools[i].color);
+        g[i] = pools[i].intensity;
+      }
+    }
+    waterUniforms.uFwG.value.set(g[0], g[1], g[2]);
   }
 
   return {

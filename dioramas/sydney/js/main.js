@@ -182,11 +182,7 @@ async function boot() {
       );
       const far = THREE.MathUtils.clamp((controller.getApproxDistance() - 1600) / 2800, 0, 1);
       renderer.toneMappingExposure = EXPOSURE * (1 + nightFactor * far * 0.65);
-      if (fireworkGlow) {
-        terrain.setFireworkGlow(fireworkGlow.intensity, fireworkGlow.color, fireworkGlow.cx, fireworkGlow.cz);
-      } else {
-        terrain.setFireworkGlow(0);
-      }
+      terrain.setFireworkGlow(fireworkGlow || null);
       terrain.updateWater(elapsed, dayFactor, horizonColor, sunDir, sunColor);
       buildings.updateNightLights(nightFactor);
       landmarks.updateLandmarks(elapsed, nightFactor);

@@ -579,8 +579,13 @@ export function initUI(ctx) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.appearance;
       setAppearance(id);
-      const { defaultHour } = APPEARANCES[id];
+      const { defaultHour, view } = APPEARANCES[id];
       if (defaultHour !== null && !liveWeatherActive) setHour(defaultHour);
+      if (view) {
+        controller.flyTo(new THREE.Vector3(...view.target), new THREE.Vector3(...view.pos), 1.35);
+      } else {
+        controller.resetOverview();
+      }
     });
   });
 
