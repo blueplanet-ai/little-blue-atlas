@@ -30,10 +30,18 @@
 - **Search** finds Crown Sydney.
 - Levels measured, not listened to: New Year's Eve -23 LUFS (Paris Bastille Day -23), Winter lights -28, Boxing Day -28, Everyday -32, train -23, ferry -25.
 
+## Roads (31 December 2026)
+- **Raised roads (`decks.js`):** every mapped bridge and viaduct is planned once (`planDecks`: heights, at most 6.5 % slope) and drawn as one kind of deck with asphalt, lane lines, parapets and columns. The Cahill Expressway runs unbroken from the Bradfield Highway over Cumberland, Harrington and George Streets to the garden. Short "bridges" with nothing below them are ordinary road. `fitBuildingsUnderDecks` lowers or drops mapped buildings that would come up through a deck.
+- **Lanes (`config.js` `laneLayout`):** road width, lane lines and the lanes cars drive in all come from the mapped number of lanes. Solid edge lines on motorways only. `planTapers` in `junctions.js` eases a road into a narrower one.
+- **Bridge approach (`terrain.js` `gradeMotorways`, `bridges.js`):** the ground under the Bradfield Highway is levelled, so its carriageways are separate roads instead of one slab. The railway goes into a portal at Wynyard, where the train turns back out of sight.
+- **Western Distributor:** both carriageways enter a covered way near King Street instead of stopping in a square. Four tunnel mouths that no road needed are gone, one is new.
+- **Weak:** in a few places a low deck passes less than 3 m over another road (near `(-846, 1561)`, `(-930, 1622)`, `(530, 1058)`), so a car there can touch it. Upper Fort Street still ends bluntly beside the highway, as mapped. Merging roads leave a few short, uneven edge lines.
+- **Checked** in Chromium with software graphics: `qa_geometry.py` 0 failures; 10 simulated minutes of traffic (280 cars, 0 jumps); 12 minutes of train and ferry; Walk mode on four routes; 1,500 camera frames with labels; flicker at 63 views; themes, tour, jetpack and search at desktop and phone size; New Year's Eve and rain; home page, Paris and San Francisco open without errors. **Not checked:** Safari, a real phone, a real graphics card.
+- **Opening view now:** 472 draw calls and 962,495 triangles; lite 436 and 914,067.
+
 ## Weak or Missing
 - **Lawns:** gray patches where the ground pokes through the grass, at Observatory Hill and by the Art Gallery. They were there before Part 2.
 - **Walk mode:** walkers pass through hand-built landmarks and wharf sheds, as before.
-- **Cahill east ramp seam:** Minor triangular overlap where the ground street meets the ramp crest near `(68, 265)`.
 - **Cover clouds:** Two faint sky clouds pass over the Royal Botanic Garden / Barangaroo region in `cover.webp` and `share.jpg`.
 - **Government House annex:** The plain adjacent OSM office block connects visually to the porte-cochère wing.
 - **Circular Quay piers:** Narrow yellow seawall edge segments remain visible alongside Wharves 2–6.

@@ -1,3 +1,6 @@
+import { splitCahillRamp } from './decks.js';
+import { getRoadWidth } from './config.js';
+
 /**
  * Closes small mapped gaps in Sydney streets before creating the road index and traffic graph,
  * and exports the major interior tunnel mouths (Harbour Tunnel, Cahill Expressway, Domain Tunnel,
@@ -17,13 +20,10 @@ export const TUNNEL_MOUTHS = [
   { at: [465.9, 1656.2], dir: [-0.93, 0.36], w: 10 },  // Eastern Distributor Palmer St onramp
   { at: [528.3, 1649.8], dir: [0.64, -0.77], w: 10 },  // Eastern Distributor Bourke St onramp
   { at: [-917.6, 1648.2], dir: [1.00, 0.05], w: 14 },  // Cross City Tunnel west (EB)
-  { at: [-999.2, 1644.2], dir: [-1.00, -0.05], w: 14 },// Cross City Tunnel west (WB)
   { at: [-666.9, 119.8], dir: [0.83, 0.56], w: 12 },   // Cahill / Rocks west portal
-  { at: [-571.0, 151.3], dir: [0.32, 0.95], w: 12 },   // Cahill / Cumberland St portal
   { at: [-530.0, 201.8], dir: [-0.99, -0.10], w: 10 }, // Cahill Expy WB tunnel portal
-  { at: [-673.6, 372.6], dir: [-0.38, 0.92], w: 12 },  // Western Distributor north portal
-  { at: [-726.3, 420.2], dir: [-0.34, 0.94], w: 12 },  // Western Distributor NB portal
   { at: [-878.7, 1269.7], dir: [0.17, -0.99], w: 12 }, // Harbour St / Western Distributor portal
+  { at: [-867.2, 1186.0], dir: [0.02, 1.00], w: 25 },  // Western Distributor, north end of the covered way
   { at: [-858.0, 1382.0], dir: [0.17, 0.99], w: 12 },  // Western Distributor ramp portal
   { at: [-855.0, 1524.2], dir: [0.30, -0.95], w: 12 }, // Bathurst St / WD portal
   { at: [-828.2, 1537.4], dir: [0.72, -0.70], w: 12 }, // Bathurst St offramp portal
@@ -145,6 +145,47 @@ function bridgeShortGaps(roads, isWater = null) {
  */
 export function joinStreets(roadsData, isWater = null) {
   const roads = roadsData.roads || [];
+  splitCahillRamp(roads);
+  joinWesternDistributor(roads);
   shareTouchingEnds(roads);
   bridgeShortGaps(roads, isWater);
+  planTapers(roads);
+}
+
+/** The map stops both carriageways just past the King Street ramp: they run on side by side into the covered way. */
+function joinWesternDistributor(roads) {
+  const find = (x, z) => roads.find((r) => r.t === 1 && [r.p[0], r.p[r.p.length - 1]].some((p) => p[0] === x && p[1] === z));
+  find(-864.3, 1104.3)?.p.push([-861.5, 1134], [-860.4, 1186]);
+  find(-869.8, 1135.9)?.p.unshift([-874, 1186], [-873.2, 1155]);
+  // A 20 m scrap of the same road, joined to nothing
+  const scrap = roads.indexOf(find(-850.3, 1311.8));
+  if (scrap >= 0) roads.splice(scrap, 1);
+}
+
+/** Where a road simply carries on as a narrower one, the wider eases in over its last metres. */
+function planTapers(roads) {
+  const nodes = new Map();
+  for (const r of roads) {
+    if (r.t > 3 || !(r.p?.length > 1)) continue;
+    r.p.forEach((p, i) => {
+      const k = keyOf(p);
+      if (!nodes.has(k)) nodes.set(k, []);
+      for (const [q, end] of [[r.p[i - 1], 1], [r.p[i + 1], 0]]) {
+        if (!q) continue;
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+        const isEnd = i === 0 || i === r.p.length - 1;
+        nodes.get(k).push({ r, end: isEnd ? end : null, dir: [(q[0] - p[0]) / len, (q[1] - p[1]) / len], half: getRoadWidth(r) / 2 });
+      }
+    });
+  }
+  for (const arms of nodes.values()) {
+    for (const a of arms) {
+      if (a.end === null) continue;
+      const onward = arms.filter((b) => b.r !== a.r && b.dir[0] * a.dir[0] + b.dir[1] * a.dir[1] < -0.85);
+      const gap = a.half - Math.max(...onward.map((b) => b.half));
+      if (!onward.length || gap < 0.3) continue;
+      a.r.taper ||= [0, 0];
+      a.r.taper[a.end] = gap;
+    }
+  }
 }

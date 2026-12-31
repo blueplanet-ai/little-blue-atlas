@@ -3,17 +3,24 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD_WIDTH, WORLD_DEPTH, WATER_LEVEL } from './config.js';
 import { buildStreets, ROAD_LEVEL } from './streets.js';
 import { buildBridgesAndPiers, getHarbourBridgeTrafficPaths } from './bridges.js';
-import { buildRailTracks, bridgeRailElevationAt, worldToBridgeLocalXZ } from './rail.js';
+import { buildRailTracks, bridgeRailElevationAt } from './rail.js';
 import {
   BRIDGE_RAIL_X,
   BRIDGE_ROT_Y,
   bridgeLocalToWorld,
 } from './landmarks/harbour_bridge.js';
+import { buildTunnelPortal } from './landmarks/shared.js';
 import { createGulls } from './living.js';
 import { buildTraffic } from './traffic.js';
 import { TUNNEL_MOUTHS } from './junctions.js';
 import { mergeStatic } from './batch.js';
+import { buildDecks, deckHeightAt, isHarbourApproach } from './decks.js';
 import { isLite } from './device.js';
+
+// Roadway between the end of the bridge deck and the ramps that fan out from it
+const BRADFIELD_APRON = [
+  [-565.5, -27], [-538.5, -16], [-549.5, 10], [-556.5, 30], [-569, 66], [-604, 72], [-611, 48], [-603, 31], [-583, 2],
+];
 
 const isCalm = () => Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -64,6 +71,10 @@ const SAIL_LOOPS = [
   [[-500, -680], [-720, -660], [-760, -780], [-540, -790]],
 ];
 
+// The train runs on out of sight past the portal at Wynyard, so that all four cars are inside when it turns back
+const TUNNEL_RUN = 92;
+export const WYNYARD_PORTAL = { from: [-557.6, -62.9], to: [-568.0, -42.6] };
+
 // Mapped left-hand Harbour Bridge heavy rail corridor (south portal -> bridge west tracks -> Milsons Point station)
 function buildBridgeTrainTracks() {
   const nbBridgeStart = bridgeLocalToWorld(BRIDGE_RAIL_X.north, 0, 316);
@@ -75,6 +86,7 @@ function buildBridgeTrainTracks() {
 
   return {
     north: [
+      [-559.8 - TUNNEL_RUN * 0.467, -63.5 + TUNNEL_RUN * 0.884],
       [-559.8, -63.5],
       [-493.3, -189.3],
       [-346.4, -467.4],
@@ -107,6 +119,7 @@ function buildBridgeTrainTracks() {
       [-488.8, -187.5],
       [-505.2, -156.2],
       [-554.3, -62.8],
+      [-554.3 - TUNNEL_RUN * 0.467, -62.8 + TUNNEL_RUN * 0.884],
     ],
   };
 }
@@ -487,14 +500,26 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     inBounds,
     isWater,
     skip: (r) => Boolean(r.b),
+    aprons: [BRADFIELD_APRON],
   });
   for (const m of streets.meshes()) group.add(m);
 
   const bridges = buildBridgesAndPiers(roadsData, getLandElevation, isWater);
   group.add(bridges.group);
 
+  group.add(buildDecks(roadsData, getLandElevation, isWater).group);
+
   const rail = buildRailTracks(roadsData, getLandElevation, isWater);
   group.add(rail.group);
+
+  group.add(buildTunnelPortal({
+    ...WYNYARD_PORTAL,
+    width: 9.4,
+    floorY: bridgeRailElevationAt(-557, -63.2, getLandElevation) - 0.3,
+    height: 6.6,
+    getElevation: getLandElevation,
+    stoneMat: new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.86 }),
+  }));
 
   // 2. Tunnel mouths along interior highway portals (low retaining walls + dark road fade)
   const roads = roadsData.roads || [];
@@ -511,60 +536,15 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     }
     return false;
   };
-  const isHarbourApproachMotorway = (r) => {
-    if (!r.b || r.t !== 1) return false;
-    const nm = (r.n || '').toLowerCase();
-    if (!nm.includes('bradfield') && !nm.includes('cahill')) return false;
-    return r.p.some(([x, z]) => {
-      const l = worldToBridgeLocalXZ(x, z);
-      return Math.abs(l.lx) < 300 && l.lz > -820 && l.lz < 860;
-    });
-  };
-  const isCQViaduct = (r) => Boolean(r.b) && (
-    r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285) ||
-    ((r.n || '').toLowerCase().includes('cahill') && r.p.some(([x, z]) => x > -580 && x < 80 && z > 145 && z < 285))
-  );
-
-  const cqExpyY = Math.max(2.6, getLandElevation(-200.25, 229.25)) + 15.6;
-  const cqRampEndY = Math.max(cqExpyY, getLandElevation(70.0, 265.5) + 0.55);
-  const cqDeckY = (x, z) => {
-    if (x <= 6.5) return cqExpyY;
-    const t = Math.max(0, Math.min(1, (x - 6.5) / (70.0 - 6.5)));
-    return THREE.MathUtils.lerp(cqExpyY, Math.max(cqRampEndY, streetHeight(x, z, ROAD_LEVEL + 0.02)), t);
-  };
-  const makeLinePts = (pts, yFn) => pts.map(([x, z]) => ({ x, y: typeof yFn === 'function' ? yFn(x, z) : yFn, z }));
   const trafficBridgePaths = [
     ...getHarbourBridgeTrafficPaths(getLandElevation).map((p) => ({
       points: p.pts.map(([x, y, z]) => ({ x, y, z })),
       halfW: 2.0,
       tier: 1,
       ow: true,
-      laneOverride: 0,
+      lanes: p.lanes,
+      laneWidth: 3.8,
     })),
-    // Circular Quay Cahill Expressway eastbound (left-hand north lane) ramping smoothly to (70, 261.6)
-    {
-      points: makeLinePts([[-571.0, 151.3], [-407.0, 205.5], [5.9, 249.6], [29.8, 252.6], [52.0, 256.5], [70.0, 261.6]], cqDeckY),
-      halfW: 2.0,
-      tier: 1,
-      ow: true,
-      laneOverride: 0,
-    },
-    // Westbound Cahill Expressway (south lane) ramping down from (68.9, 270.0) across station viaduct
-    {
-      points: makeLinePts([[68.9, 270.0], [50.1, 263.1], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqDeckY),
-      halfW: 2.0,
-      tier: 1,
-      ow: true,
-      laneOverride: 0,
-    },
-    // Westbound Cahill Expressway onramp merging cleanly into (28.3, 260.3)
-    {
-      points: makeLinePts([[68.1, 277.5], [53.3, 269.2], [28.3, 260.3], [6.5, 257.5], [-408.1, 214.5], [-530.0, 201.8]], cqDeckY),
-      halfW: 2.0,
-      tier: 1,
-      ow: true,
-      laneOverride: 0,
-    },
   ];
 
   const traffic = buildTraffic({
@@ -573,7 +553,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     heightAt: streetHeight,
     inBounds: (x, z) => Math.abs(x) <= WORLD_WIDTH / 2 && Math.abs(z) <= WORLD_DEPTH / 2,
     isWater,
-    skip: (r) => isHarbourApproachMotorway(r) || isCQViaduct(r) || crossesWater(r),
+    skip: (r) => isHarbourApproach(r) || (!r.deck && crossesWater(r)),
+    deckAt: deckHeightAt,
     hw: WORLD_WIDTH / 2,
     hd: WORLD_DEPTH / 2,
   });
@@ -671,7 +652,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
     trainCars.push(car);
   }
   let trainDir = 'north'; // 'north' on west track, 'south' on east track (keeping left!)
-  let trainDist = nbTrainPath.total * 0.42; // start cleanly visible ON the Harbour Bridge steel arch!
+  let trainDist = TUNNEL_RUN + (nbTrainPath.total - TUNNEL_RUN) * 0.42; // start cleanly visible ON the Harbour Bridge steel arch!
   let trainDwell = 0;
   const _trPos = new THREE.Vector3();
   const _trTan = new THREE.Vector3();
@@ -684,6 +665,8 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       path.sample(cd, _trPos, _trTan);
       const car = trainCars[i];
       car.position.copy(_trPos);
+      const inside = trainDir === 'north' ? TUNNEL_RUN - cd : cd - (path.total - TUNNEL_RUN);
+      car.visible = inside < 10;
       _trLook.copy(_trPos).add(_trTan);
       car.lookAt(_trLook);
       if (i === 0) {
@@ -784,7 +767,7 @@ export function buildRoadsAndTransit(roadsData, getElevation, _roadIndex, isWate
       trainDist += dt * 26.0;
       if (trainDist >= path.total) {
         trainDir = trainDir === 'north' ? 'south' : 'north';
-        trainDist = 20.0;
+        trainDist = carGap * (carCountTrain - 1) + 6; // the whole train is on the track
         trainDwell = 2.2;
       }
       placeTrain();

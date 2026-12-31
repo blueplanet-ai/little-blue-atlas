@@ -33,11 +33,43 @@ export const DEFAULT_CAMERA = {
   position: [2280, 1780, -2520],
 };
 
+const LANE = 3.3;
+/** Motorways and their ramps: no pavements, crossings or street lamps in the roadway. */
+export const isMotorway = (road) => road?.t === 1 && !/street|road|crescent|place|avenue/i.test((road.n || '').replace(/street (on|off)ramp/i, ''));
+
+/** How a carriageway is divided: offsets of the broken and the solid lines, right of the way it was mapped. */
+export function laneLayout(road) {
+  if (!road.lanes) {
+    const width = getRoadWidth(road);
+    const room = Math.max(1, Math.floor((width - 0.4) / 2.75));
+    const count = road.t === 1 ? road.ln || 2 : Math.min(room, road.ln || (road.ow && width < 6 ? 1 : 2));
+    const lane = road.t === 1 ? LANE : Math.min(LANE, (width - 0.5) / count);
+    const half = (count * lane) / 2;
+    const dashes = [];
+    const solids = isMotorway(road) ? [-half, half] : [];
+    for (let k = 1; k < count; k++) {
+      const off = k * lane - half;
+      if (!road.ow && count >= 4 && Math.abs(off) < 0.1) solids.push(-0.16, 0.16);
+      else dashes.push(off);
+    }
+    road.lanes = { count, lane, half, dashes, solids };
+  }
+  return road.lanes;
+}
+
+/** How much narrower than usual each side of a road is, `at` metres along its `total` length: it eases into the road it meets. */
+export function taperAt(road, at, total) {
+  if (!road.taper) return 0;
+  const [a, b] = road.taper;
+  const ease = (gap, d) => (gap ? gap * Math.max(0, 1 - d / Math.min(total * (a && b ? 0.5 : 0.9), 8 + gap * 9)) : 0);
+  return ease(a, at) + ease(b, total - at);
+}
+
 export function getRoadWidth(road) {
   if (road?.w) return road.w;
   const name = (road?.n || '').toLowerCase();
-  if (name.includes('bradfield highway') || name.includes('western distributor')) return 14.0;
-  if (name.includes('cahill expressway')) return 12.0;
+  if (name.includes('pyrmont bridge')) return 6.8;
+  if (road?.t === 1) return (road.ln || 2) * LANE + (road.b ? 1.1 : 2.4);
   if (
     name.includes('george street') ||
     name.includes('pitt street') ||
@@ -48,8 +80,8 @@ export function getRoadWidth(road) {
     name.includes('park street') ||
     name.includes('bridge street')
   ) return road?.t <= 2 ? 11.4 : 9.0;
-  if (road?.t === 4) return road?.b ? 6.8 : 4.8;
-  return road?.t === 1 ? 10.6 : road?.t === 2 ? 7.8 : 5.4;
+  if (road?.t === 4) return road?.b ? 4.0 : 4.8;
+  return road?.t === 2 ? 7.8 : 5.4;
 }
 
 export function latLonToXZ(lat, lon) {

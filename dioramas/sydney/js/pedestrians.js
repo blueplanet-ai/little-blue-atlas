@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
+import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, isMotorway, latLonToXZ } from './config.js';
 import { createRoadIndex } from './spatial.js';
 import { createPeople } from './people.js';
 
@@ -145,7 +145,7 @@ export function buildPedestrians(roadsData, getElevation, _parksData = null, sha
   // 3. CBD and suburban footpaths (t <= 2, non-bridge)
   for (let rIdx = 0; rIdx < roads.length && walkers.length < 640; rIdx += 2) {
     const r = roads[rIdx];
-    if (r.b || r.t > 2) continue;
+    if (r.b || r.t > 2 || isMotorway(r)) continue;
     const pts = r.p;
     if (!pts || pts.length < 2) continue;
     const swOffset = getRoadWidth(r) * 0.5 + 1.05;
