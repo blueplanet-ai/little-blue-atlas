@@ -846,7 +846,7 @@ export function createSolidIndex(roots, getElevation, { cell = 1.5, minHeight = 
   for (const root of roots) {
     root.updateMatrixWorld(true);
     root.traverse((o) => {
-      if (!o.isMesh || !o.geometry?.attributes.position) return;
+      if (!o.isMesh || !o.geometry?.attributes.position || o.userData.isGround) return;
       if (o.isInstancedMesh) {
         for (let i = 0; i < o.count; i++) {
           o.getMatrixAt(i, inst);

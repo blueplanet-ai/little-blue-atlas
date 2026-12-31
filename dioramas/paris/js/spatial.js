@@ -177,7 +177,7 @@ export function createFootprint(landmarks, isNearMetro, getElevation) {
   const mark = (x, z) => cells.add(Math.round(x / CELL) * 100003 + Math.round(z / CELL));
   landmarks.updateMatrixWorld(true);
   landmarks.traverse((mesh) => {
-    if (!mesh.isMesh || mesh.isInstancedMesh) return;
+    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.userData.isGround) return;
     const { position } = mesh.geometry.attributes;
     const { index } = mesh.geometry;
     const count = index ? index.count : position.count;

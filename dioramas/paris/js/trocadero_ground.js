@@ -83,6 +83,65 @@ export function pavedLevel(lx, lz) {
   return best;
 }
 
+/**
+ * Forecourt: the paving goes on from the terrace, round the fronts of the pavilions, to the square. It lies on the
+ * ground instead of on a level. The street side runs in under the pavement, which is higher.
+ */
+export const FORECOURT = [
+  [-29.6, -46], [-29.6, -60], [26, -60], [26, -46], [70, -46],
+  [70, -71.5], [66, -73.2], [61, -75.2], [56, -77.3], [51, -80], [47, -81.5], [41, -83.5], [33, -80.9], [-8, -81.2], [-20, -81.8],
+  [-48, -82.2], [-49, -80.8], [-50.5, -78.6], [-53.5, -75.4], [-57, -72.6], [-61, -70.2], [-66, -68.2], [-70, -66.9], [-70, -46],
+];
+export const FORECOURT_LIFT = 0.14;
+export function isTrocaderoForecourt(x, z) {
+  if (Math.abs(x - ORIGIN.x) > 120 || Math.abs(z - ORIGIN.z) > 120) return false;
+  return ringDistance(...toTrocadero(x, z), FORECOURT) === 0;
+}
+
+/** Everything the paving covers, as boxes. The forecourt only where a lawn can reach it. */
+const COVERED = [...PIECES, { x0: -70, x1: 70, z0: -62, z1: -46 }];
+
+/** The parts of a triangle (world points [x, y, z]) that the paving leaves uncovered, as triangles */
+export function outsidePaving(a, b, c) {
+  const local = [a, b, c].map(([x, y, z]) => { const [lx, lz] = toTrocadero(x, z); return [lx, y, lz]; });
+  const reach = (axis, end) => Math[end](...local.map((p) => p[axis]));
+  const near = (r) => reach(0, 'max') > r.x0 && reach(0, 'min') < r.x1 && reach(2, 'max') > r.z0 && reach(2, 'min') < r.z1;
+  if (!near(BOX) || !COVERED.some(near)) return [[a, b, c]];
+  /** Splits a convex outline at a line across one axis: [the part below it, the part above it] */
+  const split = (poly, axis, at) => {
+    const low = [], high = [];
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const [dp, dq] = [p[axis] - at, q[axis] - at];
+      if (dp <= 0) low.push(p);
+      if (dp >= 0) high.push(p);
+      if (dp * dq < 0) {
+        const m = p.map((v, k) => v + ((q[k] - v) * dp) / (dp - dq));
+        low.push(m);
+        high.push(m);
+      }
+    });
+    return [low, high];
+  };
+  let left = [local];
+  for (const r of COVERED) {
+    left = left.flatMap((poly) => {
+      const out = [];
+      let rest = poly;
+      for (const [axis, at, side] of [[0, r.x0, 0], [0, r.x1, 1], [2, r.z0, 0], [2, r.z1, 1]]) {
+        if (rest.length < 3) break;
+        const parts = split(rest, axis, at);
+        if (parts[side].length > 2) out.push(parts[side]);
+        rest = parts[1 - side];
+      }
+      // Untouched by this box: keep the outline whole
+      return rest.length < 3 ? [poly] : out;
+    });
+  }
+  const world = ([lx, y, lz]) => { const [x, z] = fromTrocadero(lx, lz); return [x, y, z]; };
+  return left.flatMap((poly) => poly.slice(2).map((p, i) => [poly[0], poly[i + 1], p].map(world)));
+}
+
 export function trocaderoSurface(x, z) {
   // Quick way out for the rest of the city
   if (Math.abs(x - ORIGIN.x - 24) > 170 || Math.abs(z - ORIGIN.z - 24) > 170) return null;
@@ -208,7 +267,7 @@ export function shapeTrocaderoGround(landHeights, { grid_x, grid_z, width_m, dep
       } else if (z >= 20 && z < 108) {
         const walk = mix(L.alley - 0.05, h, (z - 58) / 34);
         const middle = z < 48 ? L.foot - 1 : z < 68 ? L.court - 0.3 : L.fountain - 1;
-        h = mix(mix(middle, walk, (ax - 40) / 14), h, (ax - 78) / 20);
+        h = mix(mix(middle, walk, (ax - 47) / 11), h, (ax - 78) / 20);
       } else if (z >= 108) {
         const beside = mix(L.pool, h, (z - 205) / 30);
         h = mix(beside, h, (ax - 23) / 24);
