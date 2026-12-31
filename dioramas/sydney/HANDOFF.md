@@ -39,6 +39,10 @@
 - **Checked** in Chromium with software graphics: `qa_geometry.py` 0 failures; 10 simulated minutes of traffic (280 cars, 0 jumps); 12 minutes of train and ferry; Walk mode on four routes; 1,500 camera frames with labels; flicker at 63 views; themes, tour, jetpack and search at desktop and phone size; New Year's Eve and rain; home page, Paris and San Francisco open without errors. **Not checked:** Safari, a real phone, a real graphics card.
 - **Opening view now:** 472 draw calls and 962,495 triangles; lite 436 and 914,067.
 
+## Stacked buildings (31 December 2026)
+- **Fault:** the map often stacks several shapes in one place (the terraces of the hotel on Elizabeth Street are 15 shapes). `buildings.js` nudged the lower ones outward by up to 0.54 m, but the cap gave most of them the same nudge, so their walls shared a plane again and broke into patches.
+- **Now (`buildings.js`, Phase 2):** a shared wall is drawn once. The taller shape draws it, except when a tower of another look rises out of a wider building: that tower starts at the wider building's roof. Shapes wholly inside a taller one are left out, terraces of one building share one look, and roof units stay off courtyards and out of taller shapes. Don't bring back the nudge.
+
 ## Weak or Missing
 - **Lawns:** gray patches where the ground pokes through the grass, at Observatory Hill and by the Art Gallery. They were there before Part 2.
 - **Walk mode:** walkers pass through hand-built landmarks and wharf sheds, as before.
