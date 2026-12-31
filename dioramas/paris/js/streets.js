@@ -113,13 +113,13 @@ export function createSheet() {
 }
 
 /** Covers a mapped outline, in pieces small enough to follow the ground. */
-export function layPolygon(sheet, ring, holes, heightAt) {
+export function layPolygon(sheet, ring, holes, heightAt, longest = 24) {
   const flat = (pts) => pts.map(([x, z]) => new THREE.Vector2(x, z));
   const points = [ring, ...holes].flat();
   const lay = (a, b, c) => {
     const edges = [[a, b, c], [b, c, a], [c, a, b]].map(([p, q, r]) => ({ p, q, r, len: Math.hypot(p[0] - q[0], p[1] - q[1]) }));
     const { p, q, r, len } = edges.reduce((m, e) => (e.len > m.len ? e : m));
-    if (len > 24) {
+    if (len > longest) {
       const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       lay(p, mid, r);
       lay(mid, q, r);

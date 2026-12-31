@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { APPEARANCES } from '../config.js';
 import { isLite } from '../device.js';
-import { FIGURES, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero } from '../trocadero_ground.js';
+import { layPolygon } from '../streets.js';
+import { FIGURES, FORECOURT, FORECOURT_LIFT, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 import { getAshlarTexture, applyUplightShader } from './shared.js';
 
 const UV = 1 / 14; // one repeat of the stone texture in metres, before the texture's own repeat
@@ -29,6 +30,7 @@ function createPavingTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
+  tex.offset.x = 9.05 / 14; // the terrace gets the same width of slabs on its left and right
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -44,6 +46,14 @@ function createFaces() {
     const [ta, tb, tc, td] = [map(a, 0), map(b, u), map(c, u), map(d, 0)];
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
     uv.push(...ta, ...tb, ...tc, ...ta, ...tc, ...td);
+  };
+  /** Face that follows the ground, facing up */
+  const tri = (a, b, c) => {
+    const facesUp = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0;
+    for (const p of facesUp ? [a, b, c] : [a, c, b]) {
+      pos.push(...p);
+      uv.push(p[0] * UV, p[2] * UV);
+    }
   };
   /** Flat face over an outline, facing up (or down) */
   const cap = (ring, y, up = true) => {
@@ -82,7 +92,7 @@ function createFaces() {
     m.receiveShadow = true;
     return m;
   };
-  return { quad, cap, band, box, mesh };
+  return { quad, tri, cap, band, box, mesh };
 }
 
 /** The outline in the order that makes `band` face outwards: anticlockwise as seen from above */
@@ -116,7 +126,7 @@ function grow(ring, d) {
  * lead down on both sides of the terrace wall to the court and the Fontaine de Varsovie, towards the Pont d'Iéna.
  * Levels and stairs are in `trocadero_ground.js`, which also tells people and walk mode how high the paving is.
  */
-export function buildTrocadero() {
+export function buildTrocadero(getElevation) {
   const [ox, oz] = fromTrocadero(0, 0);
   const root = new THREE.Group();
   root.name = 'Landmark_Trocadero';
@@ -173,7 +183,7 @@ export function buildTrocadero() {
     opacity: 0.78,
   });
 
-  const pavingMat = new THREE.MeshStandardMaterial({ color: 0xd9d1c0, map: createPavingTexture(), roughness: 0.92, metalness: 0.02 });
+  const pavingMat = new THREE.MeshStandardMaterial({ color: 0xd9d1c0, map: createPavingTexture(), roughness: 0.92, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xc8bca6, map: ashlarTex, roughness: 0.9, metalness: 0.02, emissive: 0xffc878, emissiveIntensity: 0 });
 
@@ -181,6 +191,7 @@ export function buildTrocadero() {
   const trim = createFaces();
   const wall = createFaces(); // terrace walls, stairs and pool rims, which the floodlights leave alone
   const paving = createFaces();
+  const forecourt = createFaces();
   const glass = createFaces();
   const gold = createFaces();
   const water = createFaces();
@@ -219,6 +230,9 @@ export function buildTrocadero() {
       for (const x of [x0, x1]) parapet(x, z0, x, z1, yA, yB, base);
     }
   }
+
+  // The forecourt follows the ground from the terrace to the square
+  layPolygon(forecourt, FORECOURT, [], (x, z) => pavedLevel(x, z) ?? getElevation(...fromTrocadero(x, z)) + FORECOURT_LIFT, 12);
 
   /** A wall 0.5 m thick along a line, from `base` up to a level or sloping top */
   function parapet(xa, za, xb, zb, ya, yb, base) {
@@ -363,11 +377,15 @@ export function buildTrocadero() {
   const plumeMesh = new THREE.Mesh(mergeGeometries(plumes), sprayMat);
   plumeGroup.add(plumeMesh);
 
+  const forecourtMesh = forecourt.mesh(pavingMat, 'TrocaderoPavingForecourt');
+  forecourtMesh.castShadow = false;
+  forecourtMesh.userData.isGround = true; // people and trees may stand on it
   root.add(
     stone.mesh(stoneMat, 'TrocaderoStone'),
     trim.mesh(trimMat, 'TrocaderoTrim'),
     wall.mesh(wallMat, 'TrocaderoWalls'),
     paving.mesh(pavingMat, 'TrocaderoPaving'),
+    forecourtMesh,
     glass.mesh(glassMat, 'TrocaderoGlass'),
     gold.mesh(goldMat, 'TrocaderoGold'),
     water.mesh(waterMat, 'TrocaderoWater'),

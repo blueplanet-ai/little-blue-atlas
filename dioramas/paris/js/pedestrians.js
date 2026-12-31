@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WORLD_WIDTH, WORLD_DEPTH, getRoadWidth, latLonToXZ } from './config.js';
 import { createRoadIndex } from './spatial.js';
 import { createPeople } from './people.js';
-import { PALACE_RINGS, PIECES, fromTrocadero, isTrocaderoAxis, isTrocaderoDrop, trocaderoSurface } from './trocadero_ground.js';
+import { FORECOURT_LIFT, PALACE_RINGS, PIECES, fromTrocadero, isTrocaderoAxis, isTrocaderoDrop, isTrocaderoForecourt, trocaderoSurface } from './trocadero_ground.js';
 
 // More coats and scarves, in quieter colours, and berets
 const WARDROBE = {
@@ -231,7 +231,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
       const x = w.x1 + (w.x2 - w.x1) * w.t;
       const z = w.z1 + (w.z2 - w.z1) * w.t;
       // Pavements lie a little above the ground; the Trocadéro's paving is the ground
-      const y = trocaderoSurface(x, z) ?? Math.max(1.8, getElevation(x, z)) + (isTrocaderoAxis(x, z) ? 0.04 : 0.34);
+      const y = trocaderoSurface(x, z) ?? Math.max(1.8, getElevation(x, z)) + (isTrocaderoForecourt(x, z) ? FORECOURT_LIFT : isTrocaderoAxis(x, z) ? 0.04 : 0.34);
       const heading = Math.atan2((w.x2 - w.x1) * w.dir, (w.z2 - w.z1) * w.dir);
       people.place(i, x, y, z, heading, w.scale * 1.12);
     }

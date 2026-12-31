@@ -7,7 +7,7 @@ import { createSheet, layPolygon } from './streets.js';
 import { buildThemes } from './themes.js';
 import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 import { clipPolyToBox } from './ground.js';
-import { trocaderoSurface } from './trocadero_ground.js';
+import { outsidePaving, trocaderoSurface } from './trocadero_ground.js';
 
 // What gets wet or white in live weather: [mesh or material names, how much darker, how much it mirrors the sky, how white in snow]
 const SOAKS = [
@@ -243,7 +243,9 @@ void main() {
   const maxParkX = WORLD_WIDTH / 2 - 2.0;
   const maxParkZ = WORLD_DEPTH / 2 - 2.0;
   const lawns = createSheet();
-  // Lawns run on under the paving of the Trocadéro, whose edges are too sharp for their wide triangles
+  // Lawns stop at the paving of the Trocadéro: they are cut out below it, or they would come up through it. Their corners
+  // there still follow the ground, because the paving's edges are too sharp for their wide triangles.
+  const cutLawns = { tri: (a, b, c) => { for (const part of outsidePaving(a, b, c)) lawns.tri(...part); } };
   const lawnGround = (x, z) => (trocaderoSurface(x, z) === null ? getElevation(x, z) : getLandElevation(x, z));
   for (const park of parksData?.parks || []) {
     const rawPts = park.p;
@@ -252,7 +254,7 @@ void main() {
     if (pts.length < 3) continue;
     const middle = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]);
     if (getElevation(...middle) < 0.8) continue;
-    layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, lawnGround(x, z)) + 0.16);
+    layPolygon(cutLawns, pts, park.i || [], (x, z) => Math.max(1.8, lawnGround(x, z)) + 0.16);
   }
 
   const parkMat = new THREE.MeshStandardMaterial({
@@ -292,7 +294,7 @@ void main() {
     spots.push([tx, ty, tz, street]);
   }
   // Thin evenly over the whole city when there are more than the device should draw
-  const maxTrees = isLite ? 4400 : 11900;
+  const maxTrees = isLite ? 4385 : 11900;
   const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
   const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
   if (obstacleIndex) {
