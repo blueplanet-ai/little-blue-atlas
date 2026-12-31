@@ -121,6 +121,7 @@ export function buildTerrain(terrainData, context = {}) {
     known = next;
   }
   for (let i = 0; i < known.length; i++) if (!known[i]) landHeights[i] = MIN_QUAY;
+  gradeMotorways(landHeights, { grid_x, grid_z, width_m, depth_m });
 
   function sampleGrid(grid, x, z) {
     const u = (x + hw) / width_m;
@@ -717,6 +718,44 @@ diffuseColor.a = mix(0.85, 0.96, smoothstep(0.0, 0.35, wBathT));`
     updateWater,
     setFireworkGlow,
   };
+}
+
+// Ground levelled for the motorways: [x, z, height] along the middle, level for `half` metres, eased out over `ease`
+const EARTHWORKS = [
+  // Bradfield Highway between the bridge and the city. The elevation data dips and climbs 6 m across its lanes
+  { line: [[-553, -21, 38.0], [-583, 40, 38.0], [-608, 100, 37.9], [-621, 150, 37.3], [-631, 200, 36.1]], half: 28, ease: 14 },
+  // Under the northern approach the hill came up through the roadway
+  { line: [[2.5, -1347, 43.2], [-13, -1404, 41.8], [-27.8, -1454, 40.2], [-44, -1510, 39.2]], half: 26, ease: 16, onlyCut: true },
+];
+
+function gradeMotorways(heights, { grid_x, grid_z, width_m, depth_m }) {
+  for (const { line, half, ease, onlyCut } of EARTHWORKS) {
+    for (let iz = 0; iz < grid_z; iz++) {
+      const z = (iz / (grid_z - 1) - 0.5) * depth_m;
+      if (!line.some((p) => Math.abs(p[1] - z) < 120)) continue;
+      for (let ix = 0; ix < grid_x; ix++) {
+        const x = (ix / (grid_x - 1) - 0.5) * width_m;
+        let near = Infinity;
+        let level = 0;
+        for (let i = 1; i < line.length; i++) {
+          const [a, b] = [line[i - 1], line[i]];
+          const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+          const f = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+          const beyond = (i === 1 && f === 0) || (i === line.length - 1 && f === 1);
+          const d = Math.hypot(a[0] + dx * f - x, a[1] + dz * f - z);
+          // Past either end the level eases out at once
+          const along = beyond ? Math.abs((x - (f ? b[0] : a[0])) * dx + (z - (f ? b[1] : a[1])) * dz) / Math.hypot(dx, dz) : 0;
+          const reach = Math.max(d - half, along);
+          if (reach < near) { near = reach; level = a[2] + (b[2] - a[2]) * f; }
+        }
+        if (near >= ease) continue;
+        const i = iz * grid_x + ix;
+        if (onlyCut && heights[i] <= level) continue;
+        const t = Math.min(1, Math.max(0, 1 - near / ease));
+        heights[i] += (level - heights[i]) * t * t * (3 - 2 * t);
+      }
+    }
+  }
 }
 
 function createWaterMask(width_m, depth_m, waterPolys) {

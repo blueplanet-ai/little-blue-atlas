@@ -194,6 +194,7 @@ export function buildRailTracks(roadsData, getLandElevation, isWater) {
     // Skip Circular Quay station viaduct (handled precisely by circular_quay.js)
     const isCQStation = !isLight && rl.p.some(([x, z]) => x > -340 && x < 20 && z > 205 && z < 265);
     if (isCQStation) continue;
+    if (!isLight && rl.p.every(([x, z]) => x < -560 && x > -580 && z > -43 && z < -30)) continue; // past the Wynyard portal
 
     // Identify segments in the Harbour Bridge corridor so approaches connect seamlessly
     const isBridgeCorridor = !isLight && rl.p.some(([x, z]) => {

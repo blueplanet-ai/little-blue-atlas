@@ -7,7 +7,8 @@ import {
   bridgeLocalToWorld,
   worldToBridgeLocalXZ,
 } from './landmarks/harbour_bridge.js';
-import { SHARED_NORTH_MIN_LZ, SHARED_SOUTH_MAX_LZ } from './rail.js';
+import { isPyrmontBridge } from './decks.js';
+import { createAsphaltMaterial } from './streets.js';
 
 // Mapped north Bradfield Highway road centerline (from lz=-316 through Milsons Point to Warringah Freeway)
 const NORTH_ROAD_SPINE = [
@@ -79,17 +80,17 @@ export function bridgeApproachHeight(x, z, getLandElevation) {
     // For Cahill Expressway continuation further north than Warringah Fwy (-1535), blend down to ground
     if (z < -1530) {
       const f = THREE.MathUtils.clamp((-1530 - z) / 100, 0, 1);
-      return THREE.MathUtils.lerp(39.6, ground + 0.12, f);
+      return THREE.MathUtils.lerp(39.6, ground + 0.44, f);
     }
     const t = THREE.MathUtils.clamp(s / NORTH_TOTAL_S, 0, 1);
-    const yEnd = Math.max(39.2, getLandElevation(-53.0, -1535.5) + 0.12);
+    const yEnd = Math.max(39.2, getLandElevation(-53.0, -1535.5) + 0.44);
     const y = THREE.MathUtils.lerp(BRIDGE_DECK_Y, yEnd, t);
     return Math.max(y, ground + 0.18);
   }
   if (lz > BRIDGE_MAIN_HALF_LEN) {
     const southEndZ = 845.5;
     const t = THREE.MathUtils.clamp((lz - BRIDGE_MAIN_HALF_LEN) / (southEndZ - BRIDGE_MAIN_HALF_LEN), 0, 1);
-    const yEnd = Math.max(38.2, getLandElevation(-551.6, -21.7) + 0.12);
+    const yEnd = getLandElevation(-551.6, -21.7) + 0.44; // flush with the street surface
     const y = THREE.MathUtils.lerp(BRIDGE_DECK_Y, yEnd, t);
     return Math.max(y, ground + 0.18);
   }
@@ -192,181 +193,43 @@ function evalPolyline2D(pts, u) {
  * from the southern Bradfield/Cahill joins across the main span to Warringah Freeway & Cahill North.
  */
 export function getHarbourBridgeTrafficPaths(getLandElevation) {
-  const makePath = (pts2d, yFn = (x, z) => bridgeApproachHeight(x, z, getLandElevation)) => {
-    const smooth = sampleSmoothPolyline(pts2d, 22);
-    return smooth.map(([x, z]) => [x, yFn(x, z), z]);
-  };
-
-  // Main deck join points in world XZ at lz = -316 (north) and lz = +316 (south)
-  const lanePts = (laneLx, northTail, southTail) => {
-    const nEnd = bridgeLocalToWorld(laneLx, 0, -BRIDGE_MAIN_HALF_LEN);
-    const sEnd = bridgeLocalToWorld(laneLx, 0, BRIDGE_MAIN_HALF_LEN);
-    return [...southTail, [sEnd.x, sEnd.z], [nEnd.x, nEnd.z], ...northTail];
-  };
-
-  // Offset helper for curving north/south approaches, optionally tapering to 0 at mapped junction nodes
-  const offsetCurve = (pts, off, taperStart = false, taperEnd = false) => pts.map(([x, z], idx) => {
-    const a = pts[Math.max(0, idx - 1)];
-    const b = pts[Math.min(pts.length - 1, idx + 1)];
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const len = Math.hypot(dx, dz) || 1;
-    let factor = 1.0;
-    if (taperStart && idx < 2) factor = Math.min(factor, idx / 2);
-    if (taperEnd && idx >= pts.length - 2) factor = Math.min(factor, (pts.length - 1 - idx) / 2);
-    // Perpendicular pointing right/east when heading north (tz < 0): (-tz, +tx)
-    return [x + (-dz / len) * off * factor, z + (dx / len) * off * factor];
+  const across = (lx, from) => [from, -from].map((side) => {
+    const w = bridgeLocalToWorld(lx, 0, side * BRIDGE_MAIN_HALF_LEN);
+    return [w.x, w.z];
   });
+  const makePath = (pts) => sampleSmoothPolyline(pts, 14).map(([x, z]) => [x, bridgeApproachHeight(x, z, getLandElevation) + 0.06, z]);
 
-  const nbTail = [
-    [-55.8, -1096.0], // replaced below with exact curve
+  return [
+    // Four northbound lanes on the west side (lx = -12.0 to -0.6), south to north
+    {
+      lanes: 4,
+      pts: makePath([
+        [-561.0, -24.8], [-535.8, -77.4], [-484.4, -176.9], [-442.1, -258.1],
+        ...across(-6.3, 1),
+        [-4.4, -1123.2], [7.1, -1174.7], [11.5, -1223.8], [10.5, -1266.6], [6.9, -1301.4], [-1.4, -1346.2],
+        [-6.8, -1367.5], [-18.2, -1408.5], [-23.0, -1423.4], [-32.7, -1453.1], [-54.6, -1520.4], [-60.7, -1533.7],
+      ]),
+    },
+    // Three southbound Bradfield lanes (lx = 3.2 to 10.8), north to south
+    {
+      lanes: 3,
+      pts: makePath([
+        [-45.2, -1537.4], [-41.4, -1523.2], [-22.8, -1454.8], [-14.5, -1425.0], [6.3, -1347.6], [15.5, -1302.4],
+        [19.3, -1267.0], [20.0, -1220.7], [14.2, -1165.8], [3.9, -1118.2],
+        ...across(7.0, -1),
+        [-434.5, -254.0], [-476.3, -173.6], [-527.6, -74.0], [-551.6, -21.7],
+      ]),
+    },
+    // The easternmost lane (lx = 14.6) belongs to the Cahill Expressway
+    {
+      lanes: 1,
+      pts: makePath([
+        [-55.0, -1629.8], [-14.6, -1456.1], [-7.4, -1426.5], [14.2, -1349.4], [22.6, -1303.6], [23.5, -1220.0], [17.5, -1160.0], [7.5, -1110.0],
+        ...across(14.6, -1),
+        [-427.0, -250.0], [-467.9, -170.1], [-519.6, -69.7], [-542.3, -17.8],
+      ]),
+    },
   ];
-  void nbTail;
-
-  // Northbound mapped spine from lz=-316 to Warringah Fwy (-60.7, -1533.7)
-  const northNBBase = [
-    [-4.4, -1123.2],
-    [7.1, -1174.7],
-    [11.5, -1223.8],
-    [10.5, -1266.6],
-    [6.9, -1301.4],
-    [-1.4, -1346.2],
-    [-6.8, -1367.5],
-    [-18.2, -1408.5],
-    [-23.0, -1423.4],
-    [-32.7, -1453.1],
-    [-54.6, -1520.4],
-    [-60.7, -1533.7],
-  ];
-  // Southbound mapped spine from Warringah Fwy (-45.2, -1537.4) to lz=-316 (reversed order for NB helper, then reversed)
-  const northSBBase = [
-    [-45.2, -1537.4],
-    [-41.4, -1523.2],
-    [-22.8, -1454.8],
-    [-14.5, -1425.0],
-    [6.3, -1347.6],
-    [15.5, -1302.4],
-    [19.3, -1267.0],
-    [20.0, -1220.7],
-    [14.2, -1165.8],
-    [3.9, -1118.2],
-  ];
-  // Southbound Cahill Express lane (easternmost 2 lanes)
-  const northCahillSB = [
-    [-55.0, -1629.8],
-    [-14.6, -1456.1],
-    [-7.4, -1426.5],
-    [14.2, -1349.4],
-    [22.6, -1303.6],
-    [23.5, -1220.0],
-    [17.5, -1160.0],
-    [7.5, -1110.0],
-  ];
-
-  // South approach NB / SB tails
-  const southNBTail = [
-    [-561.0, -24.8],
-    [-535.8, -77.4],
-    [-484.4, -176.9],
-    [-442.1, -258.1],
-  ];
-  const southSBTail = [
-    [-434.5, -254.0],
-    [-476.3, -173.6],
-    [-527.6, -74.0],
-    [-551.6, -21.7],
-  ];
-  const southCahillSBTail = [
-    [-427.0, -250.0],
-    [-467.9, -170.1],
-    [-519.6, -69.7],
-    [-542.3, -17.8],
-  ];
-
-  // Four NB west lanes (lx = -12.0, -8.2, -4.4, -0.6): south -> north
-  const nbOffsets = [-5.7, -1.9, 1.9, 5.7];
-  const sbOffsets = [-3.8, 0.0, 3.8];
-
-  const paths = [];
-  [-12.0, -8.2, -4.4, -0.6].forEach((lx, i) => {
-    const off = nbOffsets[i];
-    const pts = lanePts(
-      lx,
-      offsetCurve(northNBBase, off, false, true),
-      offsetCurve(southNBTail, off, true, false)
-    );
-    paths.push({ dir: 'nb', laneIdx: i, pts: makePath(pts) });
-  });
-
-  // Three SB Bradfield lanes (lx = 3.2, 7.0, 10.8): north -> south
-  [3.2, 7.0, 10.8].forEach((lx, i) => {
-    const off = sbOffsets[i];
-    const nStart = bridgeLocalToWorld(lx, 0, -BRIDGE_MAIN_HALF_LEN);
-    const sStart = bridgeLocalToWorld(lx, 0, BRIDGE_MAIN_HALF_LEN);
-    const pts = [
-      ...offsetCurve(northSBBase, -off, true, false),
-      [nStart.x, nStart.z],
-      [sStart.x, sStart.z],
-      ...offsetCurve(southSBTail, -off, false, true),
-    ];
-    paths.push({ dir: 'sb', laneIdx: 4 + i, pts: makePath(pts) });
-  });
-
-  // Easternmost SB lane (lx = 14.6): Cahill Expressway north -> south
-  {
-    const nStart = bridgeLocalToWorld(14.6, 0, -BRIDGE_MAIN_HALF_LEN);
-    const sStart = bridgeLocalToWorld(14.6, 0, BRIDGE_MAIN_HALF_LEN);
-    const pts = [
-      ...northCahillSB,
-      [nStart.x, nStart.z],
-      [sStart.x, sStart.z],
-      ...southCahillSBTail,
-    ];
-    paths.push({ dir: 'sb', laneIdx: 7, pts: makePath(pts) });
-  }
-
-  return paths;
-}
-
-/**
- * Clip a road polyline against the Harbour Bridge main steel deck box (|lz| < 316, |lx| < 38)
- * WITHOUT discarding segments outside the bridge deck.
- */
-function clipPolylineOutsideMainBridge(pts) {
-  const segs = [];
-  for (let j = 0; j < pts.length - 1; j++) {
-    const [x1, z1] = pts[j];
-    const [x2, z2] = pts[j + 1];
-    const l1 = worldToBridgeLocalXZ(x1, z1);
-    const l2 = worldToBridgeLocalXZ(x2, z2);
-    const in1 = Math.abs(l1.lz) < BRIDGE_MAIN_HALF_LEN && Math.abs(l1.lx) < 38;
-    const in2 = Math.abs(l2.lz) < BRIDGE_MAIN_HALF_LEN && Math.abs(l2.lx) < 38;
-    if (in1 && in2) continue;
-    if (!in1 && !in2 && ((l1.lz > BRIDGE_MAIN_HALF_LEN && l2.lz < -BRIDGE_MAIN_HALF_LEN) || (l1.lz < -BRIDGE_MAIN_HALF_LEN && l2.lz > BRIDGE_MAIN_HALF_LEN))) {
-      // Split long spanning segment at both bridge portal ends
-      const fN = (-BRIDGE_MAIN_HALF_LEN - l1.lz) / (l2.lz - l1.lz);
-      const fS = (BRIDGE_MAIN_HALF_LEN - l1.lz) / (l2.lz - l1.lz);
-      const pN = [x1 + (x2 - x1) * fN, z1 + (z2 - z1) * fN];
-      const pS = [x1 + (x2 - x1) * fS, z1 + (z2 - z1) * fS];
-      if (l1.lz < l2.lz) {
-        segs.push([[x1, z1], pN], [pS, [x2, z2]]);
-      } else {
-        segs.push([[x1, z1], pS], [pN, [x2, z2]]);
-      }
-      continue;
-    }
-    if (in1 !== in2) {
-      const edgeLz = in1
-        ? (l2.lz < 0 ? -BRIDGE_MAIN_HALF_LEN : BRIDGE_MAIN_HALF_LEN)
-        : (l1.lz < 0 ? -BRIDGE_MAIN_HALF_LEN : BRIDGE_MAIN_HALF_LEN);
-      const f = Math.max(0, Math.min(1, (edgeLz - l1.lz) / ((l2.lz - l1.lz) || 1)));
-      const edgePt = [x1 + (x2 - x1) * f, z1 + (z2 - z1) * f];
-      if (in1) segs.push([edgePt, [x2, z2]]);
-      else segs.push([[x1, z1], edgePt]);
-      continue;
-    }
-    segs.push([[x1, z1], [x2, z2]]);
-  }
-  return segs;
 }
 
 /**
@@ -470,6 +333,28 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     }
   };
 
+  // Where the lane lines run between the edges of a carriageway: [at the bridge, at the far end]
+  const NORTHBOUND_LINES = [[0.265, 0.25], [0.51, 0.5], [0.755, 0.75]];
+  const SOUTHBOUND_LINES = [[0.19, 0.18], [0.38, 0.36], [0.57, 0.55]];
+  /** Broken lines, 3 m long and 9 m apart, between two edges given as [x, y, z] samples. */
+  const laneLines = (left, right, places) => {
+    const n = left.length - 1;
+    const sums = [0];
+    for (let i = 1; i <= n; i++) sums.push(sums[i - 1] + Math.hypot(left[i][0] + right[i][0] - left[i - 1][0] - right[i - 1][0], left[i][2] + right[i][2] - left[i - 1][2] - right[i - 1][2]) / 2);
+    const spot = (d, [near, far]) => {
+      let i = 1;
+      while (i < n && sums[i] < d) i++;
+      const f = THREE.MathUtils.clamp((d - sums[i - 1]) / (sums[i] - sums[i - 1] || 1), 0, 1);
+      const across = THREE.MathUtils.lerp(near, far, d / sums[n]);
+      return [0, 1, 2].map((c) => THREE.MathUtils.lerp(
+        THREE.MathUtils.lerp(left[i - 1][c], left[i][c], f), THREE.MathUtils.lerp(right[i - 1][c], right[i][c], f), across));
+    };
+    for (const place of places) for (let d = 3; d + 3 < sums[n]; d += 9) {
+      const [a, b] = [spot(d, place), spot(d + 3, place)];
+      pushBoxSeg(viaductStripePos, a[0], a[1] + 0.12, a[2], b[0], b[1] + 0.12, b[2], 0.11, 0.04);
+    }
+  };
+
   // 1) North shared road+rail viaduct (lz = -316 out to -626, where rail curves west toward North Sydney)
   // Exact edge polylines matching Harbour Bridge main deck join (rail west -22.5 -> Cahill east +22.5)
   const nWestStart = bridgeLocalToWorld(-22.5, 0, -BRIDGE_MAIN_HALF_LEN);
@@ -569,23 +454,10 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
         0.09, 0.05
       );
     }
-    // White dashed lane lines across NB and SB carriageways
-    if (i % 2 === 0) {
-      for (const frac of [0.25, 0.50, 0.75]) {
-        const a0x = THREE.MathUtils.lerp(nDiv[i][0], nCtr[i][0], frac);
-        const a0z = THREE.MathUtils.lerp(nDiv[i][2], nCtr[i][2], frac);
-        const a1x = THREE.MathUtils.lerp(nDiv[i + 1][0], nCtr[i + 1][0], frac);
-        const a1z = THREE.MathUtils.lerp(nDiv[i + 1][2], nCtr[i + 1][2], frac);
-        pushBoxSeg(viaductStripePos, a0x, nCtr[i][1] + 0.12, a0z, (a0x + a1x) * 0.5, (nCtr[i][1] + nCtr[i + 1][1]) * 0.5 + 0.12, (a0z + a1z) * 0.5, 0.08, 0.04);
-
-        const b0x = THREE.MathUtils.lerp(nCtr[i][0], nER[i][0], frac);
-        const b0z = THREE.MathUtils.lerp(nCtr[i][2], nER[i][2], frac);
-        const b1x = THREE.MathUtils.lerp(nCtr[i + 1][0], nER[i + 1][0], frac);
-        const b1z = THREE.MathUtils.lerp(nCtr[i + 1][2], nER[i + 1][2], frac);
-        pushBoxSeg(viaductStripePos, b0x, nCtr[i][1] + 0.12, b0z, (b0x + b1x) * 0.5, (nCtr[i][1] + nCtr[i + 1][1]) * 0.5 + 0.12, (b0z + b1z) * 0.5, 0.08, 0.04);
-      }
-    }
   }
+
+  laneLines(nDiv, nCtr, NORTHBOUND_LINES);
+  laneLines(nCtr, nER, SOUTHBOUND_LINES);
 
   // 2) North road continuation beyond lz = -626 out to Warringah Freeway & Cahill North
   // ONE unified Bradfield carriageway (ZERO interior walls between NB and SB!)
@@ -617,7 +489,7 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     const pw = evalPolyline2D(nContWest, u);
     const pc = evalPolyline2D(nContCtr, u);
     const pe = evalPolyline2D(nContEast, u);
-    const yEndGround = getLandElevation(-53.0, -1535.5) + 0.14;
+    const yEndGround = getLandElevation(-53.0, -1535.5) + 0.44;
     const y = i === nContSamples ? yEndGround : bridgeApproachHeight(pc[0], pc[1], getLandElevation);
     ncWL.push([pw[0], y, pw[1]]);
     ncCtr.push([pc[0], y, pc[1]]);
@@ -650,22 +522,10 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
         0.09, 0.05
       );
     }
-    if (i % 2 === 0) {
-      for (const frac of [0.33, 0.67]) {
-        const a0x = THREE.MathUtils.lerp(ncWL[i][0], ncCtr[i][0], frac);
-        const a0z = THREE.MathUtils.lerp(ncWL[i][2], ncCtr[i][2], frac);
-        const a1x = THREE.MathUtils.lerp(ncWL[i + 1][0], ncCtr[i + 1][0], frac);
-        const a1z = THREE.MathUtils.lerp(ncWL[i + 1][2], ncCtr[i + 1][2], frac);
-        pushBoxSeg(viaductStripePos, a0x, ncCtr[i][1] + 0.12, a0z, (a0x + a1x) * 0.5, (ncCtr[i][1] + ncCtr[i + 1][1]) * 0.5 + 0.12, (a0z + a1z) * 0.5, 0.08, 0.04);
-
-        const b0x = THREE.MathUtils.lerp(ncCtr[i][0], ncER[i][0], frac);
-        const b0z = THREE.MathUtils.lerp(ncCtr[i][2], ncER[i][2], frac);
-        const b1x = THREE.MathUtils.lerp(ncCtr[i + 1][0], ncER[i + 1][0], frac);
-        const b1z = THREE.MathUtils.lerp(ncCtr[i + 1][2], ncER[i + 1][2], frac);
-        pushBoxSeg(viaductStripePos, b0x, ncCtr[i][1] + 0.12, b0z, (b0x + b1x) * 0.5, (ncCtr[i][1] + ncCtr[i + 1][1]) * 0.5 + 0.12, (b0z + b1z) * 0.5, 0.08, 0.04);
-      }
-    }
   }
+
+  laneLines(ncWL, ncCtr, NORTHBOUND_LINES);
+  laneLines(ncCtr, ncER, [[0.3, 0.3], [0.6, 0.6]]);
 
   // Clean Cahill North branch splitting off east (no parapet crossing Bradfield carriageway!)
   const cahillBranch = sampleSmoothPolyline([[-2.0, -1426.0], [-9.2, -1457.0], CAHILL_NORTH_JOIN[1]], 20);
@@ -675,7 +535,7 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     const [x2, z2] = cahillBranch[i + 1];
     const y1 = bridgeApproachHeight(x1, z1, getLandElevation);
     const y2 = i === cahillBranch.length - 2
-      ? getLandElevation(x2, z2) + 0.14
+      ? getLandElevation(x2, z2) + 0.44
       : bridgeApproachHeight(x2, z2, getLandElevation);
     pushBoxSeg(viaductAsphaltPos, x1, y1 + 0.05, z1, x2, y2 + 0.05, z2, cahillHalfW, 0.15);
     pushBoxSeg(viaductBodyPos, x1, y1 - 0.10, z1, x2, y2 - 0.10, z2, cahillHalfW + 0.65, THREE.MathUtils.lerp(1.6, 0.8, i / cahillBranch.length));
@@ -769,22 +629,10 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
         0.09, 0.05
       );
     }
-    if (i % 2 === 0) {
-      for (const frac of [0.25, 0.50, 0.75]) {
-        const a0x = THREE.MathUtils.lerp(sDiv[i][0], sCtr[i][0], frac);
-        const a0z = THREE.MathUtils.lerp(sDiv[i][2], sCtr[i][2], frac);
-        const a1x = THREE.MathUtils.lerp(sDiv[i + 1][0], sCtr[i + 1][0], frac);
-        const a1z = THREE.MathUtils.lerp(sDiv[i + 1][2], sCtr[i + 1][2], frac);
-        pushBoxSeg(viaductStripePos, a0x, sCtr[i][1] + 0.12, a0z, (a0x + a1x) * 0.5, (sCtr[i][1] + sCtr[i + 1][1]) * 0.5 + 0.12, (a0z + a1z) * 0.5, 0.08, 0.04);
-
-        const b0x = THREE.MathUtils.lerp(sCtr[i][0], sER[i][0], frac);
-        const b0z = THREE.MathUtils.lerp(sCtr[i][2], sER[i][2], frac);
-        const b1x = THREE.MathUtils.lerp(sCtr[i + 1][0], sER[i + 1][0], frac);
-        const b1z = THREE.MathUtils.lerp(sCtr[i + 1][2], sER[i + 1][2], frac);
-        pushBoxSeg(viaductStripePos, b0x, sCtr[i][1] + 0.12, b0z, (b0x + b1x) * 0.5, (sCtr[i][1] + sCtr[i + 1][1]) * 0.5 + 0.12, (b0z + b1z) * 0.5, 0.08, 0.04);
-      }
-    }
   }
+
+  laneLines(sDiv, sCtr, NORTHBOUND_LINES);
+  laneLines(sCtr, sER, SOUTHBOUND_LINES);
 
   // Push viaduct geometry meshes
   const addGeoMesh = (arr, color, roughness, name, cast = false) => {
@@ -799,7 +647,18 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     group.add(m);
   };
   addGeoMesh(viaductBodyPos, 0x9c988f, 0.88, 'HarbourBridgeApproachViaduct', true);
-  addGeoMesh(viaductAsphaltPos, 0x3b4046, 0.88, 'HarbourBridgeApproachAsphalt', false);
+  {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(viaductAsphaltPos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(viaductAsphaltPos.filter((_, i) => i % 3 !== 1).map((v) => v / 9), 2));
+    g.computeVertexNormals();
+    const material = createAsphaltMaterial();
+    material.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(g, material);
+    m.receiveShadow = true;
+    m.name = 'HarbourBridgeApproachAsphalt';
+    group.add(m);
+  }
   addGeoMesh(viaductWallPos, 0xb8b2a6, 0.84, 'HarbourBridgeApproachWalls', true);
   if (viaductStripePos.length) {
     const sg = new THREE.BufferGeometry();
@@ -827,7 +686,7 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     group.add(inst);
   }
 
-  // --- NON-LANDMARK ROAD BRIDGES (Pyrmont Bridge & ramps, clipping only inside Harbour Bridge main deck) ---
+  // --- PYRMONT BRIDGE ---
   const deckPos = [];
   const railPos = [];
   const pierColPos = [];
@@ -837,56 +696,21 @@ export function buildBridgesAndPiers(roadsData, getLandElevation, isWater) {
     const r = roads[i];
     if (!r.b || !r.p || r.p.length < 2) continue;
 
-    const nameLow = (r.n || '').toLowerCase();
-    const isPyrmont = nameLow.includes('pyrmont bridge');
-    const isCQViaduct = r.p.some(([x, z]) => x > -390 && x < 50 && z > 190 && z < 285);
-    if (isCQViaduct) continue;
-
-    // Skip Harbour Bridge approach motorways that are drawn by the unified viaduct above
-    const isHarbourApproachMotorway = r.t === 1 && (nameLow.includes('bradfield') || nameLow.includes('cahill')) &&
-      r.p.some(([x, z]) => {
-        const l = worldToBridgeLocalXZ(x, z);
-        return Math.abs(l.lx) < 300 && l.lz > -820 && l.lz < 860;
-      });
-    if (isHarbourApproachMotorway) continue;
-
-    // Skip Harbour Bridge deck footways/cycleways/unnamed steps inside bridge corridor
-    if (!isPyrmont && r.t >= 4 && (nameLow.includes('cahill walk') || nameLow.includes('harbour bridge cycleway') ||
-      r.p.some(([x, z]) => { const l = worldToBridgeLocalXZ(x, z); return Math.abs(l.lx) < 32 && Math.abs(l.lz) < 340; }))) {
-      continue;
-    }
-
-    // Skip unnamed Circular Quay wharf boarding gangways sticking through Wharves 2–6 barrel canopies
-    if (!isPyrmont && r.t >= 4 && r.p.some(([x, z]) => x > -256 && x < -24 && z > 115 && z < 200)) {
-      continue;
-    }
-
-    // Skip unnamed Luna Park waterfront boardwalk/gangways hoisted to 9.15 m across the gateway
-    if (!isPyrmont && r.t >= 4 && r.p.some(([x, z]) => x > -310 && x < -180 && z > -1410 && z < -1125)) {
-      continue;
-    }
-
+    if (!isPyrmontBridge(r)) continue; // the other raised roads are in decks.js
     const halfW = getRoadWidth(r) * 0.5;
-    const deckElevOffset = isPyrmont ? 7.5 : 8.5;
+    const deckY = WATER_LEVEL + 9.0;
 
-    const segs = clipPolylineOutsideMainBridge(r.p);
-    for (let s = 0; s < segs.length; s++) {
-      const [[x1, z1], [x2, z2]] = segs[s];
-      const lMid = worldToBridgeLocalXZ((x1 + x2) * 0.5, (z1 + z2) * 0.5);
-      // Do not emit stray bridge slabs inside the shared road+rail viaduct footprint
-      if (!isPyrmont && Math.abs(lMid.lx) < 35 && lMid.lz >= SHARED_NORTH_MIN_LZ && lMid.lz <= SHARED_SOUTH_MAX_LZ) continue;
-
-      const sy1 = isPyrmont ? WATER_LEVEL + 9.0 : Math.max(WATER_LEVEL + deckElevOffset, getLandElevation(x1, z1) + 0.35);
-      const sy2 = isPyrmont ? WATER_LEVEL + 9.0 : Math.max(WATER_LEVEL + deckElevOffset, getLandElevation(x2, z2) + 0.35);
-      pushBoxSeg(deckPos, x1, sy1, z1, x2, sy2, z2, halfW + 0.5, 1.4);
+    for (let s = 1; s < r.p.length; s++) {
+      const [[x1, z1], [x2, z2]] = [r.p[s - 1], r.p[s]];
+      pushBoxSeg(deckPos, x1, deckY, z1, x2, deckY, z2, halfW + 0.5, 1.4);
 
       const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      pushBoxSeg(railPos, x1 + nx * (halfW + 0.35), sy1 + 0.9, z1 + nz * (halfW + 0.35), x2 + nx * (halfW + 0.35), sy2 + 0.9, z2 + nz * (halfW + 0.35), 0.25, 0.9);
-      pushBoxSeg(railPos, x1 - nx * (halfW + 0.35), sy1 + 0.9, z1 - nz * (halfW + 0.35), x2 - nx * (halfW + 0.35), sy2 + 0.9, z2 - nz * (halfW + 0.35), 0.25, 0.9);
+      pushBoxSeg(railPos, x1 + nx * (halfW + 0.35), deckY + 0.9, z1 + nz * (halfW + 0.35), x2 + nx * (halfW + 0.35), deckY + 0.9, z2 + nz * (halfW + 0.35), 0.25, 0.9);
+      pushBoxSeg(railPos, x1 - nx * (halfW + 0.35), deckY + 0.9, z1 - nz * (halfW + 0.35), x2 - nx * (halfW + 0.35), deckY + 0.9, z2 - nz * (halfW + 0.35), 0.25, 0.9);
 
-      if (s === Math.floor(segs.length / 2) && (isWater(x1, z1) || len > 35)) {
-        pierColPos.push(x1, sy1 - 1.2, z1);
+      if (s === Math.floor(r.p.length / 2) && (isWater(x1, z1) || len > 35)) {
+        pierColPos.push(x1, deckY - 1.2, z1);
       }
     }
   }
