@@ -1,5 +1,10 @@
 # Paris Diorama — Handoff
 
+## Midday contrast (Claude, 2026-12-31)
+- At midday flat ground came out as pale as the stone on it. `js/midday.js` darkens the ground, lawns and trees (and shades the Palais de Chaillot and its roofs) only while the sun is high: none before 9:20 or after 15:40, and none under lying snow or the Christmas theme. Morning, evening and night are unchanged.
+- The values are in `MIDDAY`. The ground map's colours change through `ground.setMidday()`, meshes by name through their material colour, and green leaves in a shader, so blossom and autumn colours stay bright.
+- A new ground, pavement or tree mesh needs its name in `midday.js`, or it stays pale at midday.
+
 ## Trocadéro: real layout (Claude, 2026-12-30)
 - `js/trocadero_ground.js` is the single source of the ground here. `PIECES` lists every paved level and stair in the landmark's own metres (x along the palace, z towards the Seine); `LEVELS` holds the heights. The model, `getElevation()`, people and Walk mode all read it. Change a height there, never in the model alone. `getLandElevation()` is still the bare grid.
 - Heights come from the step counts on the map (53 steps on each side of the terrace, at 16 cm). They are not confirmed with photos. The fountain level, the pool level and the stair from the court to the fountains are estimates.
