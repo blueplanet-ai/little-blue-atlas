@@ -5,6 +5,7 @@ import { createLightning, createPrecipitation, createWetGround } from './weather
 import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
 import { buildThemes } from './themes.js';
+import { createMiddayContrast, middayAmount } from './midday.js';
 import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 import { clipPolyToBox } from './ground.js';
 import { outsidePaving, trocaderoSurface } from './trocadero_ground.js';
@@ -547,6 +548,7 @@ void main() {
   });
   group.add(themes.group);
   const wetGround = createWetGround(scene, SOAKS);
+  const middayContrast = createMiddayContrast(scene, ground);
 
   let currentAppearance = 'normal';
   let liveWeather = null; // from readWeather() in weather.js
@@ -735,6 +737,9 @@ void main() {
     const rainHeard = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
     Object.assign(soundCues, { theme: currentAppearance, night: nightFactor, rain: rainHeard, fog: liveWeather?.fog ?? 0, wind: windFactor });
     wetGround.update(look, tmpHorizon, elapsed);
+    // Lying snow, hail and ice stay white, and so does the Christmas snow
+    const white = activeTheme.snowIntensity && !liveWeather ? 1 : Math.max(look.snow, look.hail, look.ice);
+    middayContrast.update(middayAmount(sunElev) * (1 - white));
 
     // Christmas has its own snow. Live weather shows only what really falls
     const effSnow = liveWeather ? 0 : activeTheme.snowIntensity || 0;

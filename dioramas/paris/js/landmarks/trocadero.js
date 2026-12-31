@@ -151,6 +151,9 @@ export function buildTrocadero(getElevation) {
     emissive: new THREE.Color(0xffc878),
     emissiveIntensity: 0.0,
   });
+  // The flat roofs: like the cornices, but midday.js turns them grey-brown so the building reads apart from the terraces
+  const roofMat = trimMat.clone();
+  const roofUplight = applyUplightShader(roofMat, { height: 28, span: 380, baseBoost: 0.85, topKeep: 0.18, roofDamp: 0.92 });
   const stoneUplight = applyUplightShader(stoneMat, { height: 28, span: 380, baseBoost: 1.05, topKeep: 0.25, roofDamp: 0.90 });
   const trimUplight = applyUplightShader(trimMat, { height: 28, span: 380, baseBoost: 0.85, topKeep: 0.18, roofDamp: 0.92 });
   const glassMat = new THREE.MeshStandardMaterial({
@@ -187,6 +190,7 @@ export function buildTrocadero(getElevation) {
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xc8bca6, map: ashlarTex, roughness: 0.9, metalness: 0.02, emissive: 0xffc878, emissiveIntensity: 0 });
 
+  const roof = createFaces();
   const stone = createFaces();
   const trim = createFaces();
   const wall = createFaces(); // terrace walls, stairs and pool rims, which the floodlights leave alone
@@ -276,7 +280,7 @@ export function buildTrocadero(getElevation) {
     const wide = grow(ring, 0.7);
     trim.band(wide, top - 1.5, top + 0.9);
     trim.band(ring, top - 1.5, top - 1.5, wide);
-    trim.cap(wide, top + 0.9);
+    roof.cap(wide, top + 0.9);
     ring.forEach(([ax, az], i) => {
       const [bx, bz] = ring[(i + 1) % ring.length];
       const len = Math.hypot(bx - ax, bz - az);
@@ -377,10 +381,11 @@ export function buildTrocadero(getElevation) {
   const plumeMesh = new THREE.Mesh(mergeGeometries(plumes), sprayMat);
   plumeGroup.add(plumeMesh);
 
-  const forecourtMesh = forecourt.mesh(pavingMat, 'TrocaderoPavingForecourt');
+  const forecourtMesh = forecourt.mesh(pavingMat.clone(), 'TrocaderoPavingForecourt'); // its own, so midday can shade it like the streets
   forecourtMesh.castShadow = false;
   forecourtMesh.userData.isGround = true; // people and trees may stand on it
   root.add(
+    roof.mesh(roofMat, 'LandmarkRoofTrocadero'),
     stone.mesh(stoneMat, 'TrocaderoStone'),
     trim.mesh(trimMat, 'TrocaderoTrim'),
     wall.mesh(wallMat, 'TrocaderoWalls'),
@@ -399,9 +404,11 @@ export function buildTrocadero(getElevation) {
     gain = cfg.uplightGain ?? 1.0;
     stoneMat.emissive.setHex(cfg.uplightHex);
     trimMat.emissive.setHex(cfg.uplightHex);
+    roofMat.emissive.setHex(cfg.uplightHex);
     const mode = id === 'christmas' ? 1 : 0;
     stoneUplight.uUplightMode.value = mode;
     trimUplight.uUplightMode.value = mode;
+    roofUplight.uUplightMode.value = mode;
     if (id === 'spring') sprayMat.emissive.setHex(0xffc6d6);
     else if (id === 'bastille') sprayMat.emissive.setHex(0x8ec2ff);
     else if (id === 'christmas') sprayMat.emissive.setHex(0x9ce0ff);
@@ -412,8 +419,10 @@ export function buildTrocadero(getElevation) {
     const g = Math.pow(nightFactor, 1.25) * gain;
     stoneUplight.uUplightTime.value = elapsed;
     trimUplight.uUplightTime.value = elapsed;
+    roofUplight.uUplightTime.value = elapsed;
     stoneMat.emissiveIntensity = g * 0.30;
     trimMat.emissiveIntensity = g * 0.24;
+    roofMat.emissiveIntensity = g * 0.24;
     wallMat.emissiveIntensity = g * 0.07;
     glassMat.emissiveIntensity = g * 0.98;
     goldMat.emissiveIntensity = g * 0.95;

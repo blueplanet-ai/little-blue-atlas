@@ -596,8 +596,26 @@ if (vGW.y > uWaterLevel) {
     m.needsUpdate = true;
   }
 
+  // The daytime colours, which setMidday() darkens while the sun is high
+  const day = {};
+  for (const key of ['uSlabColor', 'uDefaultGround', 'uParkColor', 'uGravelColor']) day[key] = uniforms[key].value.clone();
+  const tint = new THREE.Color();
+  let midday = 0;
+  let shades = null;
+
+  function setMidday(amount, colours) {
+    midday = amount;
+    shades = colours;
+    for (const [key, shade] of [['uSlabColor', 'ground'], ['uDefaultGround', 'ground'], ['uParkColor', 'green'], ['uGravelColor', 'path']]) {
+      tint.setRGB(...colours[shade]).multiply(day[key]);
+      uniforms[key].value.lerpColors(day[key], tint, midday);
+    }
+  }
+
   function setParkColor(hex) {
-    uniforms.uParkColor.value.setHex(hex);
+    day.uParkColor.setHex(hex);
+    uniforms.uParkColor.value.copy(day.uParkColor);
+    if (shades) setMidday(midday, shades);
   }
 
   const paintMs = performance.now() - t0;
@@ -607,6 +625,7 @@ if (vGW.y > uWaterLevel) {
     at,
     patchMaterial,
     setParkColor,
+    setMidday,
     paintMs,
   };
 }
