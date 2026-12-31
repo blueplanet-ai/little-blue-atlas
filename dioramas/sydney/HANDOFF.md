@@ -62,3 +62,9 @@
 - **Desktop, opening view (`?quality=high`):** `430 → 461` draw calls (`<= 900`), `816,748 → 881,071` triangles (`<= 2,500,000`); `427` geometries, `49` textures.
 - **Lite, opening view (`?quality=lite`):** `394 → 426` draw calls (`<= 900`), `782,068 → 839,879` triangles (`<= 1,800,000`); `392` geometries, `49` textures.
 - **Compressed download (excl. Three.js CDN & fonts):** `0.53 → 0.55 MB` gzipped (`2.01 MB` raw; limit `4 MB`).
+
+## Landmark views and labels (2026-12-30)
+
+- Barangaroo and Sydney Tower stand further back and aim higher, so the whole tower and its label are on screen. A landmark's label sits at `labelHeight`, so check that point fits below the top menus when changing `aimHeight` or `camOffset`.
+- The chosen landmark's label is placed first, so neighbours make way for it (St Mary's lost its own label on an upright phone before).
+- Checked in headless Chromium (software graphics) at 1667×975, 1440×900, 1280×650, 390×844 and 375×667. Not checked: Safari, a real phone.

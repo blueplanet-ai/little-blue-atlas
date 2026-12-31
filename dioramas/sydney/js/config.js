@@ -155,8 +155,8 @@ export const LANDMARKS = [
     lat: -33.86213,
     lon: 151.20109,
     labelHeight: 278,
-    aimHeight: 95,
-    camOffset: [-260, 195, -240],
+    aimHeight: 166,
+    camOffset: [-405, 300, -370],
     desc: 'Former container wharf reshaped into the terraced Hawkesbury sandstone headland of Barangaroo Reserve and the 271 m twisting three-petal Crown Sydney tower designed by Wilkinson Eyre (2020).',
   },
   {
@@ -166,8 +166,8 @@ export const LANDMARKS = [
     lat: -33.87049,
     lon: 151.20895,
     labelHeight: 318,
-    aimHeight: 170,
-    camOffset: [290, 210, -290],
+    aimHeight: 188,
+    camOffset: [455, 315, -455],
     desc: 'Opened in 1981, Sydney’s tallest structure climbs 309 m to its spire tip. A golden faceted observation turret (250–268 m) is stabilised by 56 criss-crossing hyperboloid steel cables.',
   },
   {
