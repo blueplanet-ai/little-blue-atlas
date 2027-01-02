@@ -266,7 +266,9 @@ void main() {
 
   // 3. Street and park trees mapped in OpenStreetMap, kept off roads, buildings, landmarks and the Métro
   const eiffelPt = latLonToXZ(48.85837, 2.29448);
-  const spots = [];
+  const isPalaceTree = (x, z) => x >= -660 && x <= -100 && z >= -670 && z <= -185;
+  const palaceSpots = [];
+  const otherSpots = [];
   const taken = new Set();
   for (const [mx, mz] of parksData?.trees || []) {
     if (Math.abs(mx) > maxParkX - 4 || Math.abs(mz) > maxParkZ - 4) continue;
@@ -275,7 +277,9 @@ void main() {
     const spot = roadIndex ? roadIndex.moveToKerb(...beside, 2.2) : beside;
     if (!spot) continue;
     const [tx, tz] = spot;
-    const key = `${Math.round(tx / 5)},${Math.round(tz / 5)}`;
+    const nearPalaces = isPalaceTree(tx, tz);
+    const cell = nearPalaces ? 3 : 5;
+    const key = `${nearPalaces ? 'p' : 'o'}:${Math.round(tx / cell)},${Math.round(tz / cell)}`;
     if (taken.has(key)) continue;
     const ty = getElevation(tx, tz);
     if (ty < 1.6) continue;
@@ -285,12 +289,15 @@ void main() {
     if (places && places.replacesTree(tx, tz)) continue;
     taken.add(key);
     const street = Boolean(roadIndex && roadIndex.isOnRoadAsphalt(tx, tz, 9));
-    spots.push([tx, ty, tz, street]);
+    (nearPalaces ? palaceSpots : otherSpots).push([tx, ty, tz, street, nearPalaces]);
   }
-  // Thin evenly over the whole city when there are more than the device should draw
+  // Keep every tree around Grand & Petit Palais, and thin the rest evenly to stay within maxTrees
   const maxTrees = isLite ? 4500 : 11900;
-  const keep = Math.min(1, maxTrees / Math.max(1, spots.length));
-  const treeCoords = spots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep));
+  const otherBudget = Math.max(0, maxTrees - palaceSpots.length);
+  const keep = Math.min(1, otherBudget / Math.max(1, otherSpots.length));
+  const treeCoords = palaceSpots.concat(
+    otherSpots.filter((_, i) => Math.floor((i + 1) * keep) > Math.floor(i * keep))
+  );
   if (obstacleIndex) {
     for (let i = 0; i < treeCoords.length; i++) obstacleIndex.addCircle(treeCoords[i][0], treeCoords[i][2], 1.8);
   }
@@ -332,9 +339,11 @@ void main() {
   const dummy = new THREE.Object3D();
   const treeSpecies = [];
   for (let i = 0; i < treeCount; i++) {
-    const [tx, ty, tz, street] = treeCoords[i];
+    const [tx, ty, tz, street, nearPalaces] = treeCoords[i];
     const vary = ((i * 37) % 11) / 10;
-    const sc = street ? 0.84 + vary * 0.12 : 0.72 + vary * 0.55; // avenue rows are clipped to one size
+    const sc = nearPalaces
+      ? 1.32 + vary * 0.24 // mature chestnut/plane trees around Grand & Petit Palais with nearly touching crowns
+      : (street ? 0.84 + vary * 0.12 : 0.72 + vary * 0.55); // avenue rows are clipped to one size
     const rot = (i * 2.1) % (Math.PI * 2);
 
     dummy.position.set(tx, ty - 0.2, tz);

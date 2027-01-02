@@ -6,6 +6,7 @@ import { joinStreets } from './junctions.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
+import { PALACE_STATUES } from './landmarks/palais_surroundings.js';
 import { buildStreetDetails } from './street_details.js';
 import { buildRoadsAndTransit } from './roads_transit.js';
 import { buildPedestrians } from './pedestrians.js';
@@ -206,6 +207,7 @@ async function boot() {
     for (const a of groundData.areas) {
       if (a.k === 'play') obstacleIndex.addPolygon(a, 0.5);
     }
+    for (const st of PALACE_STATUES) obstacleIndex.addCircle(st.x, st.z, 2.8);
 
     const tSolid = performance.now();
     const solidIndex = createSolidIndex([landmarks.group], terrain.getElevation);
