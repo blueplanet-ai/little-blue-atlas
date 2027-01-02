@@ -11,7 +11,7 @@ const LANDMARK_GROUND = [
   { lat: 48.85994, lon: 2.32673, rot: -24.1, x: [-98, 86], z: [-34, 46], level: 9, fade: 60 }, // Musée d'Orsay
   { lat: 48.87196, lon: 2.33172, rot: 15, x: [-52, 52], z: [-86, 74], level: 21, fade: 35 }, // Palais Garnier
   { lat: 48.85502, lon: 2.31251, rot: -4.5, x: [-138, 138], z: [-238, 36], level: 9.5, fade: 60 }, // Les Invalides
-  { lat: 48.86618, lon: 2.31255, rot: -4.5, x: [-142, 226], z: [-121, 124], level: 10, fade: 35 }, // Grand Palais & Petit Palais
+  { lat: 48.86618, lon: 2.31255, rot: -4.5, x: [-160, 226], z: [-125, 125], level: 10, fade: 35 }, // Grand Palais & Petit Palais
   { lat: 48.86102, lon: 2.33585, rot: -18.8, x: [-386, 300], z: [-176, 146], level: 11, fade: 60 }, // The Louvre
   { lat: 48.85298, lon: 2.35003, rot: -26.2, x: [-70, 70], z: [-30, 48], level: 9, fade: 35 }, // Notre-Dame
 ];

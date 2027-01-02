@@ -2,16 +2,14 @@ import * as THREE from 'three';
 import { mergeStatic } from '../batch.js';
 import { APPEARANCES, latLonToXZ } from '../config.js';
 import { getAshlarTexture, getScaledPalaceFacadeTextures, applyBoxBayUVs, applyUplightShader, addFoundation } from './shared.js';
+import { addGrandPalais } from './grand_palais.js';
 
 /**
  * Landmark 6: Grand Palais & Petit Palais (1900 Exposition Universelle)
- * - Grand Palais: 240 m × 110 m Beaux-Arts stone colonnade enclosing a 200 m × 45 m high
- *   iron-and-glass barrel-vaulted nave with central ribbed crossing dome, Réséda-green Art Nouveau
- *   steelwork, sculpted Récipon bronze quadrigas, western Palais de la Découverte, and
- *   Christmas "Le Grand Palais des Glaces" festive icy-blue/violet/gold glass vault glow.
- * - Petit Palais (Charles Girault): 130 m × 93 m Beaux-Arts palace facing Grand Palais across
- *   Avenue Winston-Churchill, with monumental arched entrance portal, grand staircase, copper dome,
- *   pitched slate mansards, and semicircular peristyle garden courtyard.
+ * - Grand Palais (grand_palais.js): mapped outline, paired Ionic colonnade, triple-arched portico,
+ *   mitered iron-and-glass barrel vaults with stepped 50 m central dome, Récipon quadrigas, and
+ *   angled Avenue Franklin D. Roosevelt rear wing (Palais de la Découverte).
+ * - Petit Palais (Charles Girault): Beaux-Arts palace facing Grand Palais across Avenue Winston-Churchill.
  */
 export function buildGrandPetitPalais(getElevation) {
   const gpPos = latLonToXZ(48.86618, 2.31255); // Grand Palais nave center (-454, -409)
@@ -43,16 +41,6 @@ export function buildGrandPetitPalais(getElevation) {
     emissiveIntensity: 0.0,
     roughness: 0.82,
     metalness: 0.04,
-  });
-  const glassVaultMat = new THREE.MeshStandardMaterial({
-    color: 0x8cc0d4,
-    emissive: new THREE.Color(0xffca7a),
-    emissiveIntensity: 0.0,
-    roughness: 0.14,
-    metalness: 0.28,
-    transparent: true,
-    opacity: 0.44,
-    side: THREE.DoubleSide,
   });
   const naveFloorMat = new THREE.MeshStandardMaterial({
     color: 0x2a3138,
@@ -106,6 +94,19 @@ export function buildGrandPetitPalais(getElevation) {
     metalness: 0.32,
   });
 
+  // =========================================================================
+  // 1. GRAND PALAIS (exact mapped outline, mitered glass roof & rear wing)
+  // =========================================================================
+  const { galleryMat, glassVaultMat } = addGrandPalais(root, {
+    stoneMat,
+    slateMat,
+    bronzeMat,
+    goldMat,
+    recessMat,
+    ironGreenMat,
+    naveFloorMat,
+  });
+
   const addFacadeWing = (w, h, d, x, y, z, bayW = 5.2, turn = 0) => {
     const geo = applyBoxBayUVs(new THREE.BoxGeometry(w, h, d), w, d, bayW);
     const mesh = new THREE.Mesh(geo, facadeMat);
@@ -135,138 +136,6 @@ export function buildGrandPetitPalais(getElevation) {
     root.add(m);
     return m;
   };
-
-  // Sculpted Récipon bronze quadriga (chariot + 4 rearing horses + winged figure)
-  const addQuadriga = (qx, qy, qz, dirX) => {
-    const chariot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 3.2), bronzeMat);
-    chariot.position.set(qx - dirX * 1.4, qy + 1.1, qz);
-    const victory = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 3.6, 5), bronzeMat);
-    victory.position.set(qx - dirX * 1.4, qy + 3.2, qz);
-    root.add(chariot, victory);
-    for (const hz of [-2.4, -0.8, 0.8, 2.4]) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.15, 0.72), bronzeMat);
-      body.position.set(qx + dirX * 1.1, qy + 1.5, qz + hz);
-      body.rotation.z = dirX * 0.34;
-      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.5, 0.56), bronzeMat);
-      neck.position.set(qx + dirX * 2.1, qy + 2.55, qz + hz);
-      neck.rotation.z = -dirX * 0.32;
-      root.add(body, neck);
-    }
-  };
-
-  // =========================================================================
-  // 1. GRAND PALAIS (local center around x = 0, z = 0)
-  // =========================================================================
-  // Dark interior nave floor giving depth beneath the translucent 200 m glass vault
-  const naveFloor = new THREE.Mesh(new THREE.BoxGeometry(62, 1.0, 200), naveFloorMat);
-  naveFloor.position.set(0, 0.4, 0);
-  root.add(naveFloor);
-
-  // Main Beaux-Arts colonnaded east & west perimeter wings (232 m N-S, 21 m tall)
-  addFacadeWing(20, 21, 232, 36, 10.5, 0, 5.4);
-  const gpEastRoof = new THREE.Mesh(new THREE.BoxGeometry(20.8, 1.4, 232.8), slateMat);
-  gpEastRoof.position.set(36, 21.4, 0);
-  root.add(gpEastRoof);
-
-  addFacadeWing(20, 20, 224, -36, 10.0, 0, 5.4);
-  const gpWestRoof = new THREE.Mesh(new THREE.BoxGeometry(20.8, 1.4, 224.8), slateMat);
-  gpWestRoof.position.set(-36, 20.4, 0);
-  root.add(gpWestRoof);
-
-  // North & South end facades (wrapping the 232 m nave)
-  for (const sz of [-1, 1]) {
-    addFacadeWing(92, 21, 22, 0, 10.5, sz * 106, 5.4);
-    const endRoof = new THREE.Mesh(new THREE.BoxGeometry(92.8, 1.4, 22.8), slateMat);
-    endRoof.position.set(0, 21.4, sz * 106);
-    root.add(endRoof);
-    // Récipon's iconic NE & SE corner bronze quadriga chariots
-    const quadBase = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.5, 9.5), stoneMat);
-    quadBase.position.set(42, 23.2, sz * 108);
-    root.add(quadBase);
-    addQuadriga(42, 25.5, sz * 108, 1);
-  }
-
-  // Grand East Ionic Colonnade & Triple-Arched Entrance Portico facing Avenue Winston-Churchill
-  const portico = new THREE.Mesh(new THREE.BoxGeometry(10.5, 25.5, 58), stoneMat);
-  portico.position.set(49, 12.75, 0);
-  portico.castShadow = true;
-  root.add(portico);
-  addFoundation(root, stoneMat, 10.5, 58, 49, 0);
-  // 3 monumental recessed entrance arches on the portico
-  for (const az of [-15, 0, 15]) {
-    const aOpen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 11.5, 9.2), recessMat);
-    aOpen.position.set(53.9, 5.75, az);
-    const aHead = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 1.4, 20), recessMat);
-    aHead.rotation.z = Math.PI / 2;
-    aHead.position.set(53.9, 11.5, az);
-    root.add(aOpen, aHead);
-  }
-  const gpPedTri = new THREE.Shape([new THREE.Vector2(-24, 0), new THREE.Vector2(24, 0), new THREE.Vector2(0, 5.6)]);
-  const gpPedGeo = new THREE.ExtrudeGeometry(gpPedTri, { depth: 4.5, bevelEnabled: false });
-  gpPedGeo.rotateY(Math.PI / 2);
-  const gpPed = new THREE.Mesh(gpPedGeo, stoneMat);
-  gpPed.position.set(50.0, 25.4, 0);
-  root.add(gpPed);
-  // Paired Ionic colonnade along the east facade flanking the central portico
-  for (let cz = -92; cz <= 92; cz += 9.2) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.92, 19.4, 6), stoneMat);
-    col.position.set(47.2, 9.3, cz);
-    root.add(col);
-  }
-
-  // Iconic 200 m × 45 m high Iron-and-Glass Barrel-Vaulted Nave
-  const vaultR = 26.5;
-  const vaultGeo = new THREE.CylinderGeometry(vaultR, vaultR, 198, 20, 1, true, 0, Math.PI);
-  vaultGeo.rotateZ(Math.PI / 2);
-  vaultGeo.rotateY(Math.PI / 2);
-  const mainVault = new THREE.Mesh(vaultGeo, glassVaultMat);
-  mainVault.position.set(0, 18.0, 0);
-  root.add(mainVault);
-
-  // Transverse iron-and-glass transept vault extending west toward Palais de la Découverte
-  const transVaultGeo = new THREE.CylinderGeometry(23.5, 23.5, 128, 18, 1, true, 0, Math.PI);
-  transVaultGeo.rotateZ(Math.PI / 2);
-  const transVault = new THREE.Mesh(transVaultGeo, glassVaultMat);
-  transVault.position.set(-28, 18.0, 0);
-  root.add(transVault);
-
-  // Exterior Réséda-green steel arch ribs along the 200 m barrel vault
-  for (let rz = -92; rz <= 92; rz += 15.3) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(vaultR + 0.4, 0.52, 5, 16, Math.PI), ironGreenMat);
-    rib.position.set(0, 18.0, rz);
-    root.add(rib);
-  }
-  // Longitudinal steel ridge purlins
-  for (const ang of [Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75]) {
-    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 198), ironGreenMat);
-    purlin.position.set(Math.cos(ang) * (vaultR + 0.4), 18.0 + Math.sin(ang) * (vaultR + 0.4), 0);
-    root.add(purlin);
-  }
-
-  // Central Ribbed Glass Crossing Dome & Lantern Spire (peaking at 45 m!)
-  const domeGeo = new THREE.SphereGeometry(24.5, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48);
-  const crossingDome = new THREE.Mesh(domeGeo, glassVaultMat);
-  crossingDome.position.set(0, 21.0, 0);
-  root.add(crossingDome);
-  for (let i = 0; i < 8; i++) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(24.8, 0.48, 5, 16, Math.PI), ironGreenMat);
-    rib.rotation.y = (i / 8) * Math.PI;
-    rib.position.set(0, 21.0, 0);
-    root.add(rib);
-  }
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.2, 6.2, 8), ironGreenMat);
-  lantern.position.set(0, 46.0, 0);
-  const spireTip = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.5, 6), goldMat);
-  spireTip.position.set(0, 51.0, 0);
-  root.add(lantern, spireTip);
-
-  // Western Palais de la Découverte (Antin Wing, x = -46..-136)
-  addFacadeWing(74, 20, 128, -96, 10.0, 0, 5.4);
-  const decRoof = new THREE.Mesh(new THREE.BoxGeometry(74.6, 1.6, 128.6), slateMat);
-  decRoof.position.set(-96, 20.6, 0);
-  const decDome = new THREE.Mesh(new THREE.SphereGeometry(16, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), glassVaultMat);
-  decDome.position.set(-116, 21.2, 0);
-  root.add(decRoof, decDome);
 
   // =========================================================================
   // 2. PETIT PALAIS (across Avenue Winston-Churchill, centered at local x = +184, z = +6)
@@ -388,32 +257,33 @@ export function buildGrandPetitPalais(getElevation) {
   function update(elapsed, nightFactor) {
     const g = Math.pow(nightFactor, 1.25) * gain;
     stoneUplight.uUplightTime.value = elapsed;
-    stoneMat.emissiveIntensity = g * 0.26;
-    facadeMat.emissiveIntensity = g * 0.82;
-    recessMat.emissiveIntensity = g * 1.15;
+    stoneMat.emissiveIntensity = g * 0.24;
+    facadeMat.emissiveIntensity = g * 0.72;
+    galleryMat.emissiveIntensity = g * 0.76;
+    recessMat.emissiveIntensity = g * 0.95;
     copperMat.emissiveIntensity = g * 0.14;
-    goldMat.emissiveIntensity = g * 0.95;
+    goldMat.emissiveIntensity = g * 0.90;
 
-    glassVaultMat.opacity = 0.42 + nightFactor * 0.24;
+    glassVaultMat.opacity = 0.86 + nightFactor * 0.08;
     if (currentAppearance === 'christmas') {
       // Le Grand Palais des Glaces: shimmering icy-blue, royal violet & champagne gold vault show
       const w = 0.5 + 0.5 * Math.sin(elapsed * 0.65);
       if (w < 0.5) tmpVaultCol.copy(cIce).lerp(cViolet, w * 2.0);
       else tmpVaultCol.copy(cViolet).lerp(cWarmGold, (w - 0.5) * 2.0);
       glassVaultMat.emissive.copy(tmpVaultCol);
-      glassVaultMat.emissiveIntensity = g * 1.65;
+      glassVaultMat.emissiveIntensity = g * 1.15;
       naveFloorMat.emissive.copy(cIce);
-      naveFloorMat.emissiveIntensity = g * 0.65;
+      naveFloorMat.emissiveIntensity = g * 0.55;
     } else if (currentAppearance === 'bastille') {
       glassVaultMat.emissive.setHex(0xffd288);
-      glassVaultMat.emissiveIntensity = g * 1.30;
+      glassVaultMat.emissiveIntensity = g * 0.95;
       naveFloorMat.emissive.setHex(0x6e4a22);
-      naveFloorMat.emissiveIntensity = g * 0.40;
+      naveFloorMat.emissiveIntensity = g * 0.35;
     } else {
       glassVaultMat.emissive.copy(cWarmGold);
-      glassVaultMat.emissiveIntensity = g * 1.25;
+      glassVaultMat.emissiveIntensity = g * 0.90;
       naveFloorMat.emissive.setHex(0x523c24);
-      naveFloorMat.emissiveIntensity = g * 0.35;
+      naveFloorMat.emissiveIntensity = g * 0.30;
     }
   }
 
