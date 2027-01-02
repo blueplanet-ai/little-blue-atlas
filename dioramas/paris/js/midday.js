@@ -19,9 +19,10 @@ const MATERIALS = [
   [/^(ParisPavements|SeineBridgePavements|TrocaderoPavingForecourt)$/, MIDDAY.ground],
   [/^ParisGardenPaths$/, MIDDAY.path],
   [/^Trocadero(Stone|Trim|Walls|Paving|DetailStone)$/, MIDDAY.terrace],
+  [/^TrocaderoLawns$/, MIDDAY.green],
   [/^LandmarkRoofTrocadero$/, MIDDAY.roof],
 ];
-const FOLIAGE = /TreeCrowns$|^Ground(Bushes|Hedges)/;
+const FOLIAGE = /TreeCrowns$|^Ground(Bushes|Hedges)|^TrocaderoHedges/;
 
 /** How much of the midday colours to use, 0 to 1, from the sine of the sun's height: none below 9:20 or after 15:40 */
 export const middayAmount = (sunElev) => THREE.MathUtils.smoothstep(sunElev, 0.7, 0.95);

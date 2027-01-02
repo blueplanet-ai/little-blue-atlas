@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { APPEARANCES } from '../config.js';
 import { isLite } from '../device.js';
 import { FIGURES, LEVELS, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 
@@ -595,6 +596,167 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
     stoneParts.push(...placeGeos(buildReliefBlock(len, 2.75, 1.35, seed), rx, pTop, rz, yaw, 1));
   }
 
+  // ---- STEP 3: PAVING ACCENTS, TERRACE LAWNS, GOLD LETTERING & LAMPS ----
+  const lawnParts = [];
+
+  // 3A. Two small lawn strips on the terrace near the front edge: x -38..-24 and x 21..35, z 31..36
+  for (const [x0, x1] of [[-38, -24], [21, 35]]) {
+    const z0 = 31, z1 = 36;
+    const w = x1 - x0, d = z1 - z0;
+    const cx = (x0 + x1) * 0.5, cz = (z0 + z1) * 0.5;
+    const curbW = 0.36, curbH = 0.24;
+    // Low stone curbs framing the four sides of each lawn strip
+    stoneParts.push(
+      ...placeGeos([
+        boxGeo(w, curbH, curbW, 0, curbH * 0.5, -d * 0.5 + curbW * 0.5),
+        boxGeo(w, curbH, curbW, 0, curbH * 0.5, d * 0.5 - curbW * 0.5),
+        boxGeo(curbW, curbH, d - curbW * 2, -w * 0.5 + curbW * 0.5, curbH * 0.5, 0),
+        boxGeo(curbW, curbH, d - curbW * 2, w * 0.5 - curbW * 0.5, curbH * 0.5, 0),
+      ], cx, L.terrace, cz, 0, 1)
+    );
+    // Lush lawn bed inside the stone curb
+    const g = new THREE.PlaneGeometry(w - curbW * 1.8, d - curbW * 1.8).rotateX(-Math.PI / 2);
+    g.translate(cx, 0.13, cz);
+    const nonIdx = g.toNonIndexed();
+    g.dispose();
+    lawnParts.push(nonIdx);
+  }
+
+  // 3B. Gold lettering on the pavilions (Paul Valéry's 5-line quintils, reading as rows of gilded letters)
+  function createLetteringTexture() {
+    const w = 512, h = 128;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, w, h);
+    // 5 crisp horizontal rows of Art Deco gilded letter glyphs (varying word spans, no long texts)
+    const rows = [
+      [0.06, 0.94],
+      [0.10, 0.90],
+      [0.04, 0.96],
+      [0.12, 0.88],
+      [0.09, 0.91],
+    ];
+    ctx.fillStyle = '#e8bc48';
+    rows.forEach(([xStart, xEnd], rIdx) => {
+      const y = 14 + rIdx * 22;
+      let x = xStart * w;
+      const limit = xEnd * w;
+      let seed = (rIdx + 1) * 37;
+      while (x < limit - 10) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        const wordLen = 18 + (seed % 44);
+        const end = Math.min(limit, x + wordLen);
+        for (let gx = x; gx < end - 3; gx += 7) {
+          // Crisp vertical letter stems + horizontal bar hints so mipmaps read cleanly as rows of letters
+          ctx.fillRect(gx, y, 4.2, 11);
+          if (((gx + rIdx * 5) % 14) < 7) ctx.fillRect(gx, y, 5.5, 2.5);
+        }
+        x = end + 11;
+      }
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 8;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const letterGeos = [];
+  function addLetterPanel(ax, az, bx, bz, y0, y1, offsetOut = 0.14) {
+    const dx = bx - ax, dz = bz - az;
+    const len = Math.hypot(dx, dz) || 1;
+    // Outward normal (to the right of a->b in XZ, facing viewer)
+    const nx = -dz / len, nz = dx / len;
+    const p0 = [ax + nx * offsetOut, y0 - L.terrace, az + nz * offsetOut];
+    const p1 = [bx + nx * offsetOut, y0 - L.terrace, bz + nz * offsetOut];
+    const p2 = [bx + nx * offsetOut, y1 - L.terrace, bz + nz * offsetOut];
+    const p3 = [ax + nx * offsetOut, y1 - L.terrace, az + nz * offsetOut];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...p0, ...p1, ...p2, ...p0, ...p2, ...p3], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
+    g.computeVertexNormals();
+    letterGeos.push(g);
+  }
+  // Place du Trocadéro (north-west) pavilion fronts, facing -Z
+  addLetterPanel(55.4, -55.95, 38.0, -55.95, L.terrace + 21.1, L.terrace + 23.3, 0.72);
+  addLetterPanel(-42.4, -55.35, -59.6, -55.35, L.terrace + 21.1, L.terrace + 23.3, 0.72);
+  // Garden / Eiffel Tower (south-east) pavilion fronts: follow the exact concave curve from PALACE_RINGS
+  function addCurvedLetterPanel(pts, y0, y1, offsetOut = 0.62) {
+    const segLens = [];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      segLens.push(l);
+      total += l;
+    }
+    let acc = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+      const l = segLens[i] || 1;
+      const nx = -(bz - az) / l, nz = (bx - ax) / l;
+      const u0 = acc / total, u1 = (acc + l) / total;
+      acc += l;
+      const p0 = [ax + nx * offsetOut, y0 - L.terrace, az + nz * offsetOut];
+      const p1 = [bx + nx * offsetOut, y0 - L.terrace, bz + nz * offsetOut];
+      const p2 = [bx + nx * offsetOut, y1 - L.terrace, bz + nz * offsetOut];
+      const p3 = [ax + nx * offsetOut, y1 - L.terrace, az + nz * offsetOut];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([...p0, ...p1, ...p2, ...p0, ...p2, ...p3], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1], 2));
+      g.computeVertexNormals();
+      letterGeos.push(g);
+    }
+  }
+  addCurvedLetterPanel([[39.5, 4.3], [43.5, 0.9], [48.8, 0.2], [52.0, 1.3], [55.3, 4.0]], L.terrace + 21.1, L.terrace + 23.3, 0.62);
+  addCurvedLetterPanel([[-58.1, 5.0], [-54.9, 2.1], [-50.7, 0.9], [-45.5, 1.9], [-42.2, 4.8]], L.terrace + 21.1, L.terrace + 23.3, 0.62);
+
+  const letterTex = createLetteringTexture();
+  const letterMat = new THREE.MeshStandardMaterial({
+    color: 0xf4cf64,
+    map: letterTex,
+    roughness: 0.34,
+    metalness: 0.76,
+    emissive: new THREE.Color(0xffcc55),
+    emissiveIntensity: 0.0,
+    transparent: true,
+    alphaTest: 0.15,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const letterMesh = new THREE.Mesh(mergeGeometries(letterGeos, false), letterMat);
+  letterMesh.name = 'TrocaderoLettering';
+  letterMesh.castShadow = false;
+  letterMesh.receiveShadow = false;
+
+  // 3C. Slender Art Deco bronze lamp standards on terrace & court parapet corners (merged into bronze + gold, 0 extra calls)
+  const lampSpots = [
+    [-44.0, 30.2, L.terrace + 0.95], [41.4, 30.2, L.terrace + 0.95],
+    [-44.0, 44.8, L.terrace + 0.95], [41.4, 44.8, L.terrace + 0.95],
+    [-38.0, 61.2, L.court],          [36.0, 61.2, L.court],
+    [-31.6, 93.4, L.fountain],       [30.6, 93.4, L.fountain],
+  ];
+  const lampSeg = isLite ? 4 : 6;
+  for (const [lx, lz, ly] of lampSpots) {
+    const postH = ly > L.terrace ? 3.2 : 4.2;
+    const pole = loft([
+      [0, 0, 0, 0.16, 0.16],
+      [0, 0.55, 0, 0.10, 0.10],
+      [0, postH, 0, 0.065, 0.065],
+      [0, postH + 0.18, 0, 0.16, 0.16],
+    ], lampSeg, true);
+    bronzeParts.push(...placeGeos([pole], lx, ly, lz, 0, 1));
+    const globe = loft([
+      [0, postH + 0.16, 0, 0.14, 0.14],
+      [0, postH + 0.42, 0, 0.22, 0.22],
+      [0, postH + 0.68, 0, 0.10, 0.10],
+    ], lampSeg, true);
+    goldParts.push(...placeGeos([globe], lx, ly, lz, 0, 1));
+  }
+
   // ---- MATERIALS & MERGED MESHES ----
   const bronzeMat = new THREE.MeshStandardMaterial({
     color: 0x3b4039,
@@ -612,6 +774,15 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
     emissiveIntensity: 0.0,
   });
 
+  const lawnMat = new THREE.MeshStandardMaterial({
+    color: APPEARANCES.normal.parkColor,
+    roughness: 0.92,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+
   const goldMesh = new THREE.Mesh(mergeGeometries(goldParts, false), sharedMats.goldMat);
   goldMesh.name = 'TrocaderoStatuesGold';
   goldMesh.castShadow = true;
@@ -627,16 +798,23 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   stoneMesh.castShadow = true;
   stoneMesh.receiveShadow = true;
 
-  group.add(goldMesh, bronzeMesh, stoneMesh);
+  const lawnMesh = new THREE.Mesh(mergeGeometries(lawnParts, false), lawnMat);
+  lawnMesh.name = 'TrocaderoLawns';
+  lawnMesh.castShadow = false;
+  lawnMesh.receiveShadow = true;
 
-  function setAppearance(_id) {
-    // Hook for lawns, hedges, fountain theme colors in upcoming steps
+  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh);
+
+  function setAppearance(id) {
+    const app = APPEARANCES[id] || APPEARANCES.normal;
+    if (app.parkColor != null) lawnMat.color.setHex(app.parkColor);
   }
 
   function update(_elapsed, nightFactor, gain = 1.0) {
     const g = Math.pow(nightFactor, 1.25) * gain;
     bronzeMat.emissiveIntensity = g * 0.16;
     detailStoneMat.emissiveIntensity = g * 0.22;
+    letterMat.emissiveIntensity = g * 0.85;
   }
 
   return { group, update, setAppearance };

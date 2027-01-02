@@ -9,27 +9,59 @@ import { buildTrocaderoDetails } from './trocadero_details.js';
 
 const UV = 1 / 14; // one repeat of the stone texture in metres, before the texture's own repeat
 
-/** Square slabs, 14 m of paving to a repeat, with every seventh joint drawn as a darker band */
+/** Parvis des Droits de l'Homme paving: large pale limestone slabs framed by darker geometric stone bands (14 m repeat). */
 function createPavingTexture() {
-  const s = 256;
+  const s = 512;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f3efe6';
+  // Base pale limestone
+  ctx.fillStyle = '#efeae0';
   ctx.fillRect(0, 0, s, s);
+
+  // Subtle large-slab variation (7x7 slabs per 14 m repeat = 2 m slabs) with soft non-shimmering joints
   const n = 7;
+  const cell = s / n;
   for (let i = 0; i < n; i++) {
     for (let k = 0; k < n; k++) {
-      const v = 236 + ((i * 19 + k * 31) % 11);
-      ctx.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
-      ctx.fillRect((i * s) / n + 1, (k * s) / n + 1, s / n - 2, s / n - 2);
+      const v = 235 + ((i * 19 + k * 31) % 10);
+      ctx.fillStyle = `rgb(${v},${v - 5},${v - 13})`;
+      ctx.fillRect(i * cell + 1.5, k * cell + 1.5, cell - 3, cell - 3);
     }
   }
-  ctx.fillStyle = '#d5cdbd';
-  ctx.fillRect(0, 0, s, 9);
-  ctx.fillRect(0, 0, 9, s);
+  // Soft inner slab joints (low contrast so mipmaps never shimmer)
+  ctx.fillStyle = 'rgba(168, 158, 140, 0.28)';
+  for (let i = 1; i < n; i++) {
+    const p = Math.round(i * cell);
+    ctx.fillRect(p - 1, 0, 2, s);
+    ctx.fillRect(0, p - 1, s, 2);
+  }
+
+  // Primary darker stone border bands framing each 14 m coffer (authentic Parvis geometry)
+  const bandW = 26;
+  ctx.fillStyle = '#c5bca9';
+  ctx.fillRect(0, 0, s, bandW);
+  ctx.fillRect(0, 0, bandW, s);
+  // Subtle inner double-filet accent framing the pale coffer
+  ctx.fillStyle = '#b4aa96';
+  ctx.fillRect(0, bandW, s, 4);
+  ctx.fillRect(bandW, 0, 4, s);
+  ctx.fillRect(0, s - 4, s, 4);
+  ctx.fillRect(s - 4, 0, 4, s);
+  // Darker square keystone at band intersections
+  ctx.fillStyle = '#b0a692';
+  ctx.fillRect(2, 2, bandW - 4, bandW - 4);
+  // Secondary mid-coffer subtle cross band
+  const mid = Math.round(s * 0.5);
+  ctx.fillStyle = 'rgba(182, 173, 156, 0.34)';
+  ctx.fillRect(0, mid - 5, s, 10);
+  ctx.fillRect(mid - 5, 0, 10, s);
+
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 8;
   tex.offset.x = 9.05 / 14; // the terrace gets the same width of slabs on its left and right
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -320,12 +352,7 @@ export function buildTrocadero(getElevation) {
     });
   }
 
-  // Gilded lettering high on the square side of the pavilions
-  for (const [x0, x1, z] of [[38, 55.4, -55.95], [-59.6, -42.4, -55.35]]) {
-    gold.quad([x1, L.terrace + 21.7, z - 0.65], [x0, L.terrace + 21.7, z - 0.65], [x0, L.terrace + 22.8, z - 0.65], [x1, L.terrace + 22.8, z - 0.65]);
-  }
-
-  // 3. Detailed statues, plinths, paving accents, planting, fountain jets and life (in trocadero_details.js)
+  // 3. Detailed statues, plinths, paving accents, pavilion lettering, planting, fountain jets and life (in trocadero_details.js)
   const details = buildTrocaderoDetails(getElevation, { goldMat, stoneMat, wallMat });
 
   // 4. Fontaine de Varsovie: two square basins and the round upper basin, a cascade, and the long pool

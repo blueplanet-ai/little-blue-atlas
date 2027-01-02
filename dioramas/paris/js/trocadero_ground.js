@@ -195,6 +195,10 @@ export const TROCADERO_OBSTACLES = [
   ...FIGURES.map((p) => [...p, 1.4]),
   [47.5, 10, 2.5],     // Apollon musagète
   [-50.6, 11, 2.6],    // Hercule et le taureau de Crète
+  [-35.0, 33.5, 3.2],  // West terrace lawn strip
+  [-27.0, 33.5, 3.2],  // West terrace lawn strip
+  [24.0, 33.5, 3.2],   // East terrace lawn strip
+  [32.0, 33.5, 3.2],   // East terrace lawn strip
   [-22.7, 57.0, 2.0],  // Flore
   [20.6, 57.0, 2.0],   // Pomone
   [-15.8, 91.5, 2.0],  // L'Homme
