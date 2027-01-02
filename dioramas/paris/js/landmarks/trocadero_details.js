@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { APPEARANCES } from '../config.js';
-import { isLite } from '../device.js';
+import { isLite, prefersCalm } from '../device.js';
 import { FIGURES, LEVELS, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 
 const L = LEVELS;
@@ -844,6 +844,115 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   // 4C. Fix for the mapped hedge at x = -46, z 75..103 (previously half sunk in the bank)
   addHedgeRun(-46.0, 75.0, -46.0, 103.0, { width: 1.05, height: 1.15, skirt: 0.65, lift: 0.22 });
 
+  // ---- STEP 5: FONTAINE DE VARSOVIE JETS & WATER SHADER ----
+  const jetGeos = [];
+  const jetSeg = isLite ? 3 : 5;
+  const poolTop = L.pool + 0.5;
+  function addJet(x, wy, z, height, lean, rBot, rTop, phase) {
+    // Thin at nozzle (uv.y = 0, rBot), wider & broken at tip (uv.y = 1, rTop)
+    const g = new THREE.CylinderGeometry(rTop, rBot, height, jetSeg, 1, true)
+      .translate(0, height * 0.5, 0)
+      .rotateX(lean)
+      .translate(x, wy - L.terrace, z);
+    const nonIdx = g.toNonIndexed();
+    g.dispose();
+    const count = nonIdx.attributes.position.count;
+    const ph = new Float32Array(count).fill(phase);
+    nonIdx.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
+    jetGeos.push(nonIdx);
+  }
+
+  let jetIdx = 0;
+  // 5A. Twenty water cannons in four groups, aimed over the long pool toward the Eiffel Tower
+  for (const cx of [-24, -16.5, 15.5, 23]) {
+    for (let k = -2; k <= 2; k++) {
+      addJet(cx + k * 1.2, L.fountain + 0.8, 123.4, 12.2, 0.96, 0.11, 0.54, (jetIdx++ * 1.37) % 6.28);
+    }
+  }
+  // 5B. Long pool upright jets spaced ~7.7 m apart from z = 129 to 214, at x ≈ -6, 6 and outer -8.5, 9
+  for (let i = 0; i < 12; i++) {
+    const z = 129 + i * 7.72;
+    if (z > 214.5) break;
+    addJet(-6.0, poolTop, z, 6.8, 0, 0.10, 0.50, (jetIdx++ * 0.93) % 6.28);
+    addJet(6.2, poolTop, z, 6.8, 0, 0.10, 0.50, (jetIdx++ * 1.11) % 6.28);
+    if (!isLite || i % 2 === 0) {
+      addJet(-8.5, poolTop, z, 4.5, 0, 0.08, 0.36, (jetIdx++ * 1.57) % 6.28);
+      addJet(9.0, poolTop, z, 4.5, 0, 0.08, 0.36, (jetIdx++ * 0.71) % 6.28);
+    }
+  }
+  // 5C. Small upright jets on both sides of the round upper basin at z = 119, x -29..-14 and x 13..27
+  const upperN = isLite ? 5 : 7;
+  for (let i = 0; i < upperN; i++) {
+    const t = i / (upperN - 1);
+    const xw = -29 + t * 15; // -29..-14
+    const xe = 13 + t * 14;  //  13..27
+    addJet(xw, L.fountain + 0.65, 119.0, 3.1, 0, 0.06, 0.27, (jetIdx++ * 1.21) % 6.28);
+    addJet(xe, L.fountain + 0.65, 119.0, 3.1, 0, 0.06, 0.27, (jetIdx++ * 0.89) % 6.28);
+  }
+
+  const jetUniforms = {
+    uTime: { value: 0 },
+    uNight: { value: 0 },
+    uDayColor: { value: new THREE.Color(0xeef7fc) },
+    uNightGlow: { value: new THREE.Color(0xffe2b0) },
+    uWinter: { value: 0 },
+  };
+  const jetMat = new THREE.ShaderMaterial({
+    uniforms: jetUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      attribute float aPhase;
+      uniform float uTime;
+      uniform float uWinter;
+      varying vec2 vUv;
+      varying float vPhase;
+      void main() {
+        vUv = uv;
+        vPhase = aPhase;
+        vec3 p = position;
+        // Subtle live surge along the jet (frozen when uTime == 0 under Reduce Motion)
+        float surge = sin(uTime * 2.8 + aPhase) * 0.14 * uv.y * (1.0 - 0.5 * uWinter);
+        p.y += surge;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uNight;
+      uniform vec3 uDayColor;
+      uniform vec3 uNightGlow;
+      uniform float uWinter;
+      varying vec2 vUv;
+      varying float vPhase;
+      void main() {
+        float h = vUv.y;
+        // Upward-flowing water streaks & frothy mist near the broken tip
+        float flow = h * 7.5 - uTime * 3.4 + vPhase;
+        float streak = 0.5 + 0.5 * sin(vUv.x * 18.8495 + sin(flow) * 1.4);
+        float mist = 0.5 + 0.5 * sin(flow * 2.3 + vUv.x * 12.566);
+        // Solid translucent core at base, broken foamy white spray near top, soft fadeout at tip
+        float baseFade = smoothstep(0.0, 0.08, h);
+        float tipFade = 1.0 - smoothstep(0.55, 1.0, h);
+        float breakup = mix(0.88, 0.42 + 0.58 * (streak * 0.6 + mist * 0.4), smoothstep(0.25, 0.85, h));
+        float alpha = baseFade * tipFade * breakup * mix(0.68, 0.52, uWinter);
+        if (alpha < 0.02) discard;
+
+        // Crisp pale cyan-white core at start -> bright aerated white foam at tip
+        vec3 coreCol = mix(vec3(0.76, 0.90, 0.96), uDayColor, smoothstep(0.12, 0.55, h));
+        vec3 dayCol = mix(coreCol, vec3(0.86, 0.94, 1.0), uWinter * 0.45);
+        // Soft underwater uplight glow at night (strongest near base, fading gracefully up the plume)
+        float glowGrad = mix(1.0, 0.35, h);
+        vec3 col = mix(dayCol, uNightGlow * (0.78 + 0.45 * glowGrad), uNight * 0.82);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  const jetsMesh = new THREE.Mesh(mergeGeometries(jetGeos, false), jetMat);
+  jetsMesh.name = 'TrocaderoWaterJets';
+  jetsMesh.renderOrder = 3;
+
   // ---- MATERIALS & MERGED MESHES ----
   const bronzeMat = new THREE.MeshStandardMaterial({
     color: 0x3b4039,
@@ -901,7 +1010,7 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   hedgeMesh.castShadow = true;
   hedgeMesh.receiveShadow = true;
 
-  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh, hedgeMesh);
+  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh, hedgeMesh, jetsMesh);
 
   function setAppearance(id) {
     const app = APPEARANCES[id] || APPEARANCES.normal;
@@ -910,13 +1019,21 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
     else if (id === 'christmas') hedgeMat.color.setHex(0x3a543c);
     else if (id === 'spring') hedgeMat.color.setHex(0x477a3c);
     else hedgeMat.color.setHex(0x3f6e36);
+
+    jetUniforms.uWinter.value = id === 'christmas' ? 1.0 : 0.0;
+    if (id === 'spring') jetUniforms.uNightGlow.value.setHex(0xffd2e0);
+    else if (id === 'bastille') jetUniforms.uNightGlow.value.setHex(0x98ccff);
+    else if (id === 'christmas') jetUniforms.uNightGlow.value.setHex(0xa8e2ff);
+    else jetUniforms.uNightGlow.value.setHex(0xffe2b0);
   }
 
-  function update(_elapsed, nightFactor, gain = 1.0) {
+  function update(elapsed, nightFactor, gain = 1.0) {
     const g = Math.pow(nightFactor, 1.25) * gain;
     bronzeMat.emissiveIntensity = g * 0.16;
     detailStoneMat.emissiveIntensity = g * 0.22;
     letterMat.emissiveIntensity = g * 0.85;
+    jetUniforms.uTime.value = prefersCalm ? 0.0 : elapsed;
+    jetUniforms.uNight.value = Math.min(1.0, g);
   }
 
   return { group, update, setAppearance };

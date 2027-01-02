@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { APPEARANCES } from '../config.js';
 import { isLite } from '../device.js';
 import { layPolygon } from '../streets.js';
-import { FIGURES, FORECOURT, FORECOURT_LIFT, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
+import { FORECOURT, FORECOURT_LIFT, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 import { getAshlarTexture, applyUplightShader } from './shared.js';
 import { buildTrocaderoDetails } from './trocadero_details.js';
 
@@ -207,16 +206,8 @@ export function buildTrocadero(getElevation) {
     color: 0x459cb4,
     roughness: 0.16,
     metalness: 0.32,
-    emissive: new THREE.Color(0x286a82),
+    emissive: new THREE.Color(0x3a8ca6),
     emissiveIntensity: 0.0,
-  });
-  const sprayMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f9fc,
-    emissive: new THREE.Color(0xffe4b8),
-    emissiveIntensity: 0.0,
-    roughness: 0.38,
-    transparent: true,
-    opacity: 0.78,
   });
 
   const pavingMat = new THREE.MeshStandardMaterial({ color: 0xd9d1c0, map: createPavingTexture(), roughness: 0.92, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -391,18 +382,6 @@ export function buildTrocadero(getElevation) {
   // The lower crescent round the end of the long pool
   pool([...disc(0.9, 215.5, 20, 0, Math.PI, arc), ...disc(0.9, 215.5, 15.4, Math.PI, 0, arc)], 7, 4.5, 0.5);
 
-  const plumeGroup = new THREE.Group();
-  plumeGroup.name = 'WarsawWaterCannons';
-  const plumes = [];
-  const jet = (x, y, z, height, lean, r) => plumes.push(
-    new THREE.ConeGeometry(r, height, 5, 1, true).translate(0, height / 2, 0).rotateX(lean).translate(x, y - L.terrace, z)
-  );
-  // Twenty water cannons in four groups, aimed at the Eiffel Tower, and two rows of upright jets
-  for (const cx of [-24, -16.5, 15.5, 23]) for (let k = -2; k <= 2; k++) jet(cx + k * 1.2, L.fountain + 0.8, 123.4, 11, 0.95, 0.32);
-  for (let z = 142; z <= 208; z += 13) for (const x of [-6, 6.4]) jet(x, poolTop, z, 6.5, 0, 0.6);
-  const plumeMesh = new THREE.Mesh(mergeGeometries(plumes), sprayMat);
-  plumeGroup.add(plumeMesh);
-
   const forecourtMesh = forecourt.mesh(pavingMat.clone(), 'TrocaderoPavingForecourt'); // its own, so midday can shade it like the streets
   forecourtMesh.castShadow = false;
   forecourtMesh.userData.isGround = true; // people and trees may stand on it
@@ -416,8 +395,7 @@ export function buildTrocadero(getElevation) {
     glass.mesh(glassMat, 'TrocaderoGlass'),
     gold.mesh(goldMat, 'TrocaderoGold'),
     water.mesh(waterMat, 'TrocaderoWater'),
-    details.group,
-    plumeGroup
+    details.group
   );
 
   let gain = 1.0;
@@ -431,10 +409,10 @@ export function buildTrocadero(getElevation) {
     stoneUplight.uUplightMode.value = mode;
     trimUplight.uUplightMode.value = mode;
     roofUplight.uUplightMode.value = mode;
-    if (id === 'spring') sprayMat.emissive.setHex(0xffc6d6);
-    else if (id === 'bastille') sprayMat.emissive.setHex(0x8ec2ff);
-    else if (id === 'christmas') sprayMat.emissive.setHex(0x9ce0ff);
-    else sprayMat.emissive.setHex(0xffe4b8);
+    if (id === 'spring') waterMat.emissive.setHex(0x6e8aa8);
+    else if (id === 'bastille') waterMat.emissive.setHex(0x3a7ec0);
+    else if (id === 'christmas') waterMat.emissive.setHex(0x4a9bc4);
+    else waterMat.emissive.setHex(0x3a8ca6);
     details.setAppearance(id);
   }
 
@@ -449,10 +427,7 @@ export function buildTrocadero(getElevation) {
     wallMat.emissiveIntensity = g * 0.07;
     glassMat.emissiveIntensity = g * 0.98;
     goldMat.emissiveIntensity = g * 0.95;
-    waterMat.emissiveIntensity = g * 0.55;
-    sprayMat.emissiveIntensity = g * 0.95;
-    // Live gentle surge in the 20 Warsaw water cannons
-    plumeGroup.position.y = Math.sin(elapsed * 3.1) * 0.28;
+    waterMat.emissiveIntensity = g * 0.65;
     details.update(elapsed, nightFactor, gain);
   }
 
