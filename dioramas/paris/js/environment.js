@@ -19,7 +19,7 @@ const SOAKS = [
   [/^LandmarkRoof/, 0.24, 0.2, 0.8],
   [/^ParisMansardRoofs/, 0.24, 0.2, 0.6], // too steep to hold much snow
   [/^TerrainMesh|^ParisGardenPaths|^ParkBasinRims|^TrocaderoPaving/, 0.26, 0.3],
-  [/^OSMParkLawns/, 0.34, 0],
+  [/^OSMParkLawns|^TrocaderoLawns/, 0.34, 0],
 ];
 
 /**

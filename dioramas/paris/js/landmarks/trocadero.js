@@ -1,34 +1,66 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { APPEARANCES } from '../config.js';
 import { isLite } from '../device.js';
 import { layPolygon } from '../streets.js';
-import { FIGURES, FORECOURT, FORECOURT_LIFT, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
+import { FORECOURT, FORECOURT_LIFT, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 import { getAshlarTexture, applyUplightShader } from './shared.js';
+import { buildTrocaderoDetails } from './trocadero_details.js';
 
 const UV = 1 / 14; // one repeat of the stone texture in metres, before the texture's own repeat
 
-/** Square slabs, 14 m of paving to a repeat, with every seventh joint drawn as a darker band */
+/** Parvis des Droits de l'Homme paving: large pale limestone slabs framed by darker geometric stone bands (14 m repeat). */
 function createPavingTexture() {
-  const s = 256;
+  const s = 512;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f3efe6';
+  // Base pale limestone
+  ctx.fillStyle = '#efeae0';
   ctx.fillRect(0, 0, s, s);
+
+  // Subtle large-slab variation (7x7 slabs per 14 m repeat = 2 m slabs) with soft non-shimmering joints
   const n = 7;
+  const cell = s / n;
   for (let i = 0; i < n; i++) {
     for (let k = 0; k < n; k++) {
-      const v = 236 + ((i * 19 + k * 31) % 11);
-      ctx.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
-      ctx.fillRect((i * s) / n + 1, (k * s) / n + 1, s / n - 2, s / n - 2);
+      const v = 235 + ((i * 19 + k * 31) % 10);
+      ctx.fillStyle = `rgb(${v},${v - 5},${v - 13})`;
+      ctx.fillRect(i * cell + 1.5, k * cell + 1.5, cell - 3, cell - 3);
     }
   }
-  ctx.fillStyle = '#d5cdbd';
-  ctx.fillRect(0, 0, s, 9);
-  ctx.fillRect(0, 0, 9, s);
+  // Soft inner slab joints (low contrast so mipmaps never shimmer)
+  ctx.fillStyle = 'rgba(168, 158, 140, 0.28)';
+  for (let i = 1; i < n; i++) {
+    const p = Math.round(i * cell);
+    ctx.fillRect(p - 1, 0, 2, s);
+    ctx.fillRect(0, p - 1, s, 2);
+  }
+
+  // Primary darker stone border bands framing each 14 m coffer (authentic Parvis geometry)
+  const bandW = 26;
+  ctx.fillStyle = '#c5bca9';
+  ctx.fillRect(0, 0, s, bandW);
+  ctx.fillRect(0, 0, bandW, s);
+  // Subtle inner double-filet accent framing the pale coffer
+  ctx.fillStyle = '#b4aa96';
+  ctx.fillRect(0, bandW, s, 4);
+  ctx.fillRect(bandW, 0, 4, s);
+  ctx.fillRect(0, s - 4, s, 4);
+  ctx.fillRect(s - 4, 0, 4, s);
+  // Darker square keystone at band intersections
+  ctx.fillStyle = '#b0a692';
+  ctx.fillRect(2, 2, bandW - 4, bandW - 4);
+  // Secondary mid-coffer subtle cross band
+  const mid = Math.round(s * 0.5);
+  ctx.fillStyle = 'rgba(182, 173, 156, 0.34)';
+  ctx.fillRect(0, mid - 5, s, 10);
+  ctx.fillRect(mid - 5, 0, 10, s);
+
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 8;
   tex.offset.x = 9.05 / 14; // the terrace gets the same width of slabs on its left and right
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -174,16 +206,8 @@ export function buildTrocadero(getElevation) {
     color: 0x459cb4,
     roughness: 0.16,
     metalness: 0.32,
-    emissive: new THREE.Color(0x286a82),
+    emissive: new THREE.Color(0x3a8ca6),
     emissiveIntensity: 0.0,
-  });
-  const sprayMat = new THREE.MeshStandardMaterial({
-    color: 0xf4f9fc,
-    emissive: new THREE.Color(0xffe4b8),
-    emissiveIntensity: 0.0,
-    roughness: 0.38,
-    transparent: true,
-    opacity: 0.78,
   });
 
   const pavingMat = new THREE.MeshStandardMaterial({ color: 0xd9d1c0, map: createPavingTexture(), roughness: 0.92, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -319,19 +343,8 @@ export function buildTrocadero(getElevation) {
     });
   }
 
-  // Gilded lettering high on the square side of the pavilions
-  for (const [x0, x1, z] of [[38, 55.4, -55.95], [-59.6, -42.4, -55.35]]) {
-    gold.quad([x1, L.terrace + 21.7, z - 0.65], [x0, L.terrace + 21.7, z - 0.65], [x0, L.terrace + 22.8, z - 0.65], [x1, L.terrace + 22.8, z - 0.65]);
-  }
-
-  // 3. Eight gilded figures along the terrace, on their mapped spots
-  const figures = [];
-  for (const [x, z] of FIGURES) {
-    stone.box(x - 0.7, x + 0.7, L.terrace, L.terrace + 1.5, z - 0.7, z + 0.7);
-    const body = new THREE.CylinderGeometry(0.42, 0.3, 1.5, 6, 1, true).translate(x, 2.25, z);
-    const head = new THREE.OctahedronGeometry(0.24, 0).translate(x, 3.2, z);
-    figures.push(body.toNonIndexed(), head);
-  }
+  // 3. Detailed statues, plinths, paving accents, pavilion lettering, planting, fountain jets and life (in trocadero_details.js)
+  const details = buildTrocaderoDetails(getElevation, { goldMat, stoneMat, wallMat });
 
   // 4. Fontaine de Varsovie: two square basins and the round upper basin, a cascade, and the long pool
   const disc = (cx, cz, r, from, to, n) => Array.from({ length: n + 1 }, (_, i) => {
@@ -369,18 +382,6 @@ export function buildTrocadero(getElevation) {
   // The lower crescent round the end of the long pool
   pool([...disc(0.9, 215.5, 20, 0, Math.PI, arc), ...disc(0.9, 215.5, 15.4, Math.PI, 0, arc)], 7, 4.5, 0.5);
 
-  const plumeGroup = new THREE.Group();
-  plumeGroup.name = 'WarsawWaterCannons';
-  const plumes = [];
-  const jet = (x, y, z, height, lean, r) => plumes.push(
-    new THREE.ConeGeometry(r, height, 5, 1, true).translate(0, height / 2, 0).rotateX(lean).translate(x, y - L.terrace, z)
-  );
-  // Twenty water cannons in four groups, aimed at the Eiffel Tower, and two rows of upright jets
-  for (const cx of [-24, -16.5, 15.5, 23]) for (let k = -2; k <= 2; k++) jet(cx + k * 1.2, L.fountain + 0.8, 123.4, 11, 0.95, 0.32);
-  for (let z = 142; z <= 208; z += 13) for (const x of [-6, 6.4]) jet(x, poolTop, z, 6.5, 0, 0.6);
-  const plumeMesh = new THREE.Mesh(mergeGeometries(plumes), sprayMat);
-  plumeGroup.add(plumeMesh);
-
   const forecourtMesh = forecourt.mesh(pavingMat.clone(), 'TrocaderoPavingForecourt'); // its own, so midday can shade it like the streets
   forecourtMesh.castShadow = false;
   forecourtMesh.userData.isGround = true; // people and trees may stand on it
@@ -394,8 +395,7 @@ export function buildTrocadero(getElevation) {
     glass.mesh(glassMat, 'TrocaderoGlass'),
     gold.mesh(goldMat, 'TrocaderoGold'),
     water.mesh(waterMat, 'TrocaderoWater'),
-    new THREE.Mesh(mergeGeometries(figures), goldMat),
-    plumeGroup
+    details.group
   );
 
   let gain = 1.0;
@@ -409,10 +409,11 @@ export function buildTrocadero(getElevation) {
     stoneUplight.uUplightMode.value = mode;
     trimUplight.uUplightMode.value = mode;
     roofUplight.uUplightMode.value = mode;
-    if (id === 'spring') sprayMat.emissive.setHex(0xffc6d6);
-    else if (id === 'bastille') sprayMat.emissive.setHex(0x8ec2ff);
-    else if (id === 'christmas') sprayMat.emissive.setHex(0x9ce0ff);
-    else sprayMat.emissive.setHex(0xffe4b8);
+    if (id === 'spring') waterMat.emissive.setHex(0x6e8aa8);
+    else if (id === 'bastille') waterMat.emissive.setHex(0x3a7ec0);
+    else if (id === 'christmas') waterMat.emissive.setHex(0x4a9bc4);
+    else waterMat.emissive.setHex(0x3a8ca6);
+    details.setAppearance(id);
   }
 
   function update(elapsed, nightFactor) {
@@ -426,10 +427,8 @@ export function buildTrocadero(getElevation) {
     wallMat.emissiveIntensity = g * 0.07;
     glassMat.emissiveIntensity = g * 0.98;
     goldMat.emissiveIntensity = g * 0.95;
-    waterMat.emissiveIntensity = g * 0.55;
-    sprayMat.emissiveIntensity = g * 0.95;
-    // Live gentle surge in the 20 Warsaw water cannons
-    plumeGroup.position.y = Math.sin(elapsed * 3.1) * 0.28;
+    waterMat.emissiveIntensity = g * 0.65;
+    details.update(elapsed, nightFactor, gain);
   }
 
   return { group: root, update, setAppearance };
