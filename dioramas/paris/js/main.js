@@ -29,7 +29,7 @@ import { QUALITY, isLite } from './device.js';
 import { readSharedView } from './share.js';
 import { createSound } from '../../shared/sound.js';
 import { listSounds } from './sounds.js';
-import { TROCADERO_OBSTACLES, isTrocaderoPaving } from './trocadero_ground.js';
+import { TROCADERO_OBSTACLES, isTrocaderoPaving, toTrocadero } from './trocadero_ground.js';
 
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingStatus = document.getElementById('loading-status');
@@ -221,6 +221,9 @@ async function boot() {
     const isClearForPlanting = (x, z, pad = 0.6) => {
       if (isLite) return false;
       if (terrain.isWater(x, z)) return false;
+      // The mapped hedge on the steep west Trocadéro bank (x ≈ -46, z = 75..103) is drawn properly elevated in trocadero_details.js
+      const [tlx, tlz] = toTrocadero(x, z);
+      if (tlx > -48.5 && tlx < -43.5 && tlz > 73 && tlz < 105) return false;
       if (solidIndex.isSolid(x, z, 0.6 + pad)) return false;
       if (isBuilt(x, z)) return false;
       if (roadIndex.isOnRoadAsphalt(x, z, 1.1 + pad)) return false;

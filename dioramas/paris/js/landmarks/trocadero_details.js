@@ -757,6 +757,93 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
     goldParts.push(...placeGeos([globe], lx, ly, lz, 0, 1));
   }
 
+  // ---- STEP 4: PLANTING (BASIN FRAMES, WALK HEDGES & BANK HEDGE FIX) ----
+  const hedgeParts = [];
+
+  function addFlatLawnRect(x0, x1, z0, z1, wy) {
+    const w = x1 - x0, d = z1 - z0;
+    if (w <= 0.1 || d <= 0.1) return;
+    const g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+    g.translate((x0 + x1) * 0.5, wy - L.terrace, (z0 + z1) * 0.5);
+    const nonIdx = g.toNonIndexed();
+    g.dispose();
+    lawnParts.push(nonIdx);
+  }
+
+  /** Ground-following trimmed boxwood hedge ribbon along local (x, z0..z1) or (x0..x1, z). */
+  function addHedgeRun(ax, az, bx, bz, { width = 0.72, height = 0.72, skirt = 0.35, lift = 0, flatY = null } = {}) {
+    const len = Math.hypot(bx - ax, bz - az);
+    const step = flatY !== null ? len : (isLite ? 12 : 7);
+    const segs = Math.max(1, Math.ceil(len / step));
+    const dx = (bx - ax) / len, dz = (bz - az) / len;
+    const nx = -dz * (width * 0.5), nz = dx * (width * 0.5);
+
+    const pos = [];
+    const quad = (a, b, c, d) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); };
+    const sampleH = (x, z) => {
+      if (flatY !== null) return flatY;
+      // Take max across hedge width + 0.18 m (lawn sheet lift) so sloping banks never swallow the hedge
+      return Math.max(groundY(x - nx, z - nz), groundY(x, z), groundY(x + nx, z + nz)) + lift;
+    };
+
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs;
+      const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0;
+      const x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+      const y0 = sampleH(x0, z0) - L.terrace;
+      const y1 = sampleH(x1, z1) - L.terrace;
+      const b0 = y0 - skirt, b1 = y1 - skirt;
+      const top0 = y0 + height, top1 = y1 + height;
+
+      // Left, right, top faces
+      quad([x0 + nx, b0, z0 + nz], [x1 + nx, b1, z1 + nz], [x1 + nx, top1, z1 + nz], [x0 + nx, top0, z0 + nz]);
+      quad([x1 - nx, b1, z1 - nz], [x0 - nx, b0, z0 - nz], [x0 - nx, top0, z0 - nz], [x1 - nx, top1, z1 - nz]);
+      quad([x0 + nx, top0, z0 + nz], [x1 + nx, top1, z1 + nz], [x1 - nx, top1, z1 - nz], [x0 - nx, top0, z0 - nz]);
+      if (i === 0) {
+        quad([x0 - nx, b0, z0 - nz], [x0 + nx, b0, z0 + nz], [x0 + nx, top0, z0 + nz], [x0 - nx, top0, z0 - nz]);
+      }
+      if (i === segs - 1) {
+        quad([x1 + nx, b1, z1 + nz], [x1 - nx, b1, z1 - nz], [x1 - nx, top1, z1 - nz], [x1 + nx, top1, z1 + nz]);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    hedgeParts.push(g);
+  }
+
+  // 4A. Grass strip & low hedge framing each square basin (x -28..-9 and x 7..26, z 94..113)
+  // Leaves out the inner-south corner that the round upper basin (center -0.6, 121, r 12.1) covers.
+  const fy = L.fountain + 0.06;
+  // West basin frame (hole: basin rim -24.2..-12.2, z 97.9..109.8)
+  addFlatLawnRect(-28.0, -9.0, 94.0, 97.9, fy);   // north
+  addFlatLawnRect(-28.0, -24.2, 97.9, 113.0, fy); // west
+  addFlatLawnRect(-12.2, -9.0, 97.9, 109.8, fy);  // east (stops before round basin)
+  addFlatLawnRect(-28.0, -12.2, 109.8, 113.0, fy);// south (stops before round basin)
+  // Low boxwood border along outer edges of west grass frame
+  addHedgeRun(-27.5, 94.4, -9.4, 94.4, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+  addHedgeRun(-27.5, 94.4, -27.5, 112.6, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+  addHedgeRun(-27.5, 112.6, -12.6, 112.6, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+  addHedgeRun(-9.4, 94.4, -9.4, 109.4, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+
+  // East basin frame (hole: basin rim 10.8..22.9, z 97.5..109.5)
+  addFlatLawnRect(7.0, 26.0, 94.0, 97.5, fy);     // north
+  addFlatLawnRect(22.9, 26.0, 97.5, 113.0, fy);   // east
+  addFlatLawnRect(7.0, 10.8, 97.5, 109.5, fy);    // west (stops before round basin)
+  addFlatLawnRect(10.8, 26.0, 109.5, 113.0, fy);  // south (stops before round basin)
+  // Low boxwood border along outer edges of east grass frame
+  addHedgeRun(7.4, 94.4, 25.5, 94.4, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+  addHedgeRun(25.5, 94.4, 25.5, 112.6, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+  addHedgeRun(11.2, 112.6, 25.5, 112.6, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+  addHedgeRun(7.4, 94.4, 7.4, 109.1, { width: 0.6, height: 0.65, skirt: 0.1, flatY: L.fountain });
+
+  // 4B. Trimmed hedges along the two walks beside the pool: x = -56 (z 59..165) & x = 56 (z 76..164)
+  addHedgeRun(-56.0, 59.0, -56.0, 165.0, { width: 1.05, height: 1.05, skirt: 0.45, lift: 0.16 });
+  addHedgeRun(56.0, 76.0, 56.0, 164.0, { width: 1.05, height: 1.05, skirt: 0.45, lift: 0.16 });
+
+  // 4C. Fix for the mapped hedge at x = -46, z 75..103 (previously half sunk in the bank)
+  addHedgeRun(-46.0, 75.0, -46.0, 103.0, { width: 1.05, height: 1.15, skirt: 0.65, lift: 0.22 });
+
   // ---- MATERIALS & MERGED MESHES ----
   const bronzeMat = new THREE.MeshStandardMaterial({
     color: 0x3b4039,
@@ -783,6 +870,12 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
     polygonOffsetUnits: -1,
   });
 
+  const hedgeMat = new THREE.MeshStandardMaterial({
+    color: 0x3f6e36,
+    roughness: 0.90,
+    metalness: 0.02,
+  });
+
   const goldMesh = new THREE.Mesh(mergeGeometries(goldParts, false), sharedMats.goldMat);
   goldMesh.name = 'TrocaderoStatuesGold';
   goldMesh.castShadow = true;
@@ -803,11 +896,20 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   lawnMesh.castShadow = false;
   lawnMesh.receiveShadow = true;
 
-  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh);
+  const hedgeMesh = new THREE.Mesh(mergeGeometries(hedgeParts, false), hedgeMat);
+  hedgeMesh.name = 'TrocaderoHedges';
+  hedgeMesh.castShadow = true;
+  hedgeMesh.receiveShadow = true;
+
+  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh, hedgeMesh);
 
   function setAppearance(id) {
     const app = APPEARANCES[id] || APPEARANCES.normal;
     if (app.parkColor != null) lawnMat.color.setHex(app.parkColor);
+    if (id === 'autumn') hedgeMat.color.setHex(0x6c6830);
+    else if (id === 'christmas') hedgeMat.color.setHex(0x3a543c);
+    else if (id === 'spring') hedgeMat.color.setHex(0x477a3c);
+    else hedgeMat.color.setHex(0x3f6e36);
   }
 
   function update(_elapsed, nightFactor, gain = 1.0) {
