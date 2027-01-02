@@ -47,7 +47,7 @@ const GP_ATTIC_RING = [
 
 const GP_NAVE_HOLE = [
   [21.4,-20.5],[21.4,-93.5],[14.0,-98.8],[6.0,-101.8],[-0.5,-102.6],[-7.5,-101.8],[-15.0,-98.8],[-22.5,-93.5],
-  [-22.5,-20.5],[-69.0,-20.5],[-69.0,23.5],[-22.5,23.5],[-22.5,95.5],[-15.0,101.0],[-7.5,103.6],[-0.5,104.6],
+  [-22.5,-20.5],[-50.0,-20.5],[-55.0,-19.7],[-62.4,-15.3],[-67.5,-7.8],[-69.3,1.5],[-67.5,10.8],[-62.4,18.3],[-55.0,22.7],[-50.0,23.5],[-22.5,23.5],[-22.5,95.5],[-15.0,101.0],[-7.5,103.6],[-0.5,104.6],
   [6.5,103.6],[14.0,100.8],[21.4,95.5],[21.4,23.5],[38.0,23.5],[38.0,-20.5],
 ];
 
@@ -379,6 +379,11 @@ export function addGrandPalais(root, mats) {
     uScale: 1 / 16,
   });
 
+  // Underside of the cornice over the recessed east wall, or the sky shows between the columns and the roof
+  const soffit = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.3, 190.0), stoneMat);
+  soffit.position.set(45.6, 18.3, 3.5);
+  root.add(soffit);
+
   // Interior dark nave floor (visible beneath translucent glass & through arched east window)
   const naveFloor = new THREE.Mesh(new THREE.BoxGeometry(44, 0.8, 194), naveFloorMat);
   naveFloor.position.set(-0.5, 0.6, 1.0);
@@ -457,6 +462,16 @@ export function addGrandPalais(root, mats) {
   for (const cz of [-28.5, -25.2, -19.5, -16.5, 19.5, 22.5, 28.2, 31.5]) {
     addIonicColumn(55.4, cz, 1.8, 19.2, 0.84);
   }
+  // Giant columns on pedestals between the three arches, and the entablature all columns carry
+  for (const cz of [-5.0, 8.0]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(2.5, 3.8, 2.5), stoneMat);
+    foot.position.set(54.2, -0.1, cz);
+    root.add(foot);
+    addIonicColumn(54.2, cz, 1.8, 19.2, 0.84);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 65.0), stoneMat);
+  beam.position.set(53.9, 21.7, 1.5);
+  root.add(beam);
   // Portico cornice & attic balustrade at y = 25 m
   const porticoCap = new THREE.Mesh(new THREE.BoxGeometry(17.5, 1.6, 65.5), stoneMat);
   porticoCap.position.set(47.2, 24.8, 1.5);
@@ -489,14 +504,21 @@ export function addGrandPalais(root, mats) {
     wingR.position.z = 0.85;
     wingR.rotation.set(-0.3, -0.35, -0.4);
     qg.add(chariot, figure, wingL, wingR);
-    for (const hz of [-2.4, -0.8, 0.8, 2.4]) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.15, 0.72), bronzeMat);
-      body.position.set(1.2, 5.8, hz);
-      body.rotation.z = 0.36;
-      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.55, 0.54), bronzeMat);
-      neck.position.set(2.3, 6.9, hz);
-      neck.rotation.z = -0.32;
-      qg.add(body, neck);
+    // Four rearing horses side by side: body, neck, head, raised forelegs, hind legs, tail
+    const part = (w, h, d, x, y, z, turn) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bronzeMat);
+      m.position.set(x, y, z);
+      m.rotation.z = turn;
+      qg.add(m);
+    };
+    for (const hz of [-2.7, -0.9, 0.9, 2.7]) {
+      part(3.0, 1.15, 0.85, 1.5, 6.5, hz, 0.5);
+      part(0.7, 1.9, 0.5, 3.1, 8.1, hz, -0.45);
+      part(1.25, 0.55, 0.42, 3.8, 8.8, hz, -0.4);
+      part(1.5, 0.3, 0.55, 3.4, 6.9, hz, 0.35);
+      part(0.3, 1.2, 0.5, 4.0, 6.6, hz, 0.25);
+      part(0.42, 2.0, 0.6, 0.5, 5.2, hz, -0.15);
+      part(0.3, 1.6, 0.3, -0.1, 5.9, hz, -0.5);
     }
     root.add(qg);
   };
@@ -752,6 +774,20 @@ export function addGrandPalais(root, mats) {
   addSpine(x0, zc + 15.8, x0, zSouth);
   addSpine(x0 + 15.8, zc, xEast, zc);
   addSpine(xWest, zc, x0 - 15.8, zc);
+  // The steelwork carries on down the three rounded glass ends
+  const addEndRib = (t, at) => {
+    const pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const p = (i / 8) * Math.PI * 0.5;
+      pts.push(at(profileU(t) * Math.cos(p), ySpring + (profileY(t) - ySpring) * Math.cos(p) + 0.25, Math.sin(p)));
+    }
+    root.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.3, 4, false), ironGreenMat));
+  };
+  for (const t of [Math.PI * 0.25, Math.PI * 0.5, Math.PI * 0.75]) {
+    addEndRib(t, (u, y, s) => new THREE.Vector3(x0 + u, y, zNorth - s * 10.15));
+    addEndRib(t, (u, y, s) => new THREE.Vector3(x0 + u, y, zSouth + s * 10.15));
+    addEndRib(t, (u, y, s) => new THREE.Vector3(xWest - s * 19.7, y, zc + u));
+  }
 
   // =========================================================================
   // 4. REAR WING (Palais de la Découverte, exact GP_REAR_RING, turned ~6.38°)

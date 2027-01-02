@@ -44,6 +44,22 @@ function pointInRing(x, z, ring) {
   return inside;
 }
 
+/** Move every edge of a convex ring (clockwise seen from above) outward by d metres; negative moves it inward. */
+function offsetConvex(ring, d) {
+  const n = ring.length;
+  const edge = (i) => {
+    const [x1, z1] = ring[(i + n) % n], [x2, z2] = ring[(i + 1 + n) % n];
+    const l = Math.hypot(x2 - x1, z2 - z1);
+    const nx = (z2 - z1) / l, nz = -(x2 - x1) / l;
+    return [nx, nz, x1 * nx + z1 * nz + d];
+  };
+  return ring.map((_, i) => {
+    const [a, b, c] = edge(i - 1), [e, f, g] = edge(i);
+    const det = a * f - b * e;
+    return [(c * f - b * g) / det, (a * g - c * e) / det];
+  });
+}
+
 function addFlatPoly(parent, ring, y, mat, uvScale = 0.08) {
   const outer = signedAreaXZ(ring) > 0 ? ring.slice().reverse() : ring;
   const contour = outer.map(([x, z]) => new THREE.Vector2(x, -z));
@@ -119,27 +135,50 @@ export function addPetitPalais(root, mats) {
     uScale: 1 / 14,
   });
 
-  // Sloped roof ridge crown over the 4 wings (inset cleanly inside the mapped footprint)
-  const addRoofRidge = (w, h, d, x, y, z, turn = 0) => {
-    const geo = new THREE.CylinderGeometry(1, 1, h, 4, 1);
-    geo.rotateY(Math.PI / 4);
-    const rp = geo.attributes.position;
-    for (let i = 0; i < rp.count; i++) {
-      const cut = rp.getY(i) > 0 ? 4.8 : 0.4;
-      rp.setX(i, (rp.getX(i) * Math.max(2.0, w - cut)) / Math.SQRT2);
-      rp.setZ(i, (rp.getZ(i) * Math.max(2.0, d - cut)) / Math.SQRT2);
+  // One hipped roof around the courtyard: slopes up from the cornice, flat on top, slopes down to the court
+  const roofFoot = [[139.6,-55.6],[157.4,-56.4],[213.4,-35.2],[218.0,-29.6],[218.0,35.4],[213.2,41.6],[157.4,63.4],[139.6,64.0]];
+  const roofCourt = [
+    [155.6,-23.8],[171.3,-23.2],[181.0,-18.9],[188.6,-13.6],[192.2,-1.8],[192.3,3.2],[190.5,13.5],[189.0,19.8],
+    [183.3,24.0],[171.6,30.2],[155.6,30.9],
+  ];
+  const roofTopOuter = offsetConvex(roofFoot, -3.6);
+  const roofTopCourt = offsetConvex(roofCourt, 3.0);
+  const roofPos = [];
+  const roofUv = [];
+  const ROOF_Y0 = 19.15, ROOF_Y1 = 21.9;
+  const addSlope = (foot, top, outward) => {
+    for (let i = 0; i < foot.length; i++) {
+      const k = (i + 1) % foot.length;
+      const a = [foot[i][0], ROOF_Y0, foot[i][1]], b = [foot[k][0], ROOF_Y0, foot[k][1]];
+      const c = [top[k][0], ROOF_Y1, top[k][1]], d = [top[i][0], ROOF_Y1, top[i][1]];
+      const quad = outward ? [a, d, c, a, c, b] : [a, b, c, a, c, d];
+      for (const p of quad) {
+        roofPos.push(...p);
+        roofUv.push(p[0] * 0.05, p[2] * 0.05);
+      }
     }
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, slateMat);
-    m.position.set(x, y + h * 0.5, z);
-    m.rotation.y = turn;
-    m.castShadow = true;
-    root.add(m);
   };
-  addRoofRidge(14.5, 2.8, 100.0, 148.0, 19.2, 3.5, 0);        // West front wing
-  addRoofRidge(54.0, 2.6, 15.5, 184.0, 19.2, -37.0, -0.37);   // North tapered wing
-  addRoofRidge(54.0, 2.6, 15.5, 184.0, 19.2, 44.0, 0.37);     // South tapered wing
-  addRoofRidge(16.0, 2.6, 56.0, 206.5, 19.2, 3.5, 0);         // East rear wing
+  addSlope(roofFoot, roofTopOuter, true);
+  addSlope(roofCourt, roofTopCourt, false);
+  const topContour = roofTopOuter.slice().reverse().map(([x, z]) => new THREE.Vector2(x, -z));
+  const topHole = roofTopCourt.map(([x, z]) => new THREE.Vector2(x, -z));
+  const topPts = topContour.concat(topHole);
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(topContour, [topHole])) {
+    const [p, q, t] = [topPts[a], topPts[b], topPts[c]];
+    const up = (q.x - p.x) * (t.y - p.y) - (q.y - p.y) * (t.x - p.x) > 0;
+    for (const v of up ? [p, q, t] : [p, t, q]) {
+      roofPos.push(v.x, ROOF_Y1, -v.y);
+      roofUv.push(v.x * 0.05, -v.y * 0.05);
+    }
+  }
+  const hipGeo = new THREE.BufferGeometry();
+  hipGeo.setAttribute('position', new THREE.Float32BufferAttribute(roofPos, 3));
+  hipGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roofUv, 2));
+  hipGeo.computeVertexNormals();
+  const hipRoof = new THREE.Mesh(hipGeo, slateMat);
+  hipRoof.castShadow = true;
+  hipRoof.receiveShadow = true;
+  root.add(hipRoof);
 
   // =========================================================================
   // 2. FRONT COLONNADE (Tall windows between columns along Avenue Winston-Churchill)
@@ -160,7 +199,8 @@ export function addPetitPalais(root, mats) {
   // 3. FOUR ROUNDED CORNER PAVILIONS WITH SMALL DOMES
   // =========================================================================
   const addCornerDome = (cx, cz, r, hBase, hDome) => {
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.98, 2.6, isLite ? 10 : 14), stoneMat);
+    const segs = isLite ? 12 : 20;
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.98, 2.6, segs), stoneMat);
     drum.position.set(cx, hBase + 1.3, cz);
     const prof = [
       new THREE.Vector2(r * 0.92, 0),
@@ -169,15 +209,15 @@ export function addPetitPalais(root, mats) {
       new THREE.Vector2(r * 0.32, hDome * 0.92),
       new THREE.Vector2(r * 0.14, hDome),
     ];
-    const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, isLite ? 10 : 14), zincDomeMat);
+    const dome = new THREE.Mesh(new THREE.LatheGeometry(prof, segs), zincDomeMat);
     dome.position.set(cx, hBase + 2.5, cz);
     dome.castShadow = !isLite;
     const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.55, 2.4, 6), goldMat);
     fin.position.set(cx, hBase + 2.5 + hDome + 1.1, cz);
     root.add(drum, dome, fin);
   };
-  addCornerDome(147.8, -50.2, 9.6, 19.2, 6.2); // NW pavilion
-  addCornerDome(147.8,  57.2, 9.6, 19.2, 6.2); // SW pavilion
+  addCornerDome(147.8, -50.2, 8.4, 19.2, 6.2); // NW pavilion
+  addCornerDome(147.8,  57.2, 8.4, 19.2, 6.2); // SW pavilion
   addCornerDome(212.5, -30.0, 7.2, 19.2, 5.0); // NE pavilion
   addCornerDome(212.5,  36.8, 7.2, 19.2, 5.0); // SE pavilion
 
@@ -229,6 +269,27 @@ export function addPetitPalais(root, mats) {
   const fanBar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 9.6), recessMat);
   fanBar.position.set(133.85, 10.2, pz);
   root.add(fanBar);
+
+  // Bars and rays of the wrought-iron gate
+  for (const gz of [-3.9, -3.1, -2.35, -0.8, 0, 0.8, 2.35, 3.1, 3.9]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 7.6, 0.12), recessMat);
+    bar.position.set(133.88, 5.9, pz + gz);
+    root.add(bar);
+  }
+  for (let i = 1; i < 6; i++) {
+    const a = (i / 6) * Math.PI;
+    const ray = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.0, 0.14), recessMat);
+    ray.position.set(133.88, 10.2 + Math.sin(a) * 2.6, pz + Math.cos(a) * 2.6);
+    ray.rotation.x = Math.PI / 2 - a;
+    root.add(ray);
+  }
+
+  // Entablature carried by the columns, and the cornice along the top of the portal
+  const ppBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.3, 27.6), stoneMat);
+  ppBeam.position.set(132.5, 20.3, pz);
+  const ppCornice = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.8, 28.6), stoneMat);
+  ppCornice.position.set(136.8, 24.5, pz);
+  root.add(ppBeam, ppCornice);
 
   // Paired Ionic columns flanking the Porte Dorée arch
   for (const cz of [-11.5, -8.8, 8.8, 11.5]) {
@@ -345,10 +406,10 @@ export function addPetitPalais(root, mats) {
 
     // Curved gallery roof sloping gently inward from outer wall (y=9.9) to colonnade entablature (y=9.2)
     periRoofPos.push(
-      ix0, periH + 0.8, iz0,  ox0, periH + 1.5, oz0,  ox1, periH + 1.5, oz1,
-      ix0, periH + 0.8, iz0,  ox1, periH + 1.5, oz1,  ix1, periH + 0.8, iz1
+      ix0, periH + 0.8, iz0,  ox1, periH + 1.5, oz1,  ox0, periH + 1.5, oz0,
+      ix0, periH + 0.8, iz0,  ix1, periH + 0.8, iz1,  ox1, periH + 1.5, oz1
     );
-    periRoofUv.push(i / 4, 0, i / 4, 1, (i + 1) / 4, 1, i / 4, 0, (i + 1) / 4, 1, (i + 1) / 4, 0);
+    periRoofUv.push(i / 4, 0, (i + 1) / 4, 1, i / 4, 1, i / 4, 0, (i + 1) / 4, 0, (i + 1) / 4, 1);
 
     // Inner stone entablature frieze band (y = 7.6 to 9.2) facing the garden
     periEntPos.push(

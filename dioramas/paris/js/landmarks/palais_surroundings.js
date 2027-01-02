@@ -158,7 +158,7 @@ export function buildPalaisSurroundings(getElevation) {
   });
   const coneRoofMat = new THREE.MeshStandardMaterial({
     name: 'LandmarkRoof',
-    color: 0x90ccb9, // Pale green copper/zinc cone roof of Théâtre du Rond-Point (#A3E3D1)
+    color: 0x6fae99, // Pale green copper/zinc cone roof of Théâtre du Rond-Point (#A3E3D1)
     roughness: 0.50,
     metalness: 0.26,
   });

@@ -869,8 +869,9 @@ function cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, building
   const hw = width_m * 0.5;
   const hd = depth_m * 0.5;
 
-  // Rasterize only buildings that buildOSMBuildings actually draws, preserving open courtyards
-  const cols = 2048;
+  // Rasterize only buildings that buildOSMBuildings actually draws, preserving open courtyards.
+  // One pixel per metre: with coarser ones the Seine shows through light wells and gaps between houses.
+  const cols = Math.ceil(width_m);
   const rows = Math.round((cols * depth_m) / width_m);
   const pxX = cols / width_m;
   const pxZ = rows / depth_m;
@@ -908,12 +909,7 @@ function cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, building
       return sa * 0.5;
     };
 
-    const canvas = document.createElement('canvas');
-    canvas.width = cols;
-    canvas.height = rows;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.setTransform(pxX, 0, 0, pxZ, cols * 0.5, rows * 0.5);
-    ctx.fillStyle = '#fff';
+    const drawn = [];
 
     const maxBoundX = WORLD_WIDTH * 0.5 - 2.5;
     const maxBoundZ = WORLD_DEPTH * 0.5 - 2.5;
@@ -948,24 +944,42 @@ function cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, building
       }
       if (minElev < 0.25 && maxElev < 1.2) continue;
 
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j][0], pts[j][1]);
-      ctx.closePath();
-      if (b.i && b.i.length > 0) {
-        for (let h = 0; h < b.i.length; h++) {
-          const hole = b.i[h];
-          if (!hole || hole.length < 3 || Math.abs(signedArea(hole)) < 4.0) continue;
-          ctx.moveTo(hole[0][0], hole[0][1]);
-          for (let j = 1; j < hole.length; j++) ctx.lineTo(hole[j][0], hole[j][1]);
-          ctx.closePath();
-        }
+      const rings = [pts];
+      for (const hole of b.i || []) {
+        if (hole && hole.length >= 3 && Math.abs(signedArea(hole)) >= 4.0) rings.push(hole);
       }
-      ctx.fill('evenodd');
+      drawn.push({ rings, minZ, maxZ });
     }
 
-    const rgba = ctx.getImageData(0, 0, cols, rows).data;
-    for (let i = 0; i < mask.length; i++) mask[i] = rgba[i * 4] > 127 ? 1 : 0;
+    // Painted in bands to keep the canvas small. 'lighter' adds the two half-covered sides of a shared wall up to a
+    // full pixel, so only pixels that houses cover completely count as built.
+    const BAND = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = cols;
+    canvas.height = BAND;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff';
+    for (let top = 0; top < rows; top += BAND) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cols, BAND);
+      ctx.setTransform(pxX, 0, 0, pxZ, cols * 0.5, rows * 0.5 - top);
+      ctx.globalCompositeOperation = 'lighter';
+      const z0 = top / pxZ - hd;
+      const z1 = (top + BAND) / pxZ - hd;
+      for (const { rings, minZ, maxZ } of drawn) {
+        if (maxZ < z0 || minZ > z1) continue;
+        ctx.beginPath();
+        for (const ring of rings) {
+          ctx.moveTo(ring[0][0], ring[0][1]);
+          for (let j = 1; j < ring.length; j++) ctx.lineTo(ring[j][0], ring[j][1]);
+          ctx.closePath();
+        }
+        ctx.fill('evenodd');
+      }
+      const count = Math.min(BAND, rows - top);
+      const rgba = ctx.getImageData(0, 0, cols, count).data;
+      for (let i = 0; i < cols * count; i++) mask[top * cols + i] = rgba[i * 4 + 3] >= 250 ? 1 : 0;
+    }
     canvas.width = canvas.height = 1;
   }
 
@@ -985,7 +999,7 @@ function cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, building
     waterMask.isWet(x + BANK_DIAG, z - BANK_DIAG) && waterMask.isWet(x - BANK_DIAG, z + BANK_DIAG)
   );
 
-  const WALL_PAD = 1.5;
+  const WALL_PAD = 0.75; // half a pixel diagonal: no pixel the triangle touches is missed
   const triInsideBuilding = (x0, z0, x1, z1, x2, z2) => {
     if (!isBuiltAt(x0, z0) || !isBuiltAt(x1, z1) || !isBuiltAt(x2, z2)) return false;
     // Outward edge normals (ensure CCW orientation in XZ so dot(p - v, n) <= WALL_PAD means inside)
