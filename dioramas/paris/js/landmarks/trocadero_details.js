@@ -142,11 +142,16 @@ function steppedPlinth(x, z, yBase, yTop, w, d, yaw = 0) {
   const baseH = Math.min(0.32, h * 0.25);
   const capH = Math.min(0.22, h * 0.18);
   const dieH = Math.max(0.1, h - baseH - capH);
-  const parts = [
-    boxGeo(w + 0.34, baseH, d + 0.34, 0, baseH * 0.5, 0),
-    boxGeo(w, dieH, d, 0, baseH + dieH * 0.5, 0),
-    boxGeo(w + 0.22, capH, d + 0.22, 0, baseH + dieH + capH * 0.5, 0),
-  ];
+  const parts = isLite
+    ? [
+        boxGeo(w + 0.30, baseH, d + 0.30, 0, baseH * 0.5, 0),
+        boxGeo(w + 0.08, dieH + capH, d + 0.08, 0, baseH + (dieH + capH) * 0.5, 0),
+      ]
+    : [
+        boxGeo(w + 0.34, baseH, d + 0.34, 0, baseH * 0.5, 0),
+        boxGeo(w, dieH, d, 0, baseH + dieH * 0.5, 0),
+        boxGeo(w + 0.22, capH, d + 0.22, 0, baseH + dieH + capH * 0.5, 0),
+      ];
   return placeGeos(parts, x, yBase, z, yaw, 1);
 }
 
@@ -739,7 +744,7 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
     [-38.0, 61.2, L.court],          [36.0, 61.2, L.court],
     [-31.6, 93.4, L.fountain],       [30.6, 93.4, L.fountain],
   ];
-  const lampSeg = isLite ? 4 : 6;
+  const lampSeg = isLite ? 3 : 6;
   for (const [lx, lz, ly] of lampSpots) {
     const postH = ly > L.terrace ? 3.2 : 4.2;
     const pole = loft([
@@ -974,8 +979,8 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   ];
   for (const [cx, cz, yaw, hex] of cloths) {
     const parts = [colorBox(1.85, 0.04, 1.30, 0, 0.02, 0, hex)];
-    // Miniature Eiffel Tower souvenirs arranged on the cloth
-    const miniCount = isLite ? 3 : 5;
+    // Miniature Eiffel Tower souvenirs arranged on the cloth (desktop only)
+    const miniCount = isLite ? 0 : 5;
     for (let k = 0; k < miniCount; k++) {
       const mx = -0.58 + (k / (miniCount - 1)) * 1.16;
       const mz = (k % 2 === 0 ? -0.22 : 0.22);
