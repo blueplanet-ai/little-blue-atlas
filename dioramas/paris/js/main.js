@@ -282,7 +282,7 @@ async function boot() {
       camera,
       renderer.domElement,
       terrain.getElevation,
-      [terrain.terrainMesh, buildings.group, landmarks.group],
+      [terrain.terrainMesh, terrain.waterMesh, buildings.group, landmarks.group],
       { roadIndex, buildingIndex, getSmoothElevation: terrain.getSmoothElevation }
     );
 

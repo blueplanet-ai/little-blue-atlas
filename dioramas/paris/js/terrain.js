@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { isOnBridge } from './bridges.js';
+import { LANDMARK_EXCLUSIONS } from './buildings.js';
 import { isLite } from './device.js';
-import { latLonToXZ } from './config.js';
+import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 // The elevation data is a radar surface, so it has a hill of 5 to 13 m where a big building really stands on
 // level ground. Hand-built landmarks have one floor, and on such a hill their edges hung in the air.
@@ -296,6 +297,7 @@ export function buildTerrain(terrainData, context = {}) {
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, buildingsData, getElevation });
 
   const groundPBR = createGroundPBRTextures();
   const groundAOTex = createGroundAOTexture(width_m, depth_m, buildingsData);
@@ -848,6 +850,201 @@ function createWaterMask(width_m, depth_m, waterPolys) {
       return c >= 0 && r >= 0 && c < cols && r < rows && data[r * cols + c] > 127;
     },
   };
+}
+
+/**
+ * Drops terrain triangles wholly under the Seine (with bank margin) or wholly inside drawn
+ * buildings (preserving courtyards, landmark exclusions and small buildings skipped in lite).
+ */
+function cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, buildingsData, getElevation }) {
+  const index = geo.index;
+  if (!index) return;
+  const pos = geo.attributes.position;
+  const hw = width_m * 0.5;
+  const hd = depth_m * 0.5;
+
+  // Rasterize only buildings that buildOSMBuildings actually draws, preserving open courtyards
+  const cols = 2048;
+  const rows = Math.round((cols * depth_m) / width_m);
+  const pxX = cols / width_m;
+  const pxZ = rows / depth_m;
+  const mask = new Uint8Array(cols * rows);
+
+  const list = buildingsData?.buildings;
+  if (list && list.length > 0) {
+    const resolvedExclusions = LANDMARK_EXCLUSIONS.map((ex) => {
+      const pt = latLonToXZ(ex.lat, ex.lon);
+      if (ex.r !== undefined) return { x: pt.x, z: pt.z, r2: ex.r * ex.r };
+      const rot = ex.rot || 0;
+      return { x: pt.x, z: pt.z, hw: ex.hw, hd: ex.hd, cos: Math.cos(rot), sin: Math.sin(rot) };
+    });
+    const isExcluded = (cx, cz) => {
+      for (let i = 0; i < resolvedExclusions.length; i++) {
+        const ex = resolvedExclusions[i];
+        const dx = cx - ex.x, dz = cz - ex.z;
+        if (ex.r2 !== undefined) {
+          if (dx * dx + dz * dz < ex.r2) return true;
+        } else {
+          const lx = dx * ex.cos - dz * ex.sin;
+          const lz = dx * ex.sin + dz * ex.cos;
+          if (Math.abs(lx) <= ex.hw && Math.abs(lz) <= ex.hd) return true;
+        }
+      }
+      return false;
+    };
+    const signedArea = (pts) => {
+      let sa = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, z1] = pts[i];
+        const [x2, z2] = pts[(i + 1) % pts.length];
+        sa += x1 * z2 - x2 * z1;
+      }
+      return sa * 0.5;
+    };
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cols;
+    canvas.height = rows;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.setTransform(pxX, 0, 0, pxZ, cols * 0.5, rows * 0.5);
+    ctx.fillStyle = '#fff';
+
+    const maxBoundX = WORLD_WIDTH * 0.5 - 2.5;
+    const maxBoundZ = WORLD_DEPTH * 0.5 - 2.5;
+    const minArea = isLite ? 62.0 : 14.0;
+
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const pts = b.p;
+      if (!pts || pts.length < 3) continue;
+      let cx = 0, cz = 0;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let j = 0; j < pts.length; j++) {
+        const x = pts[j][0], z = pts[j][1];
+        cx += x; cz += z;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+      cx /= pts.length;
+      cz /= pts.length;
+      if (minX < -maxBoundX || maxX > maxBoundX || minZ < -maxBoundZ || maxZ > maxBoundZ) continue;
+      if (isExcluded(cx, cz)) continue;
+      if (Math.abs(signedArea(pts)) < minArea) continue;
+      const baseElev = getElevation(cx, cz);
+      if (baseElev < 0.65) continue;
+      let minElev = baseElev, maxElev = baseElev;
+      for (let j = 0; j < pts.length; j++) {
+        const pe = getElevation(pts[j][0], pts[j][1]);
+        if (pe < minElev) minElev = pe;
+        if (pe > maxElev) maxElev = pe;
+      }
+      if (minElev < 0.25 && maxElev < 1.2) continue;
+
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j][0], pts[j][1]);
+      ctx.closePath();
+      if (b.i && b.i.length > 0) {
+        for (let h = 0; h < b.i.length; h++) {
+          const hole = b.i[h];
+          if (!hole || hole.length < 3 || Math.abs(signedArea(hole)) < 4.0) continue;
+          ctx.moveTo(hole[0][0], hole[0][1]);
+          for (let j = 1; j < hole.length; j++) ctx.lineTo(hole[j][0], hole[j][1]);
+          ctx.closePath();
+        }
+      }
+      ctx.fill('evenodd');
+    }
+
+    const rgba = ctx.getImageData(0, 0, cols, rows).data;
+    for (let i = 0; i < mask.length; i++) mask[i] = rgba[i * 4] > 127 ? 1 : 0;
+    canvas.width = canvas.height = 1;
+  }
+
+  const isBuiltAt = (x, z) => {
+    const c = Math.floor((x + hw) * pxX);
+    const r = Math.floor((z + hd) * pxZ);
+    return c >= 0 && r >= 0 && c < cols && r < rows && mask[r * cols + c] === 1;
+  };
+
+  const BANK_PAD = 4.5;
+  const BANK_DIAG = BANK_PAD * 0.7071;
+  const isDeepWater = (x, z) => (
+    waterMask.isWet(x, z) &&
+    waterMask.isWet(x + BANK_PAD, z) && waterMask.isWet(x - BANK_PAD, z) &&
+    waterMask.isWet(x, z + BANK_PAD) && waterMask.isWet(x, z - BANK_PAD) &&
+    waterMask.isWet(x + BANK_DIAG, z + BANK_DIAG) && waterMask.isWet(x - BANK_DIAG, z - BANK_DIAG) &&
+    waterMask.isWet(x + BANK_DIAG, z - BANK_DIAG) && waterMask.isWet(x - BANK_DIAG, z + BANK_DIAG)
+  );
+
+  const WALL_PAD = 1.5;
+  const triInsideBuilding = (x0, z0, x1, z1, x2, z2) => {
+    if (!isBuiltAt(x0, z0) || !isBuiltAt(x1, z1) || !isBuiltAt(x2, z2)) return false;
+    // Outward edge normals (ensure CCW orientation in XZ so dot(p - v, n) <= WALL_PAD means inside)
+    const cross = (x1 - x0) * (z2 - z0) - (z1 - z0) * (x2 - x0);
+    const s = cross >= 0 ? 1 : -1;
+    const e0x = x1 - x0, e0z = z1 - z0, l0 = Math.hypot(e0x, e0z) || 1;
+    const e1x = x2 - x1, e1z = z2 - z1, l1 = Math.hypot(e1x, e1z) || 1;
+    const e2x = x0 - x2, e2z = z0 - z2, l2 = Math.hypot(e2x, e2z) || 1;
+    const n0x = (e0z / l0) * s, n0z = (-e0x / l0) * s;
+    const n1x = (e1z / l1) * s, n1z = (-e1x / l1) * s;
+    const n2x = (e2z / l2) * s, n2z = (-e2x / l2) * s;
+
+    const minX = Math.min(x0, x1, x2) - WALL_PAD;
+    const maxX = Math.max(x0, x1, x2) + WALL_PAD;
+    const minZ = Math.min(z0, z1, z2) - WALL_PAD;
+    const maxZ = Math.max(z0, z1, z2) + WALL_PAD;
+    const c0 = Math.max(0, Math.floor((minX + hw) * pxX));
+    const c1 = Math.min(cols - 1, Math.floor((maxX + hw) * pxX));
+    const r0 = Math.max(0, Math.floor((minZ + hd) * pxZ));
+    const r1 = Math.min(rows - 1, Math.floor((maxZ + hd) * pxZ));
+
+    for (let r = r0; r <= r1; r++) {
+      const pz = (r + 0.5) / pxZ - hd;
+      const row = r * cols;
+      for (let c = c0; c <= c1; c++) {
+        if (mask[row + c] === 1) continue;
+        const px = (c + 0.5) / pxX - hw;
+        if (
+          (px - x0) * n0x + (pz - z0) * n0z <= WALL_PAD &&
+          (px - x1) * n1x + (pz - z1) * n1z <= WALL_PAD &&
+          (px - x2) * n2x + (pz - z2) * n2z <= WALL_PAD
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  const src = index.array;
+  const kept = [];
+  for (let i = 0; i < src.length; i += 3) {
+    const a = src[i], b = src[i + 1], c = src[i + 2];
+    const x0 = pos.getX(a), z0 = pos.getZ(a);
+    const x1 = pos.getX(b), z1 = pos.getZ(b);
+    const x2 = pos.getX(c), z2 = pos.getZ(c);
+
+    if (
+      waterMask.isWet(x0, z0) && waterMask.isWet(x1, z1) && waterMask.isWet(x2, z2) &&
+      isDeepWater(x0, z0) && isDeepWater(x1, z1) && isDeepWater(x2, z2) &&
+      isDeepWater((x0 + x1) * 0.5, (z0 + z1) * 0.5) &&
+      isDeepWater((x1 + x2) * 0.5, (z1 + z2) * 0.5) &&
+      isDeepWater((x2 + x0) * 0.5, (z2 + z0) * 0.5) &&
+      isDeepWater((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3)
+    ) {
+      continue;
+    }
+
+    if (triInsideBuilding(x0, z0, x1, z1, x2, z2)) {
+      continue;
+    }
+
+    kept.push(a, b, c);
+  }
+  geo.setIndex(kept);
 }
 
 function createQuayMasonryTexture() {
