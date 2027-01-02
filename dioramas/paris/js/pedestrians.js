@@ -119,6 +119,31 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
     }
   }
 
+  // People standing at the front edge of the Trocadéro terrace looking at the Eiffel Tower, plus souvenir sellers
+  const trocStanders = [
+    // Spectators along the front parapet (z = 43.6), looking toward the Eiffel Tower (+z)
+    [-36, 43.6, 0, 1], [-30, 43.7, 0.1, 1], [-21, 43.6, 0, 1], [-14.5, 43.7, -0.05, 1],
+    [-12.8, 43.7, 0.08, 1], [-6.5, 43.6, 0, 1], [-4.8, 43.7, -0.05, 1], [1.2, 43.6, 0, 1],
+    [3.0, 43.7, 0.06, 1], [9.5, 43.6, -0.08, 1], [16.5, 43.7, 0, 1], [18.2, 43.7, -0.04, 1],
+    [28.5, 43.6, 0.05, 1], [35.5, 43.7, -0.05, 1],
+    // Souvenir sellers standing beside their cloths & forecourt stalls
+    [-34.5, 39.2, 0, 1], [-23.5, 39.5, 0, 1], [22.5, 39.3, 0, 1], [33.0, 39.1, 0, 1],
+    [-38.0, -63.0, 0.1, 1], [34.0, -63.0, -0.1, 1],
+  ];
+  for (const [k, [lx, lz, dx, dz]] of trocStanders.entries()) {
+    const [x1, z1] = fromTrocadero(lx, lz);
+    const [x2, z2] = fromTrocadero(lx + dx * 0.05, lz + dz * 0.05);
+    walkers.push({
+      x1, z1, x2, z2,
+      t: 0,
+      dir: 1,
+      speed: 0,
+      phase: k * 1.13,
+      scale: 0.90 + (k % 4) * 0.04,
+      level: false, // no prams or dogs for stationary terrace spectators/vendors
+    });
+  }
+
   // People on the long Trocadéro stairs, two on each flight, clear of its side walls
   for (const [k, s] of PIECES.filter((q) => q.along && q.steps > 10).entries()) {
     for (const [n, f] of [0.3, 0.7].entries()) {
@@ -201,7 +226,7 @@ export function buildPedestrians(roadsData, getElevation, parksData = null, shar
   // Prams and dogs only go where the path is close to level, as they reach ahead of the person
   for (const w of walkers) {
     const d = Math.hypot(w.x2 - w.x1, w.z2 - w.z1);
-    w.level = Math.abs(getElevation(w.x2, w.z2) - getElevation(w.x1, w.z1)) < d * 0.05;
+    w.level = w.speed > 0 && Math.abs(getElevation(w.x2, w.z2) - getElevation(w.x1, w.z1)) < d * 0.05;
   }
   const people = createPeople(walkers, WARDROBE);
   group.add(people.group);

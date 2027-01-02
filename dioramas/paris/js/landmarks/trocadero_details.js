@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { APPEARANCES } from '../config.js';
 import { isLite, prefersCalm } from '../device.js';
-import { FIGURES, LEVELS, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
+import { FIGURES, FORECOURT_LIFT, LEVELS, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 
 const L = LEVELS;
 
@@ -953,6 +953,82 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   jetsMesh.name = 'TrocaderoWaterJets';
   jetsMesh.renderOrder = 3;
 
+  // ---- STEP 6: LIFE (SOUVENIR CLOTHS ON TERRACE & TWO SMALL STALLS BY THE SQUARE) ----
+  const stallParts = [];
+  function colorBox(w, h, d, cx, cy, cz, hex) {
+    const g = boxGeo(w, h, d, cx, cy, cz);
+    const col = new THREE.Color(hex);
+    const n = g.attributes.position.count;
+    const arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.toArray(arr, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return g;
+  }
+
+  // 6A. Four souvenir cloths on the ground near the front of the terrace (middle left completely open)
+  const cloths = [
+    [-34.5, 40.5, 0.08, 0x263854],
+    [-23.5, 40.8, -0.06, 0x7c2d38],
+    [22.5, 40.6, 0.05, 0x2e4a3b],
+    [33.0, 40.4, -0.09, 0x3b344c],
+  ];
+  for (const [cx, cz, yaw, hex] of cloths) {
+    const parts = [colorBox(1.85, 0.04, 1.30, 0, 0.02, 0, hex)];
+    // Miniature Eiffel Tower souvenirs arranged on the cloth
+    const miniCount = isLite ? 3 : 5;
+    for (let k = 0; k < miniCount; k++) {
+      const mx = -0.58 + (k / (miniCount - 1)) * 1.16;
+      const mz = (k % 2 === 0 ? -0.22 : 0.22);
+      const mh = 0.24 + (k % 3) * 0.06;
+      const cone = new THREE.ConeGeometry(0.065, mh, 4, 1, false).translate(mx, 0.04 + mh * 0.5, mz);
+      const nonIdx = cone.toNonIndexed();
+      cone.dispose();
+      nonIdx.deleteAttribute('uv');
+      const tc = new THREE.Color(k % 2 === 0 ? 0xd9b85c : 0x9aa2aa);
+      const n = nonIdx.attributes.position.count;
+      const carr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) tc.toArray(carr, i * 3);
+      nonIdx.setAttribute('color', new THREE.BufferAttribute(carr, 3));
+      parts.push(nonIdx);
+    }
+    stallParts.push(...placeGeos(parts, cx, L.terrace, cz, yaw, 1));
+  }
+
+  // 6B. Two small Parisian souvenir/crêpe stalls by Place du Trocadéro (grounded on forecourt)
+  for (const [sx, sz, yaw, awningHex] of [
+    [-38.0, -64.5, 0.14, 0x8f2d32],
+    [34.0, -64.5, -0.14, 0x264b6e],
+  ]) {
+    const sy = groundY(sx, sz) + FORECOURT_LIFT;
+    const parts = [
+      // Dark green Parisian kiosk counter base (skirted -0.5 m so it never hovers on forecourt slope)
+      colorBox(3.1, 1.55, 1.7, 0, 0.275, 0, 0x274234),
+      // Pale wooden counter top
+      colorBox(3.25, 0.10, 1.85, 0, 1.08, 0, 0xd8c8a8),
+      // Back display board
+      colorBox(2.9, 1.35, 0.14, 0, 1.75, -0.76, 0x344a3c),
+      // Four slender corner awning posts
+      colorBox(0.09, 1.45, 0.09, -1.45, 1.80, 0.78, 0x222a26),
+      colorBox(0.09, 1.45, 0.09, 1.45, 1.80, 0.78, 0x222a26),
+      colorBox(0.09, 1.45, 0.09, -1.45, 1.80, -0.78, 0x222a26),
+      colorBox(0.09, 1.45, 0.09, 1.45, 1.80, -0.78, 0x222a26),
+      // Canvas awning canopy + cream trim fascia
+      colorBox(3.5, 0.18, 2.25, 0, 2.55, 0.05, awningHex),
+      colorBox(3.52, 0.16, 0.08, 0, 2.40, 1.15, 0xf2ead8),
+    ];
+    stallParts.push(...placeGeos(parts, sx, sy, sz, yaw, 1));
+  }
+
+  const stallMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.08,
+  });
+  const stallsMesh = new THREE.Mesh(mergeGeometries(stallParts, false), stallMat);
+  stallsMesh.name = 'TrocaderoStalls';
+  stallsMesh.castShadow = true;
+  stallsMesh.receiveShadow = true;
+
   // ---- MATERIALS & MERGED MESHES ----
   const bronzeMat = new THREE.MeshStandardMaterial({
     color: 0x3b4039,
@@ -1010,7 +1086,7 @@ export function buildTrocaderoDetails(getElevation, sharedMats) {
   hedgeMesh.castShadow = true;
   hedgeMesh.receiveShadow = true;
 
-  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh, hedgeMesh, jetsMesh);
+  group.add(goldMesh, bronzeMesh, stoneMesh, letterMesh, lawnMesh, hedgeMesh, jetsMesh, stallsMesh);
 
   function setAppearance(id) {
     const app = APPEARANCES[id] || APPEARANCES.normal;

@@ -193,12 +193,18 @@ export const FIGURES = [[-24.5, -41], [-24.5, -30], [-24.5, -19], [-24.5, -8.5],
 /** Round spots people keep out of, as [x, z, radius] in world metres: statues, plinths, and the two square basins */
 export const TROCADERO_OBSTACLES = [
   ...FIGURES.map((p) => [...p, 1.4]),
+  [-38.0, -64.5, 2.4], // West forecourt stall
+  [34.0, -64.5, 2.4],  // East forecourt stall
   [47.5, 10, 2.5],     // Apollon musagète
   [-50.6, 11, 2.6],    // Hercule et le taureau de Crète
   [-35.0, 33.5, 3.2],  // West terrace lawn strip
   [-27.0, 33.5, 3.2],  // West terrace lawn strip
   [24.0, 33.5, 3.2],   // East terrace lawn strip
   [32.0, 33.5, 3.2],   // East terrace lawn strip
+  [-34.5, 40.5, 1.5],  // Souvenir cloth
+  [-23.5, 40.8, 1.5],  // Souvenir cloth
+  [22.5, 40.6, 1.5],   // Souvenir cloth
+  [33.0, 40.4, 1.5],   // Souvenir cloth
   [-22.7, 57.0, 2.0],  // Flore
   [20.6, 57.0, 2.0],   // Pomone
   [-15.8, 91.5, 2.0],  // L'Homme
