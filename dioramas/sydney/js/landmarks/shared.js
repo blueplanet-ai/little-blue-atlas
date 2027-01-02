@@ -201,3 +201,30 @@ varying vec3 vUplightNorm;`
   };
   return uniforms;
 }
+
+/** A stone block that a railway runs into: open face at `from`, solid down to the ground all the way to `to`. */
+export function buildTunnelPortal({ from, to, width, floorY, height, getElevation, stoneMat }) {
+  const group = new THREE.Group();
+  group.name = 'RailTunnelPortal';
+  const [dx, dz] = [to[0] - from[0], to[1] - from[1]];
+  const length = Math.hypot(dx, dz);
+  const base = Math.min(getElevation(...from), getElevation(...to)) - 1.5;
+  group.position.set(from[0], 0, from[1]);
+  group.rotation.y = Math.atan2(dx, dz); // local +Z runs into the tunnel
+  const block = (w, y0, y1, d, x, z, mat = stoneMat) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, y1 - y0, d), mat);
+    m.position.set(x, (y0 + y1) / 2, z);
+    m.castShadow = m.receiveShadow = true;
+    group.add(m);
+  };
+  const wall = 0.7;
+  const top = floorY + height;
+  block(width, base, floorY - 0.35, length, 0, length / 2);
+  for (const side of [-1, 1]) block(wall, floorY - 0.35, top, length, side * (width - wall) / 2, length / 2);
+  block(width, top, top + 1.1, length, 0, length / 2);
+  block(width + 0.8, top + 1.1, top + 1.7, 1.2, 0, 0.4);
+  block(width - wall * 2, floorY - 0.35, top, 0.6, 0, length - 0.3);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x0d0f12 });
+  block(width - wall * 2, floorY + 0.4, top, 0.3, 0, length * 0.8, dark);
+  return group;
+}

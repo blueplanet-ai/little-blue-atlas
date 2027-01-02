@@ -30,10 +30,22 @@
 - **Search** finds Crown Sydney.
 - Levels measured, not listened to: New Year's Eve -23 LUFS (Paris Bastille Day -23), Winter lights -28, Boxing Day -28, Everyday -32, train -23, ferry -25.
 
+## Roads (31 December 2026)
+- **Raised roads (`decks.js`):** every mapped bridge and viaduct is planned once (`planDecks`: heights, at most 6.5 % slope) and drawn as one kind of deck with asphalt, lane lines, parapets and columns. The Cahill Expressway runs unbroken from the Bradfield Highway over Cumberland, Harrington and George Streets to the garden. Short "bridges" with nothing below them are ordinary road. `fitBuildingsUnderDecks` lowers or drops mapped buildings that would come up through a deck.
+- **Lanes (`config.js` `laneLayout`):** road width, lane lines and the lanes cars drive in all come from the mapped number of lanes. Solid edge lines on motorways only. `planTapers` in `junctions.js` eases a road into a narrower one.
+- **Bridge approach (`terrain.js` `gradeMotorways`, `bridges.js`):** the ground under the Bradfield Highway is levelled, so its carriageways are separate roads instead of one slab. The railway goes into a portal at Wynyard, where the train turns back out of sight.
+- **Western Distributor:** both carriageways enter a covered way near King Street instead of stopping in a square. Four tunnel mouths that no road needed are gone, one is new.
+- **Weak:** in a few places a low deck passes less than 3 m over another road (near `(-846, 1561)`, `(-930, 1622)`, `(530, 1058)`), so a car there can touch it. Upper Fort Street still ends bluntly beside the highway, as mapped. Merging roads leave a few short, uneven edge lines.
+- **Checked** in Chromium with software graphics: `qa_geometry.py` 0 failures; 10 simulated minutes of traffic (280 cars, 0 jumps); 12 minutes of train and ferry; Walk mode on four routes; 1,500 camera frames with labels; flicker at 63 views; themes, tour, jetpack and search at desktop and phone size; New Year's Eve and rain; home page, Paris and San Francisco open without errors. **Not checked:** Safari, a real phone, a real graphics card.
+- **Opening view now:** 472 draw calls and 962,495 triangles; lite 436 and 914,067.
+
+## Stacked buildings (31 December 2026)
+- **Fault:** the map often stacks several shapes in one place (the terraces of the hotel on Elizabeth Street are 15 shapes). `buildings.js` nudged the lower ones outward by up to 0.54 m, but the cap gave most of them the same nudge, so their walls shared a plane again and broke into patches.
+- **Now (`buildings.js`, Phase 2):** a shared wall is drawn once. The taller shape draws it, except when a tower of another look rises out of a wider building: that tower starts at the wider building's roof. Shapes wholly inside a taller one are left out, terraces of one building share one look, and roof units stay off courtyards and out of taller shapes. Don't bring back the nudge.
+
 ## Weak or Missing
 - **Lawns:** gray patches where the ground pokes through the grass, at Observatory Hill and by the Art Gallery. They were there before Part 2.
 - **Walk mode:** walkers pass through hand-built landmarks and wharf sheds, as before.
-- **Cahill east ramp seam:** Minor triangular overlap where the ground street meets the ramp crest near `(68, 265)`.
 - **Cover clouds:** Two faint sky clouds pass over the Royal Botanic Garden / Barangaroo region in `cover.webp` and `share.jpg`.
 - **Government House annex:** The plain adjacent OSM office block connects visually to the porte-cochère wing.
 - **Circular Quay piers:** Narrow yellow seawall edge segments remain visible alongside Wharves 2–6.
@@ -54,3 +66,9 @@
 - **Desktop, opening view (`?quality=high`):** `430 → 461` draw calls (`<= 900`), `816,748 → 881,071` triangles (`<= 2,500,000`); `427` geometries, `49` textures.
 - **Lite, opening view (`?quality=lite`):** `394 → 426` draw calls (`<= 900`), `782,068 → 839,879` triangles (`<= 1,800,000`); `392` geometries, `49` textures.
 - **Compressed download (excl. Three.js CDN & fonts):** `0.53 → 0.55 MB` gzipped (`2.01 MB` raw; limit `4 MB`).
+
+## Landmark views and labels (2026-12-30)
+
+- Barangaroo and Sydney Tower stand further back and aim higher, so the whole tower and its label are on screen. A landmark's label sits at `labelHeight`, so check that point fits below the top menus when changing `aimHeight` or `camOffset`.
+- The chosen landmark's label is placed first, so neighbours make way for it (St Mary's lost its own label on an upright phone before).
+- Checked in headless Chromium (software graphics) at 1667×975, 1440×900, 1280×650, 390×844 and 375×667. Not checked: Safari, a real phone.

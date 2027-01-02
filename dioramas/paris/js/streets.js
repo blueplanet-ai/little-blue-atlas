@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getRoadWidth } from './config.js';
+import { outsideTrocadero } from './trocadero_ground.js';
 
 /**
  * Street surfaces: one continuous sheet of asphalt over one sheet of pavement, so streets
@@ -112,13 +113,13 @@ export function createSheet() {
 }
 
 /** Covers a mapped outline, in pieces small enough to follow the ground. */
-export function layPolygon(sheet, ring, holes, heightAt) {
+export function layPolygon(sheet, ring, holes, heightAt, longest = 24) {
   const flat = (pts) => pts.map(([x, z]) => new THREE.Vector2(x, z));
   const points = [ring, ...holes].flat();
   const lay = (a, b, c) => {
     const edges = [[a, b, c], [b, c, a], [c, a, b]].map(([p, q, r]) => ({ p, q, r, len: Math.hypot(p[0] - q[0], p[1] - q[1]) }));
     const { p, q, r, len } = edges.reduce((m, e) => (e.len > m.len ? e : m));
-    if (len > 24) {
+    if (len > longest) {
       const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       lay(p, mid, r);
       lay(mid, q, r);
@@ -245,7 +246,7 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
   for (const r of drawn) {
     const halfW = getRoadWidth(r) / 2;
     if (r.t === 4) {
-      ribbon(cobble, r.p, halfW, LEVEL.cobble);
+      for (const part of r.b ? [r.p] : outsideTrocadero(r.p)) ribbon(cobble, part, halfW, LEVEL.cobble);
     } else {
       const margin = r.t <= 2 ? 2 : 1.2;
       ribbon(pavement, r.p, halfW + margin, LEVEL.pavement, margin);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRoadWidth, WATER_LEVEL } from './config.js';
+import { laneLayout } from './config.js';
 import { isLite } from './device.js';
 import { ROAD_LEVEL } from './streets.js';
 import { TUNNEL_MOUTHS } from './junctions.js';
@@ -37,7 +37,7 @@ const isNearEdge = (x, z, hw, hd, pad = 32) =>
 const isNearTunnel = (x, z, pad = 28) =>
   TUNNEL_MOUTHS.some((m) => Math.hypot(x - m.at[0], z - m.at[1]) <= pad);
 
-function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, hw, hd }) {
+function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, deckAt, hw, hd }) {
   const edges = [];
   const nodes = new Map();
   const ensureNode = (key) => {
@@ -57,15 +57,18 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
   };
 
   /** pts are {x, y, z}. One-way edges only allow traversal from -> to (dir = +1). */
-  const addEdge = (pts, from, to, halfW, tier, bridge = false, ow = false, laneOverride = null) => {
+  const addEdge = (pts, from, to, tier, bridge = false, ow = false, count = 1, laneWidth = 3.3) => {
     const cum = [0];
     for (let i = 1; i < pts.length; i++) {
       cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
     }
     const length = cum[cum.length - 1];
     if (length < 0.5) return null;
-    const lane = laneOverride !== null ? laneOverride : (ow ? 0 : Math.max(1.3, Math.min(3.0, halfW * 0.42)));
-    const edge = { pts, cum, length, from, to, tier, bridge, ow: Boolean(ow), lane, cars: [] };
+    // Middle of each lane, as metres to the left of the mapped line in the direction of travel
+    const lanes = [];
+    if (ow) for (let k = 0; k < count; k++) lanes.push((k - (count - 1) / 2) * laneWidth);
+    else for (let k = 0; k < Math.max(1, Math.floor(count / 2)); k++) lanes.push(count < 2 ? 1.3 : (k + 0.5) * laneWidth);
+    const edge = { pts, cum, length, from, to, tier, bridge, ow: Boolean(ow), lanes, cars: [] };
     edges.push(edge);
     attach(from, edge, 1, pts[0]);
     if (!ow) attach(to, edge, -1, pts[pts.length - 1]);
@@ -97,14 +100,15 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
   }
 
   for (const r of drawn) {
-    const elevFn = r.b
-      ? (x, z) => Math.max(WATER_LEVEL + 8.5, heightAt(x, z, ROAD_LEVEL + 0.02))
+    const { count, lane } = laneLayout(r);
+    const elevFn = r.deck
+      ? (x, z) => deckAt(r, x, z) + 0.02
       : (x, z) => heightAt(x, z, ROAD_LEVEL + 0.02);
     let run = [];
     const flush = () => {
       if (run.length > 1) {
         const [from, to] = [nodeKey(run[0]), nodeKey(run[run.length - 1])];
-        addEdge(follow(run, elevFn), from, to, getRoadWidth(r) / 2, r.t, Boolean(r.b), Boolean(r.ow));
+        addEdge(follow(run, elevFn), from, to, r.t, Boolean(r.b), Boolean(r.ow), count, lane);
       }
       run = [];
     };
@@ -127,7 +131,7 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
     const points = bp.points;
     const last = points.length - 1;
     const keys = [nodeKey([points[0].x, points[0].z]), nodeKey([points[last].x, points[last].z])];
-    addEdge(points, keys[0], keys[1], bp.halfW || 2.0, bp.tier || 1, true, Boolean(bp.ow), bp.laneOverride ?? 0);
+    addEdge(points, keys[0], keys[1], bp.tier || 1, true, Boolean(bp.ow), bp.lanes, bp.laneWidth);
 
     for (const [isStart, pt, adjPt, key] of [
       [true, points[0], points[1], keys[0]],
@@ -157,8 +161,8 @@ function createNetwork({ roads, bridgePaths, heightAt, inBounds, isWater, skip, 
         }
       }
       if (best) {
-        if (isStart) addEdge([best.pos, pt], best.nKey, key, 2.0, 1, true, true, 0);
-        else addEdge([pt, best.pos], key, best.nKey, 2.0, 1, true, true, 0);
+        if (isStart) addEdge([best.pos, pt], best.nKey, key, 1, true, true, bp.lanes, bp.laneWidth);
+        else addEdge([pt, best.pos], key, best.nKey, 1, true, true, bp.lanes, bp.laneWidth);
       }
     }
   }
@@ -394,6 +398,12 @@ export function buildTraffic(options) {
     return entries[entries.length - 1];
   };
 
+  /** The lane of a street closest to where the car already drives. */
+  const nearestLane = (edge, lane, slot) => {
+    const at = lane + (slot - 0.5) * 0.8;
+    return edge.lanes.reduce((best, l) => (Math.abs(l - at) < Math.abs(best - at) ? l : best));
+  };
+
   const cars = [];
   const detachCar = (car) => {
     if (!car.edge) return;
@@ -402,11 +412,13 @@ export function buildTraffic(options) {
   };
   const place = (car, edge, dir, s, fresh = false) => {
     detachCar(car);
+    const lane = edge.lanes[Math.floor(car.slot * edge.lanes.length)];
     Object.assign(car, {
       edge,
       dir,
       s,
-      lane: edge.lane,
+      lane,
+      aim: lane,
       speedNow: edge.bridge ? car.speed * 1.25 : car.speed * 0.7,
       waited: 0,
       turn: null,
@@ -422,14 +434,14 @@ export function buildTraffic(options) {
     edge.cars.push(car);
   };
   const addCar = (edge, dir, s) => {
-    const car = { position: new THREE.Vector3(), speed: 10.0 + (cars.length % 5) * 1.8, edge: null };
+    const car = { position: new THREE.Vector3(), speed: 10.0 + (cars.length % 5) * 1.8, slot: (cars.length * 0.618) % 1, edge: null };
     place(car, edge, dir, s, false);
     cars.push(car);
   };
 
   const bridgeEdges = main.filter((e) => e.bridge && e.length > 60);
   for (const e of bridgeEdges) {
-    const count = Math.min(10, Math.max(2, Math.floor(e.length / 110)));
+    const count = Math.min(9, Math.max(1, Math.floor(e.length / 110))) * e.lanes.length;
     for (let k = 0; k < count && cars.length < MAX_CARS * 0.45; k++) {
       addCar(e, 1, ((k + 0.35 + 0.3 * random()) / count) * e.length);
     }
@@ -526,7 +538,7 @@ export function buildTraffic(options) {
       let minAhead = Infinity;
       for (let p = 0; p < peers.length; p++) {
         const other = peers[p];
-        if (other === car || other.dir !== car.dir) continue;
+        if (other === car || other.dir !== car.dir || Math.abs(other.aim - car.aim) > 1.5) continue;
         const gap = car.dir > 0 ? other.s - car.s : car.s - other.s;
         if (gap > 0 && gap < minAhead) minAhead = gap;
       }
@@ -552,6 +564,7 @@ export function buildTraffic(options) {
           Object.assign(car, {
             edge,
             dir,
+            aim: nearestLane(edge, car.lane, car.slot),
             s: dir > 0 ? Math.min(edge.length - 0.01, over) : Math.max(0.01, edge.length - over),
             next: pickNext(edge, dir),
             fresh: false,
@@ -579,7 +592,7 @@ export function buildTraffic(options) {
       const z = car.turn[1] + (aim[1] - car.turn[1]) * blend;
       const len = Math.hypot(x, z);
       car.turn = len > 0.05 ? [x / len, z / len] : aim;
-      car.lane += (edge.lane - car.lane) * blend;
+      car.lane += (car.aim - car.lane) * (1 - Math.exp(-step / 9));
     }
     const [tx, tz] = car.turn;
     const done = dir > 0 ? car.s : edge.length - car.s;

@@ -83,30 +83,104 @@ function pointInPoly2D(x, z, pts) {
   return inside;
 }
 
-function outsetPolygonCCW(pts, dist) {
-  const n = pts.length;
-  const edgeNormals = new Array(n);
-  for (let j = 0; j < n; j++) {
-    const [x1, z1] = pts[j];
-    const [x2, z2] = pts[(j + 1) % n];
-    const len = Math.hypot(x2 - x1, z2 - z1);
-    edgeNormals[j] = len > 1e-4 ? [-(z2 - z1) / len, (x2 - x1) / len] : null;
-  }
-  const out = new Array(n);
-  for (let k = 0; k < n; k++) {
-    const n1 = edgeNormals[(k - 1 + n) % n] || edgeNormals[k] || [0, 0];
-    const n2 = edgeNormals[k] || n1;
-    let mx = n1[0] + n2[0];
-    let mz = n1[1] + n2[1];
-    const mLen = Math.hypot(mx, mz);
-    if (mLen > 1e-4) {
-      mx /= mLen; mz /= mLen;
-      const denom = Math.max(0.5, mx * n1[0] + mz * n1[1]);
-      const scale = Math.min(dist * 2.0, dist / denom);
-      out[k] = [pts[k][0] + mx * scale, pts[k][1] + mz * scale];
-    } else {
-      out[k] = [pts[k][0] + n1[0] * dist, pts[k][1] + n1[1] * dist];
+// Walls closer together than this, facing the same way, count as one wall
+const SHARED_WALL = 0.2;
+// Corners closer to a taller shape's wall than this are moved onto it
+const SNAP_TO_WALL = 0.45;
+
+/**
+ * The stretches [t0, t1] of the wall p -> q that stand inside ring, or on one of its walls that faces the same way.
+ * A third value says whether it is on a wall. Both rings run in the same direction. A wall that only touches from outside (a party wall) is not covered.
+ */
+function coveredStretches(p, q, ring) {
+  const dx = q[0] - p[0], dz = q[1] - p[1];
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-3) return [];
+  const ux = dx / len, uz = dz / len;
+  const cuts = [0, len];
+  const same = [];
+  for (let k = 0; k < ring.length; k++) {
+    const a = ring[k], b = ring[(k + 1) % ring.length];
+    const ex = b[0] - a[0], ez = b[1] - a[1];
+    const el = Math.hypot(ex, ez);
+    if (el < 1e-3) continue;
+    const ta = (a[0] - p[0]) * ux + (a[1] - p[1]) * uz, sa = (a[1] - p[1]) * ux - (a[0] - p[0]) * uz;
+    const tb = (b[0] - p[0]) * ux + (b[1] - p[1]) * uz, sb = (b[1] - p[1]) * ux - (b[0] - p[0]) * uz;
+    if (sa > 0 !== sb > 0) cuts.push(ta + ((tb - ta) * sa) / (sa - sb));
+    if ((ex * ux + ez * uz) / el > 0.98 && tb > 0 && ta < len) {
+      same.push([ta, sa, tb, sb]);
+      cuts.push(ta, tb);
     }
+  }
+  const ts = cuts.filter((t) => t >= 0 && t <= len).sort((m, n) => m - n);
+  const out = [];
+  for (let k = 0; k + 1 < ts.length; k++) {
+    if (ts[k + 1] - ts[k] < 0.02) continue;
+    const t = (ts[k] + ts[k + 1]) * 0.5;
+    const onWall = same.some(([ta, sa, tb, sb]) => t >= ta && t <= tb && Math.abs(sa + ((sb - sa) * (t - ta)) / (tb - ta)) < SHARED_WALL);
+    if (!onWall && !pointInPoly2D(p[0] + ux * t, p[1] + uz * t, ring)) continue;
+    const last = out[out.length - 1];
+    if (last && last[2] === onWall && ts[k] - last[1] < 0.03) last[1] = ts[k + 1];
+    else out.push([ts[k], ts[k + 1], onWall]);
+  }
+  return out;
+}
+
+/** Moves corners that stand almost on a wall of ring onto that wall, so no sliver of roof sticks out. */
+function snapToWalls(pts, ring) {
+  return pts.map(([x, z]) => {
+    let best = SNAP_TO_WALL, to = [x, z];
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], b = ring[(k + 1) % ring.length];
+      const ex = b[0] - a[0], ez = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+      const d = Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z);
+      if (d < best) { best = d; to = [a[0] + ex * t, a[1] + ez * t]; }
+    }
+    return to;
+  });
+}
+
+/** Share of a ring's outline that lies in or on another ring. */
+function coveredShare(ring, other) {
+  let all = 0, covered = 0;
+  for (let j = 0; j < ring.length; j++) {
+    const p = ring[j], q = ring[(j + 1) % ring.length];
+    all += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    for (const [t0, t1] of coveredStretches(p, q, other)) covered += t1 - t0;
+  }
+  return all > 0 ? covered / all : 0;
+}
+
+/**
+ * What is left of a wall (len wide, y0 to y1) after taking away the hidden rectangles { t0, t1, y0, y1 }.
+ * Returns [t0, t1, y0, y1] pieces.
+ */
+function visiblePieces(len, y0, y1, hidden) {
+  if (!hidden.length) return [[0, len, y0, y1]];
+  const ts = [0, len];
+  for (const h of hidden) ts.push(Math.max(0, h.t0), Math.min(len, h.t1));
+  ts.sort((m, n) => m - n);
+  const out = [];
+  let open = [];
+  for (let k = 0; k + 1 < ts.length; k++) {
+    if (ts[k + 1] - ts[k] < 0.02) continue;
+    const t = (ts[k] + ts[k + 1]) * 0.5;
+    const next = [];
+    let y = y0;
+    const over = hidden.filter((h) => h.t0 < t && h.t1 > t).sort((m, n) => m.y0 - n.y0);
+    for (const h of over) {
+      if (h.y0 - y > 0.05) next.push([ts[k], ts[k + 1], y, Math.min(h.y0, y1)]);
+      y = Math.max(y, h.y1);
+    }
+    if (y1 - y > 0.05) next.push([ts[k], ts[k + 1], y, y1]);
+    // Widen the pieces next to this one instead of starting new ones
+    for (const piece of next) {
+      const same = open.find((o) => o[2] === piece[2] && o[3] === piece[3]);
+      if (same) { piece[0] = same[0]; out.splice(out.indexOf(same), 1); }
+      out.push(piece);
+    }
+    open = next;
   }
   return out;
 }
@@ -543,7 +617,7 @@ function makeRoofBucket() {
   return { pos: [], norm: [], uv: [], col: [] };
 }
 
-function pushWallQuad(b, p0, p1, p2, p3, nx, ny, nz, u0, v0, u1, v1, col, hBot, hTop, edgeLen, gBot, gTop, dBot, streetFront, code, bSeed) {
+function pushWallQuad(b, p0, p1, p2, p3, nx, ny, nz, u0, v0, u1, v1, col, hBot, hTop, edgeLen, gBot, gTop, dBot, streetFront, code, bSeed, s0 = 0, s1 = edgeLen, dTop = 0) {
   b.pos.push(
     p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2],
     p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]
@@ -556,8 +630,8 @@ function pushWallQuad(b, p0, p1, p2, p3, nx, ny, nz, u0, v0, u1, v1, col, hBot, 
   b.uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
   b.height.push(hBot, hBot, hTop, hBot, hTop, hTop);
   b.facade.push(
-    0, gBot, dBot, edgeLen, gBot, dBot, edgeLen, gTop, 0,
-    0, gBot, dBot, edgeLen, gTop, 0, 0, gTop, 0
+    s0, gBot, dBot, s1, gBot, dBot, s1, gTop, dTop,
+    s0, gBot, dBot, s1, gTop, dTop, s0, gTop, dTop
   );
 }
 
@@ -673,7 +747,7 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
     const rawH = Math.max(3.2, Number(b.h) || 10.0);
     const mh = Math.max(0, Number(b.mh) || 0);
     const yBot = mh > 0.5 ? baseY + mh : baseY - 0.8;
-    // Deterministic vertical stagger prevents overlapping OSM parts from z-fighting
+    // Small stagger keeps the roofs of neighbours apart
     const yTop = baseY + rawH + (i % 7) * 0.14;
     if (yTop - yBot < 1.2) continue;
 
@@ -693,64 +767,74 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
       spanX: maxX - minX, spanZ: maxZ - minZ,
       cx, cz, baseY, rawH, mh, yBot, yTop,
       style: forcedStyle,
-      outset: 0,
+      parapetH: 0,
+      taller: [], // records that overlap this one and rise higher
+      over: [], // records that hide part of this one's walls
+      look: null, // the record whose colours and windows this one takes
       skip: false,
     });
   }
 
-  // Phase 2: Coplanar separation for touching/overlapping OSM building:part walls
+  // Phase 2: The map often stacks several shapes in one place (terraces, podiums, building parts).
+  // Their shared walls are drawn once. Moving the shapes apart instead makes the walls meet again elsewhere.
+  for (const r of records) {
+    r.parapetH = r.rawH >= 45 ? 1.1 : r.rawH >= 16 && r.style <= 2 ? 0.65 : 0;
+    r.look = r;
+  }
   const cellSize = 60.0;
   const grid = new Map();
-  for (let rIdx = 0; rIdx < records.length; rIdx++) {
-    const rec = records[rIdx];
-    for (let gx = Math.floor(rec.minX / cellSize); gx <= Math.floor(rec.maxX / cellSize); gx++) {
-      for (let gz = Math.floor(rec.minZ / cellSize); gz <= Math.floor(rec.maxZ / cellSize); gz++) {
-        const key = `${gx},${gz}`;
-        let cell = grid.get(key);
-        if (!cell) { cell = []; grid.set(key, cell); }
-        cell.push(rIdx);
-      }
-    }
-  }
+  const pairs = [];
+  const lookOf = (r) => { while (r.look !== r) r = r.look; return r; };
   for (let rIdx = 0; rIdx < records.length; rIdx++) {
     const a = records[rIdx];
-    if (a.skip || a.mh > 0.5) continue;
-    const checked = new Set();
+    const near = new Set();
     for (let gx = Math.floor(a.minX / cellSize); gx <= Math.floor(a.maxX / cellSize); gx++) {
       for (let gz = Math.floor(a.minZ / cellSize); gz <= Math.floor(a.maxZ / cellSize); gz++) {
-        const cell = grid.get(`${gx},${gz}`);
-        if (!cell) continue;
-        for (let ci = 0; ci < cell.length; ci++) {
-          const bIdx = cell[ci];
-          if (bIdx === rIdx || checked.has(bIdx)) continue;
-          checked.add(bIdx);
-          const b = records[bIdx];
-          if (b.skip || b.mh > 0.5) continue;
-          if (a.minX > b.maxX || a.maxX < b.minX || a.minZ > b.maxZ || a.maxZ < b.minZ) continue;
-          // Drop exact duplicate footprint stacked strictly inside a taller building of same base
-          if (
-            bIdx > rIdx &&
-            a.area < b.area * 0.96 &&
-            Math.abs(a.yTop - b.yTop) < 0.8 &&
-            pointInPoly2D(a.cx, a.cz, b.ordered)
-          ) {
-            a.skip = true;
-            break;
-          }
-          // Nudge shorter overlapping building outward cleanly so shared walls never Z-fight
-          const reach = Math.max(18, Math.max(a.spanX, a.spanZ, b.spanX, b.spanZ) * 0.65);
-          if (a.rawH < b.rawH && Math.hypot(a.cx - b.cx, a.cz - b.cz) < reach) {
-            a.outset = Math.min(0.54, a.outset + 0.27);
-          }
+        const key = `${gx},${gz}`;
+        const cell = grid.get(key);
+        if (!cell) grid.set(key, [a]);
+        else {
+          for (const b of cell) near.add(b);
+          cell.push(a);
         }
-        if (a.skip) break;
       }
-      if (a.skip) break;
+    }
+    for (const b of near) {
+      if (a.minX > b.maxX || a.maxX < b.minX || a.minZ > b.maxZ || a.maxZ < b.minZ) continue;
+      // Of two shapes of about the same height the larger one is drawn whole
+      const dTop = a.yTop - b.yTop;
+      const [low, high] = (Math.abs(dTop) < 0.6 ? a.area < b.area : dTop < 0) ? [a, b] : [b, a];
+      const lowIn = coveredShare(low.ordered, high.ordered);
+      const highIn = coveredShare(high.ordered, low.ordered);
+      if (lowIn === 0 && highIn === 0) continue;
+      low.taller.push(high);
+      pairs.push([low, high, highIn > 0.9 && lowIn < 0.9]);
+      if (lowIn > 0.995 && high.yBot <= low.yBot + 0.6 && low.yTop + low.parapetH <= high.yTop + high.parapetH + 0.6) low.skip = true;
+      // Terraces of one building: each a little higher than the one it stands in
+      if (highIn > 0.9 && high.rawH < low.rawH * 1.3 && high.mh < 0.5 && low.mh < 0.5 && high.area > low.area * 0.6) {
+        const la = lookOf(low), lb = lookOf(high);
+        if (la !== lb) {
+          // A named tower sets the look, otherwise the terrace at street level
+          const [keep, give] = lb.b.n || (!la.b.n && lb.rawH < la.rawH) ? [lb, la] : [la, lb];
+          if (!(keep.b.n && give.b.n)) give.look = keep;
+        }
+      }
     }
   }
+  // The taller shape draws a shared wall, except a tower that rises out of a wider building of another look:
+  // that one starts at the wider building's roof.
+  for (const [low, high, rises] of pairs) {
+    if (rises && !low.skip && lookOf(low) !== lookOf(high)) high.over.push(low);
+    else low.over.push(high);
+  }
+  for (const r of records.filter((q) => q.taller.length).sort((p, q) => q.yTop - p.yTop)) {
+    for (const o of r.taller) r.ordered = snapToWalls(r.ordered, o.ordered);
+  }
+  /** True where a taller shape stands on the roof of rec. */
+  const isBuiltOver = (rec, x, z) => rec.taller.some((o) => o.yTop > rec.yTop + 0.6 && pointInPoly2D(x, z, o.ordered));
 
   // Phase 3: Emit walls, roofs, parapets, stepped tower crowns, and RoofKit plant
-  const emitRingWalls = (bucket, ring, y0, y1, hBot, hTop, streetY, style, wCol, uScale, vScale, streetFront, code, bSeed, rimCheck) => {
+  const emitRingWalls = (bucket, ring, y0, y1, hBot, hTop, streetY, style, wCol, uScale, vScale, streetFront, code, bSeed, rimCheck, over = []) => {
     const dBot = y1 - y0;
     for (let j = 0; j < ring.length; j++) {
       const [x1, z1] = ring[j];
@@ -764,26 +848,42 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
       const nz = dx / len;
       const faceShade = 0.93 + 0.07 * Math.max(-1, nx * 0.55 - nz * 0.78);
       const cShade = [wCol[0] * faceShade, wCol[1] * faceShade, wCol[2] * faceShade];
-      pushWallQuad(
-        bucket,
-        [x1, y0, z1], [x2, y0, z2], [x2, y1, z2], [x1, y1, z1],
-        nx, 0, nz,
-        0, 0, len * uScale, dBot * vScale,
-        cShade, hBot, hTop, len,
-        y0 - streetY, y1 - streetY, dBot,
-        streetFront, code, bSeed
-      );
-      if (rimCheck && len > 1.2) {
+      const hidden = [];
+      for (const o of over) {
+        for (const [t0, t1, onWall] of coveredStretches(ring[j], ring[(j + 1) % ring.length], o.ordered)) {
+          const top = onWall ? o.yTop + o.parapetH : o.yTop; // inside, the rim of o does not reach this wall
+          hidden.push({ t0, t1, y0: o.yBot <= y0 + 0.6 ? y0 : o.yBot, y1: Math.abs(top - y1) < 0.6 ? y1 : top });
+        }
+      }
+      const pieces = visiblePieces(len, y0, y1, hidden);
+      for (const [t0, t1, ya, yb] of pieces) {
+        const xa = x1 + (dx * t0) / len, za = z1 + (dz * t0) / len;
+        const xb = x1 + (dx * t1) / len, zb = z1 + (dz * t1) / len;
+        pushWallQuad(
+          bucket,
+          [xa, ya, za], [xb, ya, zb], [xb, yb, zb], [xa, yb, za],
+          nx, 0, nz,
+          t0 * uScale, (ya - y0) * vScale, t1 * uScale, (yb - y0) * vScale,
+          cShade, hBot + ya - y0, hBot + yb - y0, len,
+          ya - streetY, yb - streetY, y1 - ya,
+          streetFront, code, bSeed, t0, t1, y1 - yb
+        );
+      }
+      // The rim belongs only where the top of the wall is in the open
+      if (rimCheck && len > 1.2) for (const [t0, t1, , yb] of pieces) {
+        if (yb < y1 - 0.05 || t1 - t0 < 0.3) continue;
         const rimW = rimCheck.rimW;
-        const x1i = x1 - nx * rimW, z1i = z1 - nz * rimW;
-        const x2i = x2 - nx * rimW, z2i = z2 - nz * rimW;
+        const xa = x1 + (dx * t0) / len, za = z1 + (dz * t0) / len;
+        const xb = x1 + (dx * t1) / len, zb = z1 + (dz * t1) / len;
+        const x1i = xa - nx * rimW, z1i = za - nz * rimW;
+        const x2i = xb - nx * rimW, z2i = zb - nz * rimW;
         const copR = Math.min(1, wCol[0] * 0.68 + 0.30);
         const copG = Math.min(1, wCol[1] * 0.68 + 0.29);
         const copB = Math.min(1, wCol[2] * 0.68 + 0.27);
         const inR = copR * 0.62, inG = copG * 0.62, inB = copB * 0.62;
         parapetPos.push(
-          x1, y1, z1, x2, y1, z2, x2i, y1, z2i,
-          x1, y1, z1, x2i, y1, z2i, x1i, y1, z1i,
+          xa, y1, za, xb, y1, zb, x2i, y1, z2i,
+          xa, y1, za, x2i, y1, z2i, x1i, y1, z1i,
           x1i, y1, z1i, x2i, y1, z2i, x2i, rimCheck.yTop, z2i,
           x1i, y1, z1i, x2i, rimCheck.yTop, z2i, x1i, rimCheck.yTop, z1i
         );
@@ -796,17 +896,19 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
   for (let rIdx = 0; rIdx < records.length; rIdx++) {
     const rec = records[rIdx];
     if (rec.skip) continue;
-    const { rawIdx: i, b, cx, cz, baseY, rawH, mh, yBot, yTop, spanX, spanZ, style } = rec;
-    const ring = rec.outset > 0 ? outsetPolygonCCW(rec.ordered, rec.outset) : rec.ordered;
-    const bSeed = Math.floor(seeded(i, 19, 31) * 999) / 1000;
-    const tower = towerStyle(b.n, style, bSeed, rawH);
+    const { rawIdx: i, cx, cz, baseY, rawH, mh, yBot, yTop, spanX, spanZ, parapetH } = rec;
+    const ring = rec.ordered;
+    const look = lookOf(rec);
+    const { style } = look;
+    const bSeed = Math.floor(seeded(look.rawIdx, 19, 31) * 999) / 1000;
+    const tower = towerStyle(look.b.n, style, bSeed, look.rawH);
 
     // Tall towers and procedural overrides route into style 0 (glass shader) or 1 (concrete/pier shader)
     const bucketIdx = tower.pattern !== PATTERN.PAINTED && style > 1 ? 1 : style;
     const bucket = styleBuckets[bucketIdx];
     const tintHex = tower.stone !== null
       ? tower.stone
-      : wallTints[style][(i * 7) % wallTints[style].length];
+      : wallTints[style][(look.rawIdx * 7) % wallTints[style].length];
     tmpCol.setHex(tintHex);
     const wCol = [tmpCol.r, tmpCol.g, tmpCol.b];
 
@@ -816,7 +918,6 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
     const streetFront = mh < 0.5 && rawH >= 10 && style <= 2
       ? (rawH >= 48 ? 6.2 : 4.2)
       : 0;
-    const parapetH = rawH >= 45 ? 1.1 : (rawH >= 16 && style <= 2 ? 0.65 : 0);
     const yRim = yTop + parapetH;
     const rimCheck = parapetH > 0 && spanX > 6 && spanZ > 6
       ? { rimW: Math.min(0.55, Math.min(spanX, spanZ) * 0.14), yTop }
@@ -825,7 +926,7 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
     emitRingWalls(
       bucket, ring, yBot, yRim,
       yBot - baseY, yRim - baseY, baseY,
-      bucketIdx, wCol, uScale, vScale, streetFront, code, bSeed, rimCheck
+      bucketIdx, wCol, uScale, vScale, streetFront, code, bSeed, rimCheck, rec.over
     );
 
     const c2d = ring.map(([px, pz]) => new THREE.Vector2(px, -pz));
@@ -846,7 +947,7 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
       }
     } else {
       const targetRoof = style === 4 ? roofTileBucket : roofFlatBucket;
-      tmpCol.setHex(style === 4 ? 0x626b72 : flatRoofs[(i * 5) % flatRoofs.length]);
+      tmpCol.setHex(style === 4 ? 0x626b72 : flatRoofs[(look.rawIdx * 5) % flatRoofs.length]);
       const rCol = [tmpCol.r, tmpCol.g, tmpCol.b];
       const ry = yTop + 0.04;
       for (const [ia, ib, ic] of tris) {
@@ -874,7 +975,8 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
       style !== 4 &&
       ring.length >= 4 &&
       ring.length <= 16 &&
-      (tower.stepped || ring.length <= 10)
+      (tower.stepped || ring.length <= 10) &&
+      !rec.taller.some((o) => o.yTop > yTop + 0.6 && (isBuiltOver(rec, cx, cz) || coveredShare(o.ordered, ring) > 0.5))
     ) {
       const crownScale = (tower.stepped ? 0.66 : 0.50) + seeded(i, 43, 59) * 0.12;
       const crownH = tower.stepped ? 7.5 + seeded(i, 47, 61) * 9.5 : 3.8 + seeded(i, 47, 61) * 3.0;
@@ -931,6 +1033,8 @@ export function buildOSMBuildings(buildingsData, getElevation, assets, pierIndex
         ][kind];
         const ox = (r1 - 0.5) * kitSpanX * 0.42;
         const oz = (r2 - 0.5) * kitSpanZ * 0.42;
+        // Not over a courtyard or a notch in the outline, nor inside a taller shape
+        if (!pointInPoly2D(cx + ox, cz + oz, ring) || isBuiltOver(rec, cx + ox, cz + oz)) continue;
         roofKit.push({
           x: cx + ox, y: kitBaseY, z: cz + oz,
           w: Math.min(spec[0], kitSpanX * 0.48),

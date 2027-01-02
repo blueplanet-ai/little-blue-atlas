@@ -9,9 +9,9 @@ import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 
 // What gets wet or white in weather: [mesh or material names, how much darker, how much it mirrors the sky, how white in snow]
 const SOAKS = [
-  [/^Sydney(Asphalt|Cobbles)|^HarbourBridgeApproachAsphalt|^SydneyRoadBridges|^CircularQuayAsphalt/, 0.42, 1],
+  [/^Sydney(Asphalt|Cobbles)|^HarbourBridgeApproachAsphalt|^SydneyRoadBridges|^SydneyRaisedAsphalt|^CircularQuayAsphalt/, 0.42, 1],
   [/^HarbourBridgeDeckAsphalt/, 0.42, 1],
-  [/^SydneyPavements|^TimberWharves|^ConcreteWharves|^CircularQuayWharves|^TheRocksApron/, 0.34, 0.75],
+  [/^SydneyPavements|^SydneyFootbridges|^TimberWharves|^ConcreteWharves|^CircularQuayWharves|^TheRocksApron/, 0.34, 0.75],
   [/^SydneyRoadMarkings|^HarbourBridgeApproachLines/, 0.2, 0.6],
   [/^BuildingRoofsMembrane|^RoofKit/, 0.26, 0.45],
   [/^BuildingRoofsTile/, 0.24, 0.2, 0.6],

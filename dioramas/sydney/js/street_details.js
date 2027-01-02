@@ -6,7 +6,7 @@ import { isLite } from './device.js';
  * Sydney streetlamps placed along major CBD, waterfront and north shore streets.
  * Keeps pools low and subtle so distant night views do not wash into glare.
  */
-export function buildStreetDetails(roadsData, getElevation, buildingIndex, _roadIndex) {
+export function buildStreetDetails(roadsData, getElevation, buildingIndex, roadIndex) {
   const group = new THREE.Group();
   group.name = 'SydneyStreetDetails';
 
@@ -35,6 +35,7 @@ export function buildStreetDetails(roadsData, getElevation, buildingIndex, _road
         const px = x1 + dx * f + nx * halfW * side;
         const pz = z1 + dz * f + nz * halfW * side;
         if (Math.abs(px) > hw || Math.abs(pz) > hd) continue;
+        if (roadIndex?.isOnRoadAsphalt(px, pz, 0.4)) continue; // never in the middle of the next roadway
         const py = getElevation(px, pz);
         if (py < 1.8) continue;
         if (buildingIndex && buildingIndex.isInsideBuilding(px, pz, 0.8)) continue;

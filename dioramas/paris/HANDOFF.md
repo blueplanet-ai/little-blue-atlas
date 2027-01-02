@@ -22,6 +22,27 @@
 | Autumn (`autumn`) | 322 calls, 2,338,091 tris | 341 calls, 2,273,938 tris | 315 calls, 1,802,064 tris | 335 calls, 1,734,716 tris |
 | Christmas (`christmas`) | 288 calls, 2,337,530 tris | 307 calls, 2,273,377 tris | 281 calls, 1,807,187 tris | 301 calls, 1,739,839 tris |
 
+## Midday contrast (Claude, 2026-12-31)
+- At midday flat ground came out as pale as the stone on it. `js/midday.js` darkens the ground, lawns and trees (and shades the Palais de Chaillot and its roofs) only while the sun is high: none before 9:20 or after 15:40, and none under lying snow or the Christmas theme. Morning, evening and night are unchanged.
+- The values are in `MIDDAY`. The ground map's colours change through `ground.setMidday()`, meshes by name through their material colour, and green leaves in a shader, so blossom and autumn colours stay bright.
+- A new ground, pavement or tree mesh needs its name in `midday.js`, or it stays pale at midday.
+
+## Trocadéro: real layout (Claude, 2026-12-30)
+- `js/trocadero_ground.js` is the single source of the ground here. `PIECES` lists every paved level and stair in the landmark's own metres (x along the palace, z towards the Seine); `LEVELS` holds the heights. The model, `getElevation()`, people and Walk mode all read it. Change a height there, never in the model alone. `getLandElevation()` is still the bare grid.
+- Heights come from the step counts on the map (53 steps on each side of the terrace, at 16 cm). They are not confirmed with photos. The fountain level, the pool level and the stair from the court to the fountains are estimates.
+- `js/landmarks/trocadero.js`: palace on its mapped outline (`PALACE_RINGS`), one broad terrace with the theatre windows below, two side stairs, two square basins, the round upper basin, cascade and long pool with 20 water cannons. The old central steps did not exist in reality and are gone.
+- **Paving fix (2026-12-30):** the park's lawn sheet came up through the terrace. Lawns are now cut out under all paving (`outsidePaving()`), so a new entry in `PIECES` needs nothing else. `FORECOURT` carries the paving to the square: it lies on the ground, 14 cm up, and runs in under the pavement. Its mesh has `userData.isGround`, which keeps trees and people from treating it as a wall. If the streets on the square change, check its street side.
+- People no longer cross walls or terrace edges here, and Walk mode stops at drops above 0.9 m (`isTrocaderoDrop`).
+- Raised gray path bands and the mapped fountain basins are left out inside the landmark. Phones draw a quarter of the steps and at most 4,385 trees (was 4,500), to stay within the limit.
+- **Checked** (Chromium, software WebGL): 59 nearby walkers over time (none buried, floating or jumping), 27,999 paving points against the height function, Walk mode from 7 places in 4 directions, 10 simulated minutes of cars, boat and Métro (same as before), 1,500 moving frames with labels, themes, night, rain and snow by picture, the tour stop at 390 x 844, jetpack, dark mode with Reduce Motion, San Francisco and the home page load. `qa_geometry.py` passes.
+- **Not checked:** Safari, a real phone, a real graphics card, frame rates. The four other themes were already slightly over the phone limit (up to 1,808,400 tris) and still are (up to 1,807,689).
+- Still simple: the eight gilded figures, paving pattern, other statues and fountain detail (planned as a second step by Gemini).
+
+| Opening view | Before | After |
+| --- | --- | --- |
+| Desktop 1440 x 900 | 2,330,103 tris | 2,334,272 tris |
+| Lite 390 x 844 | 1,799,760 tris | 1,799,049 tris |
+
 ## Level ground under the landmarks (Claude, 2026-12-30)
 - **Cause of the hovering buildings:** `data/terrain.json` is a radar surface, so big buildings are hills of 5 to 13 m in it. A landmark has one floor, set from the middle of that hill, and its edges hung in the air: about 12 m at the north front of Les Invalides, about 10 m at the Grand Palais, 4 m or more at Musée d'Orsay and the Louvre.
 - **Fix:** `LANDMARK_GROUND` in `terrain.js` levels the ground under six landmarks and fades out over 35 to 60 m; river banks keep their height. `addFoundation()` in `shared.js` carries walls below the floor. Trocadéro stands on a real hill, so it only has foundations. Ordinary buildings now check the ground along their long walls too.

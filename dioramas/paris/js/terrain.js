@@ -3,6 +3,7 @@ import { isOnBridge } from './bridges.js';
 import { LANDMARK_EXCLUSIONS } from './buildings.js';
 import { isLite } from './device.js';
 import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
+import { shapeTrocaderoGround, toTrocadero, trocaderoSurface } from './trocadero_ground.js';
 
 // The elevation data is a radar surface, so it has a hill of 5 to 13 m where a big building really stands on
 // level ground. Hand-built landmarks have one floor, and on such a hill their edges hung in the air.
@@ -214,6 +215,8 @@ export function buildTerrain(terrainData, context = {}) {
     }
   }
 
+  shapeTrocaderoGround(landHeights, { grid_x, grid_z, width_m, depth_m });
+
   function sampleGrid(grid, x, z) {
     const u = (x + hw) / width_m;
     const v = (z + hd) / depth_m;
@@ -233,8 +236,8 @@ export function buildTerrain(terrainData, context = {}) {
   const waterMask = createWaterMask(width_m, depth_m, waterPolys);
   /** Street level, carried on level across the river. */
   const getLandElevation = (x, z) => sampleGrid(landHeights, x, z);
-  /** Ground height, dropping straight to the river bed at the quay walls. */
-  const getElevation = (x, z) => (waterMask.isWet(x, z) ? riverbedY : getLandElevation(x, z));
+  /** Ground height, dropping straight to the river bed at the quay walls. On the Trocadéro, the height of its paving. */
+  const getElevation = (x, z) => trocaderoSurface(x, z) ?? (waterMask.isWet(x, z) ? riverbedY : getLandElevation(x, z));
   /** Rounded banks, for cameras that glide over them. */
   const getSmoothElevation = (x, z) => sampleGrid(smoothHeights, x, z);
 
@@ -743,6 +746,9 @@ diffuseColor.a = mix(0.84, 0.95, smoothstep(0.0, 0.35, wBathT));`
       cz /= pts.length;
       // Place de la Concorde's twin fountains are modelled in 3D in concorde.js
       if (Math.hypot(cx - 174.3, cz + 330.6) < 80) continue;
+      // So is the Fontaine de Varsovie, in trocadero.js
+      const [tx, tz] = toTrocadero(cx, cz);
+      if (Math.abs(tx) < 40 && tz > 90 && tz < 240) continue;
       const by = getElevation(cx, cz);
       if (by < 1.5) continue;
       let sa = 0;

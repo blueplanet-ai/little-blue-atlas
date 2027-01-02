@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getRoadWidth } from './config.js';
+import { getRoadWidth, isMotorway, laneLayout, taperAt } from './config.js';
 
 /**
  * Street surfaces: one continuous sheet of asphalt over one sheet of pavement, so streets
@@ -16,6 +16,12 @@ const direction = (a, b) => {
   return [(b[0] - a[0]) / len, (b[1] - a[1]) / len, len];
 };
 const angleBetween = (a, b) => Math.acos(THREE.MathUtils.clamp(a[0] * b[0] + a[1] * b[1], -1, 1));
+
+/** Where two roads overlap, the lane lines of the wider one run through. */
+export const outranks = (a, b) => {
+  const [x, y] = [laneLayout(a).half, laneLayout(b).half];
+  return x !== y ? x > y : String(a.p[0]) > String(b.p[0]);
+};
 
 /** Rounds the mapped streets into curves. Every mapped point stays where it is. */
 export function smoothStreets(roadsData) {
@@ -130,7 +136,7 @@ export function layPolygon(sheet, ring, holes, heightAt) {
 }
 
 /** heightAt(x, z, lift) gives the street level; skip(road) leaves out ways that are built elsewhere. */
-export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip }) {
+export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip, aprons = [] }) {
   const pavement = createSheet();
   const cobble = createSheet();
   const asphalt = createSheet();
@@ -143,16 +149,17 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
   const grid = new Map();
   const CELL = 25;
   const register = (id, pts, halfW, isWay) => {
+    const motorway = isMotorway(id);
     for (let i = 0; i < pts.length - 1; i++) {
       const [a, b] = [pts[i], pts[i + 1]];
       if (isWay) {
         for (const [node, next] of [[a, b], [b, a]]) {
           const key = nodeKey(node);
           if (!arms.has(key)) arms.set(key, []);
-          arms.get(key).push({ dir: direction(node, next), halfW });
+          arms.get(key).push({ dir: direction(node, next), halfW, motorway });
         }
       }
-      const seg = { id, a, b, halfW };
+      const seg = { id, a, b, halfW, lane: laneLayout(id).half };
       const pad = halfW + 4;
       for (let gx = Math.floor((Math.min(a[0], b[0]) - pad) / CELL); gx <= Math.floor((Math.max(a[0], b[0]) + pad) / CELL); gx++) {
         for (let gz = Math.floor((Math.min(a[1], b[1]) - pad) / CELL); gz <= Math.floor((Math.max(a[1], b[1]) + pad) / CELL); gz++) {
@@ -190,11 +197,27 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
     return false;
   };
 
-  const ribbon = (sheet, pts, halfW, lift, margin = 0) => {
+  /** The lane lines of one road stop where they would run over the lanes of a wider one. */
+  const isLaneTaken = (r, x, z, solid) => {
+    for (const s of grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) || []) {
+      if (s.id === r) continue;
+      const wins = outranks(s.id, r);
+      if (!wins && !solid) continue;
+      const [dx, dz, len] = direction(s.a, s.b);
+      const along = (x - s.a[0]) * dx + (z - s.a[1]) * dz;
+      const across = Math.abs((x - s.a[0]) * dz - (z - s.a[1]) * dx);
+      if (along > 0.01 && along < len - 0.01 && across < s.lane + (wins ? 0.45 : -0.45)) return true;
+    }
+    return false;
+  };
+
+  const ribbon = (sheet, pts, halfW, lift, margin = 0, road = {}) => {
+    const total = pts.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+    let gone = 0;
     const at = (x, z) => [x, heightAt(x, z, lift), z];
     // A pavement is only an edging: nothing lies under the asphalt that could poke through it
     const inner = halfW - margin - 0.3;
-    const bands = margin ? [[-halfW, -inner], [inner, halfW]] : halfW > 5 ? [[-halfW, 0], [0, halfW]] : [[-halfW, halfW]];
+    const bands = margin ? [[-halfW, -inner], [inner, halfW]] : halfW > 3.2 ? [[-halfW, 0], [0, halfW]] : [[-halfW, halfW]];
     // Fills the open side of a bend, or rounds off the end of a street
     const fan = (p, from, sweep, radius = halfW) => {
       const steps = Math.max(1, Math.ceil(Math.abs(sweep) / 0.5));
@@ -212,14 +235,17 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
       const [a, b] = [pts[i], pts[i + 1]];
       if (!inBounds(...a) && !inBounds(...b)) continue;
       const [dx, dz, len] = direction(a, b);
-      const steps = Math.max(1, Math.ceil(len / 9));
+      const steps = Math.max(1, Math.ceil(len / (road.taper ? 4 : 9)));
       for (let s = 0; s < steps; s++) {
         const d0 = (len * s) / steps;
         const d1 = (len * (s + 1)) / steps;
         const mid = (d0 + d1) / 2;
         if (isWater(a[0] + dx * mid, a[1] + dz * mid)) continue;
         for (const [w0, w1] of bands) {
-          const spot = (d, w) => at(a[0] + dx * d - dz * w, a[1] + dz * d + dx * w);
+          const spot = (d, edge) => {
+            const w = edge - Math.sign(edge) * taperAt(road, gone + d, total);
+            return at(a[0] + dx * d - dz * w, a[1] + dz * d + dx * w);
+          };
           sheet.quad(spot(d0, w0), spot(d0, w1), spot(d1, w1), spot(d1, w0));
         }
       }
@@ -227,8 +253,9 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
         const [px, pz] = direction(pts[i - 1], a);
         const turn = Math.atan2(px * dz - pz * dx, px * dx + pz * dz);
         // A right turn opens the left side, and the other way round
-        if (Math.abs(turn) > 0.03) fan(a, Math.atan2(pz, px) - (Math.sign(turn) * Math.PI) / 2, turn);
+        if (Math.abs(turn) > 0.03) fan(a, Math.atan2(pz, px) - (Math.sign(turn) * Math.PI) / 2, turn, halfW - taperAt(road, gone, total));
       }
+      gone += len;
     }
     for (const [node, next] of [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]]) {
       if (!inBounds(...node) || isWater(...node)) continue;
@@ -236,7 +263,7 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
       // No wider than the street it meets, so an avenue does not bulge through a narrower ring road
       const others = (arms.get(nodeKey(node)) || []).filter((a) => a.dir[0] * dx + a.dir[1] * dz < 0.999);
       const widest = Math.max(0, ...others.map((a) => a.halfW + margin));
-      if (widest) fan(node, Math.atan2(dz, dx) + Math.PI / 2, Math.PI, Math.min(halfW, widest));
+      if (widest) fan(node, Math.atan2(dz, dx) + Math.PI / 2, Math.PI, Math.min(halfW - taperAt(road, node === pts[0] ? 0 : total, total), widest));
     }
   };
 
@@ -245,11 +272,14 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
     if (r.t === 4) {
       ribbon(cobble, r.p, halfW, LEVEL.cobble);
     } else {
-      const margin = r.t <= 2 ? 2 : 1.2;
-      ribbon(pavement, r.p, halfW + margin, LEVEL.pavement, margin);
-      ribbon(asphalt, r.p, halfW, LEVEL.asphalt);
+      const margin = isMotorway(r) ? 0.9 : r.t <= 2 ? 2 : 1.2;
+      ribbon(pavement, r.p, halfW + margin, LEVEL.pavement, margin, r);
+      ribbon(asphalt, r.p, halfW, LEVEL.asphalt, 0, r);
     }
   }
+
+  // Open roadway where a wide deck fans out into several carriageways
+  for (const ring of aprons) layPolygon(asphalt, ring, [], (x, z) => heightAt(x, z, LEVEL.asphalt - 0.04));
 
   for (const { p, w } of gardens?.paths || []) ribbon(gravel, p, w / 2, LEVEL.gravel);
   for (const ring of gardens?.areas || []) {
@@ -260,6 +290,7 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
   const crossings = [];
   const addCrossing = (r, pts, halfW) => {
     if (crossings.length >= CROSSING_LIMIT || !junctions.has(nodeKey(pts[0]))) return;
+    if (isMotorway(r) && junctions.get(nodeKey(pts[0])).every((arm) => arm.motorway)) return;
     let gone = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       const [dx, dz, len] = direction(pts[i], pts[i + 1]);
@@ -295,36 +326,50 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
     }
   }
 
-  // Broken white lane lines
+  // Lane lines: broken between lanes, solid along the edges of a motorway and down the middle of a wide street
   for (const r of drawn) {
     if (r.t > 2) continue;
-    const width = getRoadWidth(r);
-    const lanes = width >= 14 ? [-0.25, 0, 0.25] : [0];
+    const { dashes, solids } = laneLayout(r);
+    const isClear = (x, z, off, solid) => inBounds(x, z) && !isWater(x, z) && !isLaneTaken(r, x, z, solid)
+      && !crossings.some((c) => Math.hypot(c.x - x, c.z - z) < 5.5 + Math.abs(off));
+    const halfW = getRoadWidth(r) / 2;
+    const total = r.p.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - r.p[i - 1][0], p[1] - r.p[i - 1][1]) : 0), 0);
+    let gone = 0;
+    const mark = (a, b, side, from, to, wide, solid) => {
+      const [dx, dz] = direction(a, b);
+      const spot = (l, e) => {
+        const off = solid ? side - Math.sign(side) * taperAt(r, gone + l, total) : side;
+        const [sx, sz] = [a[0] + dx * l - dz * (off + e), a[1] + dz * l + dx * (off + e)];
+        return [sx, heightAt(sx, sz, LEVEL.marking), sz];
+      };
+      marking.quad(spot(from, -wide), spot(from, wide), spot(to, wide), spot(to, -wide));
+    };
     let due = 3;
     for (let i = 0; i < r.p.length - 1; i++) {
       const [a, b] = [r.p[i], r.p[i + 1]];
       const [dx, dz, len] = direction(a, b);
+      const start = junctionReach(nodeKey(a), [dx, dz]);
+      const stop = len - junctionReach(nodeKey(b), [dx, dz]);
       for (; due < len; due += 9) {
-        const [x, z] = [a[0] + dx * due, a[1] + dz * due];
-        if (!inBounds(x, z) || isWater(x, z) || crossings.some((c) => Math.hypot(c.x - x, c.z - z) < 5.5)) continue;
-        if (due < junctionReach(nodeKey(a), [dx, dz]) + 1.5 || len - due < junctionReach(nodeKey(b), [dx, dz]) + 1.5) continue;
-        for (const lane of lanes) {
-          const [cx, cz] = [x - dz * lane * width, z + dx * lane * width];
-          if (isShared(r, cx, cz, 0.4)) continue;
-          const spot = (l, e) => {
-            const [sx, sz] = [cx + dx * l - dz * e, cz + dz * l + dx * e];
-            return [sx, heightAt(sx, sz, LEVEL.marking), sz];
-          };
-          marking.quad(spot(-1.5, -0.12), spot(-1.5, 0.12), spot(1.5, 0.12), spot(1.5, -0.12));
+        if (due < start + 1.5 || due > stop - 1.5) continue;
+        for (const off of dashes) {
+          if (Math.abs(off) > halfW - taperAt(r, gone + due, total) - 1.6) continue;
+          if (isClear(a[0] + dx * due - dz * off, a[1] + dz * due + dx * off, off, false)) mark(a, b, off, Math.max(0, due - 1.5), Math.min(len, due + 1.5), 0.12);
         }
       }
       due -= len;
+      const pieces = Math.max(1, Math.ceil((stop - start) / 5));
+      for (let k = 0; k < pieces && stop > start; k++) {
+        const [from, to] = [k, k + 1].map((n) => start + ((stop - start) * n) / pieces);
+        const mid = (from + to) / 2;
+        for (const off of solids) {
+          if (isClear(a[0] + dx * mid - dz * off, a[1] + dz * mid + dx * off, off, true)) mark(a, b, off, from, to, 0.1, true);
+        }
+      }
+      gone += len;
     }
   }
 
-  const surface = (options, order) => new THREE.MeshStandardMaterial({
-    roughness: 0.9, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order * 2, ...options,
-  });
   return {
     asphalt,
     marking,
@@ -332,10 +377,21 @@ export function buildStreets({ roads, gardens, heightAt, inBounds, isWater, skip
       gravel.mesh('SydneyGardenPaths', surface({ color: 0xcbb793 }, 2), 6),
       pavement.mesh('SydneyPavements', surface({ color: 0xc4beb3 }, 1), 6),
       cobble.mesh('SydneyCobbles', surface({ map: createCobbleTexture() }, 2), 7),
-      asphalt.mesh('SydneyAsphalt', surface({ map: createAsphaltTexture() }, 3), 9),
+      asphalt.mesh('SydneyAsphalt', createAsphaltMaterial(3), 9),
       marking.mesh('SydneyRoadMarkings', surface({ color: 0xe9ebec }, 5), 1),
     ],
   };
+}
+
+const surface = (options, order) => new THREE.MeshStandardMaterial({
+  roughness: 0.9, metalness: 0.02, polygonOffset: true, polygonOffsetFactor: -order, polygonOffsetUnits: -order * 2, ...options,
+});
+
+let asphaltMap = null;
+/** One look for every roadway, on the ground and on bridges. */
+export function createAsphaltMaterial(order = 0) {
+  asphaltMap ||= createAsphaltTexture();
+  return surface({ map: asphaltMap }, order);
 }
 
 function createTexture(paint) {

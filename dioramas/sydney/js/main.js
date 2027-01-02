@@ -3,6 +3,8 @@ import { WORLD_WIDTH, WORLD_DEPTH, DEFAULT_HOUR } from './config.js';
 import { createRoadIndex, createBuildingIndex, createPierIndex, createFootprint } from './spatial.js';
 import { smoothStreets } from './streets.js';
 import { joinStreets } from './junctions.js';
+import { planDecks, fitBuildingsUnderDecks } from './decks.js';
+import { bridgeApproachHeight } from './bridges.js';
 import { buildTerrain } from './terrain.js';
 import { buildOSMBuildings, preloadIllustratedTextures } from './buildings.js';
 import { buildLandmarks } from './landmarks.js';
@@ -87,6 +89,8 @@ async function boot() {
 
     const terrain = buildTerrain(terrainData, { buildingsData, roadsData });
     scene.add(terrain.group);
+    planDecks(roadsData, terrain.getLandElevation, terrain.isWater);
+    fitBuildingsUnderDecks(buildingsData, roadsData, terrain.getLandElevation, bridgeApproachHeight);
 
     setProgress(66, `Raising ${buildingsData.count.toLocaleString()} buildings…`);
     await yieldFrame();

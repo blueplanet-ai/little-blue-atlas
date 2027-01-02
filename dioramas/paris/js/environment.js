@@ -5,8 +5,10 @@ import { createLightning, createPrecipitation, createWetGround } from './weather
 import { mergeStatic } from './batch.js';
 import { createSheet, layPolygon } from './streets.js';
 import { buildThemes } from './themes.js';
+import { createMiddayContrast, middayAmount } from './midday.js';
 import { APPEARANCES, WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 import { clipPolyToBox } from './ground.js';
+import { outsidePaving, trocaderoSurface } from './trocadero_ground.js';
 
 // What gets wet or white in live weather: [mesh or material names, how much darker, how much it mirrors the sky, how white in snow]
 const SOAKS = [
@@ -16,7 +18,7 @@ const SOAKS = [
   [/^ParisRoofDecks/, 0.26, 0.45],
   [/^LandmarkRoof/, 0.24, 0.2, 0.8],
   [/^ParisMansardRoofs/, 0.24, 0.2, 0.6], // too steep to hold much snow
-  [/^TerrainMesh|^ParisGardenPaths|^ParkBasinRims/, 0.26, 0.3],
+  [/^TerrainMesh|^ParisGardenPaths|^ParkBasinRims|^TrocaderoPaving/, 0.26, 0.3],
   [/^OSMParkLawns/, 0.34, 0],
 ];
 
@@ -29,6 +31,7 @@ export function buildEnvironment(scene, renderer, parksData, getElevation, spati
     roadIndex = null,
     pathIndex = null,
     buildingIndex = null,
+    getLandElevation = getElevation,
     isBuilt = () => false,
     ground = null,
     planting = null,
@@ -241,6 +244,10 @@ void main() {
   const maxParkX = WORLD_WIDTH / 2 - 2.0;
   const maxParkZ = WORLD_DEPTH / 2 - 2.0;
   const lawns = createSheet();
+  // Lawns stop at the paving of the Trocadéro: they are cut out below it, or they would come up through it. Their corners
+  // there still follow the ground, because the paving's edges are too sharp for their wide triangles.
+  const cutLawns = { tri: (a, b, c) => { for (const part of outsidePaving(a, b, c)) lawns.tri(...part); } };
+  const lawnGround = (x, z) => (trocaderoSurface(x, z) === null ? getElevation(x, z) : getLandElevation(x, z));
   for (const park of parksData?.parks || []) {
     const rawPts = park.p;
     if (!rawPts || rawPts.length < 3) continue;
@@ -248,7 +255,7 @@ void main() {
     if (pts.length < 3) continue;
     const middle = pts.reduce((m, [x, z]) => [m[0] + x / pts.length, m[1] + z / pts.length], [0, 0]);
     if (getElevation(...middle) < 0.8) continue;
-    layPolygon(lawns, pts, park.i || [], (x, z) => Math.max(1.8, getElevation(x, z)) + 0.16);
+    layPolygon(cutLawns, pts, park.i || [], (x, z) => Math.max(1.8, lawnGround(x, z)) + 0.16);
   }
 
   const parkMat = new THREE.MeshStandardMaterial({
@@ -550,6 +557,7 @@ void main() {
   });
   group.add(themes.group);
   const wetGround = createWetGround(scene, SOAKS);
+  const middayContrast = createMiddayContrast(scene, ground);
 
   let currentAppearance = 'normal';
   let liveWeather = null; // from readWeather() in weather.js
@@ -738,6 +746,9 @@ void main() {
     const rainHeard = liveWeather && liveWeather.kind !== 'snow' ? liveWeather.strength * (liveWeather.hail ? 1.3 : 1) : 0;
     Object.assign(soundCues, { theme: currentAppearance, night: nightFactor, rain: rainHeard, fog: liveWeather?.fog ?? 0, wind: windFactor });
     wetGround.update(look, tmpHorizon, elapsed);
+    // Lying snow, hail and ice stay white, and so does the Christmas snow
+    const white = activeTheme.snowIntensity && !liveWeather ? 1 : Math.max(look.snow, look.hail, look.ice);
+    middayContrast.update(middayAmount(sunElev) * (1 - white));
 
     // Christmas has its own snow. Live weather shows only what really falls
     const effSnow = liveWeather ? 0 : activeTheme.snowIntensity || 0;

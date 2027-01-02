@@ -29,6 +29,7 @@ import { QUALITY, isLite } from './device.js';
 import { readSharedView } from './share.js';
 import { createSound } from '../../shared/sound.js';
 import { listSounds } from './sounds.js';
+import { TROCADERO_OBSTACLES, isTrocaderoPaving } from './trocadero_ground.js';
 
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingStatus = document.getElementById('loading-status');
@@ -155,6 +156,8 @@ async function boot() {
         courtB: 0x4b7f6e,
       },
       defaultLineKind: 'gravel',
+      // The Trocadéro's terrace and stairs are paved in 3D; its mapped walking lines are not paths of their own
+      classifyLine: (line, look) => (isTrocaderoPaving(line.p) ? null : look),
       hillBlend: { minElev: 18, range: 42, strength: 0 },
       classifyArea(area, kind) {
         // Champ de Mars OSM data omits several southern & side-grove lawns; keep base grass so paths paint cleanly over it
@@ -204,6 +207,7 @@ async function boot() {
     const playPitchIndex = createAreaIndex(groundData.areas.filter((a) => a.k === 'play' || a.k === 'pitch'));
     const obstacleIndex = createObstacleIndex(20);
     for (const a of allWaterAreas) obstacleIndex.addPolygon(a, 0.6);
+    for (const spot of TROCADERO_OBSTACLES) obstacleIndex.addCircle(...spot);
     for (const a of groundData.areas) {
       if (a.k === 'play') obstacleIndex.addPolygon(a, 0.5);
     }
@@ -265,6 +269,7 @@ async function boot() {
       roadIndex,
       pathIndex: treePathIndex,
       buildingIndex,
+      getLandElevation: terrain.getLandElevation,
       isBuilt,
       ground,
       planting,
