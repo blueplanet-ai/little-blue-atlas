@@ -190,9 +190,20 @@ export function outsideTrocadero(line) {
 
 /** Middles of the eight gilded figures along the terrace */
 export const FIGURES = [[-24.5, -41], [-24.5, -30], [-24.5, -19], [-24.5, -8.5], [21, -42], [21, -31], [21, -20], [21, -9.5]];
-/** Round spots people keep out of, as [x, z, radius] in world metres: the figures and the two square basins */
-export const TROCADERO_OBSTACLES = [...FIGURES.map((p) => [...p, 1.3]), [-18.2, 103.9, 8.6], [16.9, 103.5, 8.6]]
-  .map(([x, z, r]) => [...fromTrocadero(x, z), r]);
+/** Round spots people keep out of, as [x, z, radius] in world metres: statues, plinths, and the two square basins */
+export const TROCADERO_OBSTACLES = [
+  ...FIGURES.map((p) => [...p, 1.4]),
+  [47.5, 10, 2.5],     // Apollon musagète
+  [-50.6, 11, 2.6],    // Hercule et le taureau de Crète
+  [-22.7, 57.0, 2.0],  // Flore
+  [20.6, 57.0, 2.0],   // Pomone
+  [-15.8, 91.5, 2.0],  // L'Homme
+  [13.8, 91.5, 2.0],   // La Femme
+  [-18.2, 103.9, 8.6], // West square basin
+  [16.9, 103.5, 8.6],  // East square basin
+  [-24.5, 214.0, 3.6], // La Joie de vivre
+  [26.2, 214.5, 4.0],  // La Jeunesse
+].map(([x, z, r]) => [...fromTrocadero(x, z), r]);
 
 /** The palace on its mapped outlines */
 export const PALACE_RINGS = {

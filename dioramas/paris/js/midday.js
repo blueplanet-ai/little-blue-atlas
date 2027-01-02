@@ -18,7 +18,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 const MATERIALS = [
   [/^(ParisPavements|SeineBridgePavements|TrocaderoPavingForecourt)$/, MIDDAY.ground],
   [/^ParisGardenPaths$/, MIDDAY.path],
-  [/^Trocadero(Stone|Trim|Walls|Paving)$/, MIDDAY.terrace],
+  [/^Trocadero(Stone|Trim|Walls|Paving|DetailStone)$/, MIDDAY.terrace],
   [/^LandmarkRoofTrocadero$/, MIDDAY.roof],
 ];
 const FOLIAGE = /TreeCrowns$|^Ground(Bushes|Hedges)/;

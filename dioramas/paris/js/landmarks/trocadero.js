@@ -5,6 +5,7 @@ import { isLite } from '../device.js';
 import { layPolygon } from '../streets.js';
 import { FIGURES, FORECOURT, FORECOURT_LIFT, LEVELS, PALACE_RINGS, PIECES, TROCADERO_ROTATION, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
 import { getAshlarTexture, applyUplightShader } from './shared.js';
+import { buildTrocaderoDetails } from './trocadero_details.js';
 
 const UV = 1 / 14; // one repeat of the stone texture in metres, before the texture's own repeat
 
@@ -324,14 +325,8 @@ export function buildTrocadero(getElevation) {
     gold.quad([x1, L.terrace + 21.7, z - 0.65], [x0, L.terrace + 21.7, z - 0.65], [x0, L.terrace + 22.8, z - 0.65], [x1, L.terrace + 22.8, z - 0.65]);
   }
 
-  // 3. Eight gilded figures along the terrace, on their mapped spots
-  const figures = [];
-  for (const [x, z] of FIGURES) {
-    stone.box(x - 0.7, x + 0.7, L.terrace, L.terrace + 1.5, z - 0.7, z + 0.7);
-    const body = new THREE.CylinderGeometry(0.42, 0.3, 1.5, 6, 1, true).translate(x, 2.25, z);
-    const head = new THREE.OctahedronGeometry(0.24, 0).translate(x, 3.2, z);
-    figures.push(body.toNonIndexed(), head);
-  }
+  // 3. Detailed statues, plinths, paving accents, planting, fountain jets and life (in trocadero_details.js)
+  const details = buildTrocaderoDetails(getElevation, { goldMat, stoneMat, wallMat });
 
   // 4. Fontaine de Varsovie: two square basins and the round upper basin, a cascade, and the long pool
   const disc = (cx, cz, r, from, to, n) => Array.from({ length: n + 1 }, (_, i) => {
@@ -394,7 +389,7 @@ export function buildTrocadero(getElevation) {
     glass.mesh(glassMat, 'TrocaderoGlass'),
     gold.mesh(goldMat, 'TrocaderoGold'),
     water.mesh(waterMat, 'TrocaderoWater'),
-    new THREE.Mesh(mergeGeometries(figures), goldMat),
+    details.group,
     plumeGroup
   );
 
@@ -413,6 +408,7 @@ export function buildTrocadero(getElevation) {
     else if (id === 'bastille') sprayMat.emissive.setHex(0x8ec2ff);
     else if (id === 'christmas') sprayMat.emissive.setHex(0x9ce0ff);
     else sprayMat.emissive.setHex(0xffe4b8);
+    details.setAppearance(id);
   }
 
   function update(elapsed, nightFactor) {
@@ -430,6 +426,7 @@ export function buildTrocadero(getElevation) {
     sprayMat.emissiveIntensity = g * 0.95;
     // Live gentle surge in the 20 Warsaw water cannons
     plumeGroup.position.y = Math.sin(elapsed * 3.1) * 0.28;
+    details.update(elapsed, nightFactor, gain);
   }
 
   return { group: root, update, setAppearance };

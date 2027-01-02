@@ -1,0 +1,643 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { isLite } from '../device.js';
+import { FIGURES, LEVELS, fromTrocadero, pavedLevel } from '../trocadero_ground.js';
+
+const L = LEVELS;
+
+/**
+ * Smooth-shaded organic loft along an array of elliptical cross-sections.
+ * Each ring: [cx, cy, cz, rx, rz] (optional 6th arg: rotY in radians).
+ * Returns a non-indexed BufferGeometry with smooth vertex normals.
+ */
+function loft(rings, segs, closedCaps = true) {
+  const ringVerts = rings.map(([cx, cy, cz, rx, rz, ry = 0]) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const pts = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const lx = Math.cos(a) * rx;
+      const lz = Math.sin(a) * rz;
+      pts.push([cx + lx * c - lz * s, cy, cz + lx * s + lz * c]);
+    }
+    return pts;
+  });
+
+  const positions = [];
+  const indices = [];
+  for (let r = 0; r < ringVerts.length; r++) {
+    for (let i = 0; i < segs; i++) {
+      positions.push(...ringVerts[r][i]);
+    }
+  }
+  for (let r = 0; r < ringVerts.length - 1; r++) {
+    const a0 = r * segs;
+    const b0 = (r + 1) * segs;
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      indices.push(a0 + i, a0 + j, b0 + j, a0 + i, b0 + j, b0 + i);
+    }
+  }
+  if (closedCaps && ringVerts.length >= 2) {
+    // Bottom cap
+    const bc = positions.length / 3;
+    positions.push(rings[0][0], rings[0][1], rings[0][2]);
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      indices.push(bc, j, i);
+    }
+    // Top cap
+    const last = ringVerts.length - 1;
+    const tc = positions.length / 3;
+    positions.push(rings[last][0], rings[last][1], rings[last][2]);
+    const t0 = last * segs;
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      indices.push(tc, t0 + i, t0 + j);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+  return nonIdx;
+}
+
+/** Smooth-shaded tapered limb/tube along a 3D polyline of [x, y, z, radius]. */
+function limb(pts, segs = 4) {
+  const vs = pts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  const positions = [];
+  const indices = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const alt = new THREE.Vector3(1, 0, 0);
+  const tan = new THREE.Vector3();
+  const u = new THREE.Vector3();
+  const v = new THREE.Vector3();
+
+  for (let k = 0; k < vs.length; k++) {
+    if (k === 0) tan.subVectors(vs[1], vs[0]);
+    else if (k === vs.length - 1) tan.subVectors(vs[k], vs[k - 1]);
+    else tan.subVectors(vs[k + 1], vs[k - 1]);
+    if (tan.lengthSq() < 1e-8) tan.set(0, 1, 0);
+    else tan.normalize();
+    const ref = Math.abs(tan.dot(up)) > 0.92 ? alt : up;
+    u.crossVectors(ref, tan).normalize();
+    v.crossVectors(tan, u).normalize();
+    const r = pts[k][3];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a) * r, sa = Math.sin(a) * r;
+      positions.push(
+        vs[k].x + u.x * ca + v.x * sa,
+        vs[k].y + u.y * ca + v.y * sa,
+        vs[k].z + u.z * ca + v.z * sa
+      );
+    }
+  }
+  for (let k = 0; k < vs.length - 1; k++) {
+    const a0 = k * segs, b0 = (k + 1) * segs;
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % segs;
+      indices.push(a0 + i, b0 + j, a0 + j, a0 + i, b0 + i, b0 + j);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const nonIdx = geo.toNonIndexed();
+  geo.dispose();
+  return nonIdx;
+}
+
+function boxGeo(w, h, d, cx = 0, cy = 0, cz = 0) {
+  const g = new THREE.BoxGeometry(w, h, d).translate(cx, cy, cz);
+  const out = g.toNonIndexed();
+  g.dispose();
+  out.deleteAttribute('uv');
+  return out;
+}
+
+function placeGeos(geos, x, y, z, yaw = 0, scale = 1) {
+  const m = new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y - L.terrace, z),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
+    new THREE.Vector3(scale, scale, scale)
+  );
+  return geos.map((g) => {
+    const c = g.index ? g.toNonIndexed() : g;
+    c.deleteAttribute('uv');
+    c.applyMatrix4(m);
+    return c;
+  });
+}
+
+/** Stepped classical stone plinth from world `yBase` to `yTop`. */
+function steppedPlinth(x, z, yBase, yTop, w, d, yaw = 0) {
+  const h = Math.max(0.2, yTop - yBase);
+  const baseH = Math.min(0.32, h * 0.25);
+  const capH = Math.min(0.22, h * 0.18);
+  const dieH = Math.max(0.1, h - baseH - capH);
+  const parts = [
+    boxGeo(w + 0.34, baseH, d + 0.34, 0, baseH * 0.5, 0),
+    boxGeo(w, dieH, d, 0, baseH + dieH * 0.5, 0),
+    boxGeo(w + 0.22, capH, d + 0.22, 0, baseH + dieH + capH * 0.5, 0),
+  ];
+  return placeGeos(parts, x, yBase, z, yaw, 1);
+}
+
+/**
+ * Sculpted standing classical figure (~1.0 unit = 1 m, default ~2.75 m tall before scale).
+ * Facing +Z. Smooth-shaded lofted torso/head/drapery + posed tapered limbs.
+ * Desktop ~210 tris, lite ~68 tris.
+ */
+function buildFigure(pose = {}) {
+  const {
+    draped = false,
+    male = false,
+    sway = 0,          // hip contrapposto X offset
+    headTurn = 0,
+    leftArm = [[-0.25, 2.08, 0, 0.08], [-0.36, 1.72, 0.08, 0.068], [-0.32, 1.38, 0.18, 0.055]],
+    rightArm = [[0.25, 2.08, 0, 0.08], [0.36, 1.72, 0.08, 0.068], [0.32, 1.38, 0.18, 0.055]],
+    leftLeg = [[-0.14, 1.24, 0, 0.115], [-0.15, 0.65, 0.04, 0.085], [-0.14, 0.05, 0.02, 0.065]],
+    rightLeg = [[0.14, 1.24, 0, 0.115], [0.16, 0.65, -0.02, 0.085], [0.16, 0.05, -0.04, 0.065]],
+    prop = null,       // optional extra geometry array
+  } = pose;
+
+  const segT = isLite ? 4 : 6;
+  const segL = isLite ? 3 : 4;
+  const parts = [];
+
+  // Torso + neck + sculpted head
+  const shW = male ? 0.30 : 0.24;
+  const wW = male ? 0.19 : 0.155;
+  const hipW = male ? 0.22 : 0.23;
+  const chestD = male ? 0.16 : 0.155;
+
+  const torsoRings = isLite
+    ? [
+        [sway, 1.18, 0, hipW, 0.15],
+        [sway * 0.5, 1.56, 0.01, wW, 0.125],
+        [0, 2.06, 0.02, shW, chestD],
+        [0, 2.24, 0.01, 0.08, 0.08],
+        [0, 2.48, 0.02, 0.135, 0.15, headTurn],
+        [0, 2.66, 0.0, 0.07, 0.08, headTurn],
+      ]
+    : [
+        [sway, 1.14, -0.01, hipW, 0.155],
+        [sway * 0.8, 1.36, 0.0, hipW * 0.92, 0.14],
+        [sway * 0.35, 1.58, 0.01, wW, 0.12],
+        [0, 1.88, 0.04, shW * 0.88, chestD],
+        [0, 2.09, 0.01, shW, 0.135],
+        [0, 2.22, 0.0, 0.082, 0.082],
+        [0, 2.34, 0.02, 0.11, 0.125, headTurn],
+        [0, 2.50, 0.02, 0.135, 0.155, headTurn],
+        [0, 2.67, -0.02, 0.085, 0.10, headTurn],
+      ];
+  parts.push(loft(torsoRings, segT, true));
+
+  // Lower body: draped skirt OR articulated legs
+  if (draped) {
+    const skirtRings = isLite
+      ? [
+          [0.02, 0.04, 0.02, 0.30, 0.24],
+          [sway * 0.5, 0.62, 0.02, 0.26, 0.20],
+          [sway, 1.20, 0.0, hipW * 1.04, 0.17],
+        ]
+      : [
+          [0.02, 0.02, 0.02, 0.33, 0.26],
+          [0.01, 0.36, 0.03, 0.28, 0.22],
+          [sway * 0.5, 0.78, 0.02, 0.25, 0.19],
+          [sway, 1.18, 0.0, hipW * 1.05, 0.17],
+        ];
+    parts.push(loft(skirtRings, segT, true));
+  } else {
+    parts.push(limb(isLite ? [leftLeg[0], leftLeg[2]] : leftLeg, segL));
+    parts.push(limb(isLite ? [rightLeg[0], rightLeg[2]] : rightLeg, segL));
+  }
+
+  // Arms
+  parts.push(limb(isLite ? [leftArm[0], leftArm[leftArm.length - 1]] : leftArm, segL));
+  parts.push(limb(isLite ? [rightArm[0], rightArm[rightArm.length - 1]] : rightArm, segL));
+
+  if (prop && !isLite) parts.push(...prop);
+  return parts;
+}
+
+/** Seated classical female figure (Flore & Pomone at foot of terrace wall). */
+function buildSeatedFigure(mirror = 1) {
+  const segT = isLite ? 4 : 6;
+  const segL = isLite ? 3 : 4;
+  const parts = [];
+  // Stone bench/seat block beneath drapery
+  parts.push(boxGeo(1.15, 0.78, 0.85, 0, 0.39, -0.08));
+  // Torso leaning gently forward/aside
+  const torso = isLite
+    ? [
+        [0, 0.76, -0.02, 0.28, 0.22],
+        [0.04 * mirror, 1.38, 0.04, 0.24, 0.16],
+        [0.05 * mirror, 1.88, 0.06, 0.135, 0.15],
+      ]
+    : [
+        [0, 0.74, -0.02, 0.30, 0.24],
+        [0.02 * mirror, 1.06, 0.02, 0.21, 0.15],
+        [0.04 * mirror, 1.44, 0.05, 0.26, 0.17],
+        [0.05 * mirror, 1.62, 0.04, 0.09, 0.09],
+        [0.05 * mirror, 1.84, 0.06, 0.14, 0.16],
+        [0.04 * mirror, 2.02, 0.04, 0.08, 0.09],
+      ];
+  parts.push(loft(torso, segT, true));
+  // Draped lap & knees extending forward
+  parts.push(loft([
+    [0.05 * mirror, 0.06, 0.56, 0.32, 0.22],
+    [0.03 * mirror, 0.56, 0.44, 0.34, 0.28],
+    [0, 0.86, 0.08, 0.32, 0.26],
+  ], segT, true));
+  // Arms: one resting on lap/fruit, one raised slightly
+  parts.push(limb([
+    [-0.25 * mirror, 1.42, 0.04, 0.08],
+    [-0.32 * mirror, 1.12, 0.24, 0.07],
+    [-0.14 * mirror, 0.96, 0.42, 0.06],
+  ], segL));
+  parts.push(limb([
+    [0.26 * mirror, 1.42, 0.04, 0.08],
+    [0.42 * mirror, 1.24, 0.16, 0.07],
+    [0.36 * mirror, 1.50, 0.28, 0.06],
+  ], segL));
+  return parts;
+}
+
+/** Smooth-shaded quadruped (bull, horse, stag, hound) oriented facing +Z. */
+function buildQuadruped(opts) {
+  const {
+    len = 2.6, h = 1.5, chestR = 0.48, hipR = 0.40,
+    neckUp = 0.65, headLen = 0.55, headR = 0.20,
+    rearing = 0, horns = false, antlers = false,
+  } = opts;
+  const segB = isLite ? 4 : 6;
+  const segL = isLite ? 3 : 4;
+  const parts = [];
+
+  const yRear = h * 0.72;
+  const yFront = yRear + rearing;
+  // Barrel torso along Z (use limb with varying radius or custom loft along Y? Use limb for smooth spine!)
+  const spine = isLite
+    ? [
+        [0, yRear, -len * 0.42, hipR * 0.85],
+        [0, (yRear + yFront) * 0.5, 0, (hipR + chestR) * 0.5],
+        [0, yFront, len * 0.42, chestR],
+      ]
+    : [
+        [0, yRear - 0.06, -len * 0.48, hipR * 0.72],
+        [0, yRear, -len * 0.26, hipR],
+        [0, (yRear + yFront) * 0.5 - 0.04, 0.05, (hipR + chestR) * 0.48],
+        [0, yFront, len * 0.36, chestR],
+        [0, yFront + 0.05, len * 0.50, chestR * 0.78],
+      ];
+  parts.push(limb(spine, segB));
+
+  // Neck + head + muzzle
+  const neckTopY = yFront + neckUp;
+  const neckTopZ = len * 0.52 + (rearing > 0 ? 0.10 : 0.24);
+  parts.push(limb([
+    [0, yFront + 0.02, len * 0.36, chestR * 0.68],
+    [0, neckTopY, neckTopZ, headR * 1.15],
+    [0, neckTopY - 0.12, neckTopZ + headLen, headR * 0.58],
+  ], segB));
+
+  // 4 Legs
+  const lx = hipR * 0.68;
+  const fx = chestR * 0.68;
+  for (const s of [-1, 1]) {
+    // Hind leg
+    parts.push(limb([
+      [s * lx, yRear, -len * 0.36, hipR * 0.34],
+      [s * lx, yRear * 0.48, -len * 0.42, hipR * 0.22],
+      [s * lx, 0.04, -len * 0.34, hipR * 0.16],
+    ], segL));
+    // Front leg (lifted if rearing)
+    if (rearing > 0.2) {
+      parts.push(limb([
+        [s * fx, yFront - 0.06, len * 0.34, chestR * 0.30],
+        [s * fx * 1.05, yFront - 0.35, len * 0.68, chestR * 0.20],
+        [s * fx, yFront - 0.72, len * 0.52, chestR * 0.14],
+      ], segL));
+    } else {
+      parts.push(limb([
+        [s * fx, yFront - 0.04, len * 0.34, chestR * 0.32],
+        [s * fx, yFront * 0.48, len * 0.38, chestR * 0.21],
+        [s * fx, 0.04, len * 0.36, chestR * 0.15],
+      ], segL));
+    }
+  }
+
+  // Horns (bull) or antlers (stag)
+  if (horns) {
+    for (const s of [-1, 1]) {
+      parts.push(limb([
+        [s * headR * 0.7, neckTopY + 0.06, neckTopZ + 0.10, 0.055],
+        [s * (headR + 0.28), neckTopY + 0.14, neckTopZ + 0.22, 0.04],
+        [s * (headR + 0.24), neckTopY + 0.36, neckTopZ + 0.26, 0.015],
+      ], 3));
+    }
+  }
+  if (antlers && !isLite) {
+    for (const s of [-1, 1]) {
+      parts.push(limb([
+        [s * 0.08, neckTopY + 0.10, neckTopZ + 0.04, 0.032],
+        [s * 0.28, neckTopY + 0.45, neckTopZ - 0.06, 0.022],
+        [s * 0.38, neckTopY + 0.74, neckTopZ + 0.06, 0.012],
+      ], 3));
+    }
+  }
+  return parts;
+}
+
+/**
+ * Direct-carved Art Deco limestone relief monolith (`La Joie de vivre` / `La Jeunesse`).
+ * Length runs along local X; front carved high-relief faces +Z.
+ */
+function buildReliefBlock(length, height, depth, seed = 1) {
+  const parts = [];
+  // Main architectural stone monolith with slight stepped crown
+  parts.push(boxGeo(length, height, depth, 0, height * 0.5, 0));
+  parts.push(boxGeo(length * 0.88, 0.28, depth * 0.86, 0, height + 0.14, 0));
+
+  // Carved high-relief classical figures emerging from the +Z front face
+  const nFigs = isLite ? 2 : 3;
+  const seg = isLite ? 4 : 5;
+  for (let k = 0; k < nFigs; k++) {
+    const fx = ((k / (nFigs - 1 || 1)) - 0.5) * (length * 0.62);
+    const lean = ((k % 2 === 0 ? 1 : -1) * 0.18) * seed;
+    const fz = depth * 0.5 + 0.12;
+    parts.push(loft([
+      [fx - lean * 0.5, 0.18, fz - 0.06, 0.32, 0.22],
+      [fx, height * 0.42, fz + 0.04, 0.28, 0.24],
+      [fx + lean * 0.4, height * 0.70, fz + 0.06, 0.34, 0.24],
+      [fx + lean * 0.5, height * 0.86, fz + 0.04, 0.17, 0.18],
+    ], seg, true));
+    if (!isLite) {
+      parts.push(limb([
+        [fx + lean * 0.3, height * 0.66, fz + 0.08, 0.09],
+        [fx + lean * 0.3 + 0.42 * (k % 2 === 0 ? 1 : -1), height * 0.78, fz + 0.12, 0.075],
+      ], 3));
+    }
+  }
+  return parts;
+}
+
+/**
+ * Builds the detailed Trocadéro statues, plinths, paving accents, planting, fountain jets and life.
+ * Returns { group, update, setAppearance }.
+ */
+export function buildTrocaderoDetails(getElevation, sharedMats) {
+  const group = new THREE.Group();
+  group.name = 'TrocaderoDetails';
+
+  const groundY = (lx, lz) => {
+    const p = pavedLevel(lx, lz);
+    if (p !== null) return p;
+    const [wx, wz] = fromTrocadero(lx, lz);
+    return getElevation(wx, wz);
+  };
+
+  const goldParts = [];
+  const bronzeParts = [];
+  const stoneParts = [];
+
+  // ---- STEP 2: STATUES ----
+
+  // 2A. Eight gilded bronze figures along the Parvis des Droits de l'Homme (replaces simple placeholders)
+  // Order matches FIGURES in trocadero_ground.js:
+  // West row (x = -24.5): Les oiseaux, Les jardins, Le Printemps, Les fruits
+  // East row (x =  21.0): La Jeunesse, Flore, Le Matin, La Campagne
+  const terracePoses = [
+    // 0: Les oiseaux (-24.5, -41) — right arm raised holding bird aloft, draped
+    {
+      draped: true, sway: -0.05, headTurn: 0.22,
+      rightArm: [[0.24, 2.06, 0, 0.08], [0.42, 2.28, 0.14, 0.068], [0.46, 2.58, 0.24, 0.055]],
+      leftArm: [[-0.24, 2.06, 0, 0.08], [-0.34, 1.70, 0.06, 0.068], [-0.26, 1.38, 0.14, 0.055]],
+      prop: [loft([[0.46, 2.62, 0.26, 0.14, 0.08], [0.48, 2.74, 0.30, 0.09, 0.12]], 4, true)],
+    },
+    // 1: Les jardins (-24.5, -30) — contrapposto nude holding floral garland at hip
+    {
+      draped: false, sway: 0.06, headTurn: -0.18,
+      leftArm: [[-0.24, 2.06, 0, 0.075], [-0.36, 1.68, 0.12, 0.065], [-0.18, 1.42, 0.24, 0.055]],
+      rightArm: [[0.24, 2.06, 0, 0.075], [0.34, 1.68, 0.10, 0.065], [0.18, 1.42, 0.22, 0.055]],
+      prop: [limb([[-0.22, 1.40, 0.24, 0.07], [0, 1.28, 0.28, 0.085], [0.22, 1.40, 0.24, 0.07]], 4)],
+    },
+    // 2: Le Printemps (-24.5, -19) — graceful standing figure, both hands near chest/shoulder
+    {
+      draped: false, sway: -0.06, headTurn: 0.15,
+      leftArm: [[-0.23, 2.06, 0, 0.075], [-0.34, 1.82, 0.16, 0.065], [-0.16, 1.98, 0.24, 0.052]],
+      rightArm: [[0.23, 2.06, 0, 0.075], [0.36, 1.96, 0.16, 0.065], [0.20, 2.22, 0.20, 0.052]],
+    },
+    // 3: Les fruits (-24.5, -8.5) — draped figure carrying fruit bowl on left shoulder
+    {
+      draped: true, sway: 0.04, headTurn: 0.18,
+      leftArm: [[-0.24, 2.06, 0, 0.08], [-0.42, 2.18, 0.10, 0.068], [-0.28, 2.38, 0.14, 0.055]],
+      rightArm: [[0.24, 2.06, 0, 0.08], [0.38, 1.72, 0.04, 0.068], [0.24, 1.46, 0.10, 0.055]],
+      prop: [loft([[-0.24, 2.38, 0.12, 0.18, 0.16], [-0.24, 2.54, 0.12, 0.22, 0.20]], 5, true)],
+    },
+    // 4: La Jeunesse (21, -42) — poised nude, right arm raised behind head
+    {
+      draped: false, sway: 0.06, headTurn: -0.22,
+      rightArm: [[0.23, 2.06, 0, 0.075], [0.42, 2.28, 0.04, 0.065], [0.16, 2.58, -0.02, 0.052]],
+      leftArm: [[-0.23, 2.06, 0, 0.075], [-0.30, 1.66, 0.06, 0.065], [-0.26, 1.28, 0.12, 0.052]],
+    },
+    // 5: Flore (21, -31) — serene draped figure holding flowers at waist/chest
+    {
+      draped: true, sway: -0.05, headTurn: -0.16,
+      rightArm: [[0.24, 2.06, 0, 0.078], [0.36, 1.78, 0.14, 0.066], [0.18, 1.88, 0.24, 0.054]],
+      leftArm: [[-0.24, 2.06, 0, 0.078], [-0.34, 1.68, 0.08, 0.066], [-0.24, 1.38, 0.16, 0.054]],
+    },
+    // 6: Le Matin (21, -20) — both arms lifted wide greeting the dawn
+    {
+      draped: false, sway: 0.03, headTurn: 0.10,
+      leftArm: [[-0.24, 2.06, 0, 0.075], [-0.46, 2.24, 0.10, 0.065], [-0.54, 2.56, 0.18, 0.052]],
+      rightArm: [[0.24, 2.06, 0, 0.075], [0.46, 2.24, 0.10, 0.065], [0.54, 2.56, 0.18, 0.052]],
+    },
+    // 7: La Campagne (21, -9.5) — draped figure holding sheaf of wheat against right side
+    {
+      draped: true, sway: -0.04, headTurn: -0.15,
+      rightArm: [[0.24, 2.06, 0, 0.08], [0.38, 1.76, 0.14, 0.068], [0.24, 1.56, 0.22, 0.056]],
+      leftArm: [[-0.24, 2.06, 0, 0.08], [-0.36, 1.74, 0.06, 0.068], [-0.22, 1.48, 0.12, 0.056]],
+      prop: [limb([[0.28, 1.05, 0.20, 0.10], [0.26, 1.60, 0.22, 0.07], [0.32, 2.18, 0.22, 0.12]], 4)],
+    },
+  ];
+
+  FIGURES.forEach(([fx, fz], idx) => {
+    const gy = L.terrace;
+    const plinthTop = gy + 1.45;
+    // Face inward toward terrace center, angled slightly toward the Eiffel Tower
+    const yaw = fx < 0 ? Math.PI * 0.40 : -Math.PI * 0.40;
+    stoneParts.push(...steppedPlinth(fx, fz, gy - 0.1, plinthTop, 1.4, 1.4, yaw));
+    goldParts.push(...placeGeos(buildFigure(terracePoses[idx]), fx, plinthTop, fz, yaw, 1.08));
+  });
+
+  // 2B. Apollon musagète (Henri Bouchard) — Bronze, in front of east pavilion (47.5, 10)
+  {
+    const [ax, az] = [47.5, 10];
+    const gy = L.terrace;
+    const pTop = gy + 1.9;
+    stoneParts.push(...steppedPlinth(ax, az, gy - 0.1, pTop, 3.4, 2.4, 0));
+    const apollo = buildFigure({
+      male: true, draped: false, sway: 0.04,
+      leftArm: [[-0.30, 2.08, 0, 0.09], [-0.46, 2.22, 0.18, 0.075], [-0.32, 2.46, 0.26, 0.06]],
+      rightArm: [[0.30, 2.08, 0, 0.09], [0.50, 2.38, 0.14, 0.075], [0.56, 2.74, 0.20, 0.06]],
+    });
+    bronzeParts.push(...placeGeos(apollo, ax, pTop, az, 0, 1.45));
+    // Two flanking muses in tight Art Deco pyramidal composition
+    for (const s of [-1, 1]) {
+      const muse = buildFigure({
+        draped: true, sway: -s * 0.06, headTurn: -s * 0.3,
+        leftArm: [[-0.22, 2.04, 0, 0.07], [-0.32, 1.72, 0.12, 0.06], [-0.18, 1.54, 0.20, 0.05]],
+        rightArm: [[0.22, 2.04, 0, 0.07], [0.32, 1.72, 0.12, 0.06], [0.18, 1.54, 0.20, 0.05]],
+      });
+      bronzeParts.push(...placeGeos(muse, ax + s * 0.92, pTop, az - 0.15, -s * 0.25, 1.15));
+    }
+  }
+
+  // 2C. Hercule et le taureau de Crète (Albert Pommier) — Bronze, in front of west pavilion (-50.6, 11)
+  {
+    const [hx, hz] = [-50.6, 11];
+    const gy = L.terrace;
+    const pTop = gy + 1.9;
+    stoneParts.push(...steppedPlinth(hx, hz, gy - 0.1, pTop, 3.6, 2.5, 0));
+    const bull = buildQuadruped({ len: 2.5, h: 1.55, chestR: 0.54, hipR: 0.42, neckUp: 0.42, headLen: 0.52, headR: 0.24, horns: true });
+    bronzeParts.push(...placeGeos(bull, hx - 0.22, pTop, hz + 0.10, 0.32, 1.15));
+    const hercules = buildFigure({
+      male: true, draped: false, sway: -0.08, headTurn: -0.35,
+      leftArm: [[-0.30, 2.08, 0, 0.10], [-0.52, 1.96, 0.28, 0.085], [-0.62, 1.82, 0.52, 0.07]],
+      rightArm: [[0.30, 2.08, 0, 0.10], [0.48, 2.26, 0.18, 0.085], [0.22, 2.32, 0.42, 0.07]],
+      leftLeg: [[-0.18, 1.24, 0, 0.13], [-0.36, 0.65, 0.22, 0.095], [-0.46, 0.04, 0.34, 0.075]],
+      rightLeg: [[0.18, 1.24, 0, 0.13], [0.34, 0.65, -0.18, 0.095], [0.42, 0.04, -0.30, 0.075]],
+    });
+    bronzeParts.push(...placeGeos(hercules, hx + 0.68, pTop, hz + 0.15, -0.45, 1.38));
+  }
+
+  // 2D. Flore (-22.7, 57.2) & Pomone (20.6, 57) — Seated carved stone at foot of terrace wall (clear of stairs)
+  {
+    const gy = L.foot;
+    const pTop = gy + 1.55;
+    stoneParts.push(...steppedPlinth(-22.7, 57.0, gy - 0.6, pTop, 2.2, 2.0, 0));
+    stoneParts.push(...placeGeos(buildSeatedFigure(1), -22.7, pTop, 57.0, 0, 1.28));
+
+    stoneParts.push(...steppedPlinth(20.6, 57.0, gy - 0.6, pTop, 2.2, 2.0, 0));
+    stoneParts.push(...placeGeos(buildSeatedFigure(-1), 20.6, pTop, 57.0, 0, 1.28));
+  }
+
+  // 2E. L'Homme (Pierre Traverse) & La Femme (Daniel Bacqué) — Stone, standing just outside stair (-14..12)
+  {
+    const pBase = L.fountain - 1.2;
+    const pTop = L.fountain + 3.1;
+    // L'Homme just west of stair parapet (x = -14)
+    stoneParts.push(...steppedPlinth(-15.8, 91.5, pBase, pTop, 2.1, 2.1, 0));
+    const homme = buildFigure({
+      male: true, draped: false, sway: -0.04,
+      leftArm: [[-0.29, 2.08, 0, 0.095], [-0.40, 1.72, 0.08, 0.08], [-0.30, 1.38, 0.16, 0.065]],
+      rightArm: [[0.29, 2.08, 0, 0.095], [0.42, 1.82, 0.16, 0.08], [0.24, 1.98, 0.28, 0.065]],
+    });
+    stoneParts.push(...placeGeos(homme, -15.8, pTop, 91.5, 0, 1.34));
+
+    // La Femme just east of stair parapet (x = 12)
+    stoneParts.push(...steppedPlinth(13.8, 91.5, pBase, pTop, 2.1, 2.1, 0));
+    const femme = buildFigure({
+      draped: true, sway: 0.05, headTurn: -0.14,
+      leftArm: [[-0.24, 2.06, 0, 0.08], [-0.36, 1.76, 0.14, 0.068], [-0.18, 1.86, 0.24, 0.056]],
+      rightArm: [[0.24, 2.06, 0, 0.08], [0.34, 1.68, 0.08, 0.068], [0.26, 1.36, 0.14, 0.056]],
+    });
+    stoneParts.push(...placeGeos(femme, 13.8, pTop, 91.5, 0, 1.34));
+  }
+
+  // 2F. Taureau et daim (Paul Jouve, -17, 105) & Chevaux et chien (Georges Guyot, 15.7, 105) — Gilded, in square basins
+  {
+    const waterY = L.fountain + 0.5;
+    const pTop = waterY + 0.95;
+
+    // West basin: Taureau et daim
+    stoneParts.push(...steppedPlinth(-17.0, 105.0, L.fountain - 0.5, pTop, 3.4, 2.6, 0));
+    const bull = buildQuadruped({ len: 2.3, h: 1.45, chestR: 0.52, hipR: 0.40, neckUp: 0.35, headLen: 0.48, headR: 0.24, horns: true });
+    const stag = buildQuadruped({ len: 1.6, h: 1.35, chestR: 0.26, hipR: 0.24, neckUp: 0.62, headLen: 0.38, headR: 0.13, rearing: 0.35, antlers: true });
+    goldParts.push(...placeGeos(bull, -17.4, pTop, 105.0, 0.25, 1.08));
+    goldParts.push(...placeGeos(stag, -16.1, pTop, 105.2, -0.35, 1.0));
+
+    // East basin: Chevaux et chien
+    stoneParts.push(...steppedPlinth(15.7, 105.0, L.fountain - 0.5, pTop, 3.6, 2.8, 0));
+    const horse1 = buildQuadruped({ len: 2.3, h: 1.55, chestR: 0.40, hipR: 0.38, neckUp: 0.72, headLen: 0.48, headR: 0.17, rearing: 0.55 });
+    const horse2 = buildQuadruped({ len: 2.1, h: 1.45, chestR: 0.36, hipR: 0.34, neckUp: 0.68, headLen: 0.44, headR: 0.16, rearing: 0.25 });
+    goldParts.push(...placeGeos(horse1, 15.2, pTop, 105.0, -0.18, 1.10));
+    goldParts.push(...placeGeos(horse2, 16.3, pTop, 104.8, 0.22, 1.02));
+    if (!isLite) {
+      const hound = buildQuadruped({ len: 1.15, h: 0.78, chestR: 0.19, hipR: 0.16, neckUp: 0.30, headLen: 0.28, headR: 0.10 });
+      goldParts.push(...placeGeos(hound, 15.8, pTop, 105.9, 0.10, 0.95));
+    }
+  }
+
+  // 2G. La Joie de vivre (-24.5, 214, ~6 m) & La Jeunesse (26.2, 214.5, ~7 m) — Carved stone relief blocks beside pool end
+  for (const [rx, rz, len, yaw, seed] of [
+    [-24.5, 214.0, 6.0, Math.PI / 2, 1],
+    [26.2, 214.5, 7.0, -Math.PI / 2, -1],
+  ]) {
+    // Sample ground across the full length so the plinth never hovers on the slope
+    let minY = Infinity, maxY = -Infinity;
+    for (const dz of [-len * 0.45, 0, len * 0.45]) {
+      const y = groundY(rx, rz + dz);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const pBase = minY - 1.6;
+    const pTop = maxY + 0.85;
+    stoneParts.push(...steppedPlinth(rx, rz, pBase, pTop, len + 0.6, 1.85, yaw));
+    stoneParts.push(...placeGeos(buildReliefBlock(len, 2.75, 1.35, seed), rx, pTop, rz, yaw, 1));
+  }
+
+  // ---- MATERIALS & MERGED MESHES ----
+  const bronzeMat = new THREE.MeshStandardMaterial({
+    color: 0x3b4039,
+    roughness: 0.42,
+    metalness: 0.78,
+    emissive: new THREE.Color(0x6b5c42),
+    emissiveIntensity: 0.0,
+  });
+
+  const detailStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xdfd5c2,
+    roughness: 0.86,
+    metalness: 0.02,
+    emissive: new THREE.Color(0xffd28c),
+    emissiveIntensity: 0.0,
+  });
+
+  const goldMesh = new THREE.Mesh(mergeGeometries(goldParts, false), sharedMats.goldMat);
+  goldMesh.name = 'TrocaderoStatuesGold';
+  goldMesh.castShadow = true;
+  goldMesh.receiveShadow = true;
+
+  const bronzeMesh = new THREE.Mesh(mergeGeometries(bronzeParts, false), bronzeMat);
+  bronzeMesh.name = 'TrocaderoStatuesBronze';
+  bronzeMesh.castShadow = true;
+  bronzeMesh.receiveShadow = true;
+
+  const stoneMesh = new THREE.Mesh(mergeGeometries(stoneParts, false), detailStoneMat);
+  stoneMesh.name = 'TrocaderoDetailStone';
+  stoneMesh.castShadow = true;
+  stoneMesh.receiveShadow = true;
+
+  group.add(goldMesh, bronzeMesh, stoneMesh);
+
+  function setAppearance(_id) {
+    // Hook for lawns, hedges, fountain theme colors in upcoming steps
+  }
+
+  function update(_elapsed, nightFactor, gain = 1.0) {
+    const g = Math.pow(nightFactor, 1.25) * gain;
+    bronzeMat.emissiveIntensity = g * 0.16;
+    detailStoneMat.emissiveIntensity = g * 0.22;
+  }
+
+  return { group, update, setAppearance };
+}
