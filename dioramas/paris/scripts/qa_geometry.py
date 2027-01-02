@@ -563,6 +563,81 @@ def run_qa():
                 if in_building(ax, az):
                     failures.append(f"Place anchor '{aname}' sits inside a building at ({ax}, {az})")
 
+    # 10. Verify moored boats (on water, clear of river boat path) & 0 trees inside Grand/Petit Palais
+    surr_path = os.path.join(ROOT, "js", "landmarks", "palais_surroundings.js")
+    gp_path = os.path.join(ROOT, "js", "landmarks", "grand_palais.js")
+    pp_path = os.path.join(ROOT, "js", "landmarks", "petit_palais.js")
+    water_polys_qa = terrain.get("water_polys") or []
+
+    def in_seine_poly(x, z):
+        for wp in water_polys_qa:
+            if point_in_poly(x, z, wp["o"]):
+                if not any(point_in_poly(x, z, isl) for isl in (wp.get("i") or [])):
+                    return True
+        return False
+
+    moored_checked = 0
+    if not os.path.exists(surr_path):
+        failures.append("Missing js/landmarks/palais_surroundings.js")
+    else:
+        with open(surr_path, encoding="utf-8") as fh:
+            surr_txt = fh.read()
+        mb_m = re.search(r"export\s+const\s+MOORED_BOATS\s*=\s*\[(.*?)\];", surr_txt, re.S)
+        moored_list = re.findall(
+            r"x:\s*([-\d.]+)\s*,\s*z:\s*([-\d.]+)\s*,\s*rotationYDeg:\s*([-\d.]+)",
+            mb_m.group(1) if mb_m else "",
+        )
+        if len(moored_list) < 11:
+            failures.append(f"Expected >= 11 MOORED_BOATS in palais_surroundings.js, found {len(moored_list)}")
+        for idx, (bx_s, bz_s, rot_s) in enumerate(moored_list):
+            moored_checked += 1
+            bx, bz, rot = float(bx_s), float(bz_s), math.radians(float(rot_s))
+            cb, sb = math.cos(rot), math.sin(rot)
+            # Check 30 x 6 m hull envelope is wholly on water
+            for lx, lz in [(0, 0), (-15, -3), (15, -3), (-15, 3), (15, 3)]:
+                wx = bx + lx * cb + lz * sb
+                wz = bz - lx * sb + lz * cb
+                if not in_seine_poly(wx, wz):
+                    failures.append(f"Moored boat #{idx} leaves Seine water at ({wx:.1f}, {wz:.1f})")
+                    break
+            # Check clearance from the closed river boat path (samples from Check 7)
+            if len(spine) >= 10 and east_arc and west_arc:
+                min_d = min(math.hypot(bx - sx, bz - sz) for sx, sz in samples)
+                if min_d < 20.0:
+                    failures.append(f"Moored boat #{idx} at ({bx:.1f}, {bz:.1f}) is only {min_d:.1f} m from river boat path (< 20 m)")
+
+    def parse_js_ring(path, const_name):
+        with open(path, encoding="utf-8") as fh:
+            txt = fh.read()
+        m = re.search(rf"export\s+const\s+{const_name}\s*=\s*\[(.*?)\];", txt, re.S)
+        if not m:
+            return []
+        return [(float(a), float(b)) for a, b in re.findall(r"\[\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\]", m.group(1))]
+
+    if os.path.exists(gp_path) and os.path.exists(pp_path):
+        gp_hall = parse_js_ring(gp_path, "GP_HALL_RING")
+        gp_rear = parse_js_ring(gp_path, "GP_REAR_RING")
+        pp_outer = parse_js_ring(pp_path, "PP_OUTER_RING")
+        pp_court = parse_js_ring(pp_path, "PP_COURT_RING")
+        with open(os.path.join(ROOT, "data", "osm_parks.json"), encoding="utf-8") as fh:
+            all_trees = json.load(fh).get("trees") or []
+        f_x, f_z = -454.05, -409.66
+        f_ry = math.radians(-4.5)
+        fc, fs = math.cos(f_ry), math.sin(f_ry)
+        trees_in_palace = 0
+        for wx, wz in all_trees:
+            dx, dz = wx - f_x, wz - f_z
+            lx = dx * fc - dz * fs
+            lz = dx * fs + dz * fc
+            if (
+                point_in_poly(lx, lz, gp_hall)
+                or point_in_poly(lx, lz, gp_rear)
+                or (point_in_poly(lx, lz, pp_outer) and not point_in_poly(lx, lz, pp_court))
+            ):
+                trees_in_palace += 1
+        if trees_in_palace > 0:
+            failures.append(f"{trees_in_palace} trees in osm_parks.json stand inside Grand Palais or Petit Palais")
+
     print("=== Paris Diorama Spatial & Code QA Report ===")
     print(f"JS Modules Checked          : {len(js_files)}")
     print(f"Slab-Interior IGN Buildings : {kept_buildings} / {len(buildings)} (courtyards: {courtyard_count})")
@@ -570,6 +645,7 @@ def run_qa():
     print(f"Seine Bridges               : {len(bridges)} + Pont Alexandre III")
     print(f"Garden Paths                : {len(paths)}")
     print(f"Ground Areas / Trees / Plant: {len(g_areas) if os.path.exists(ground_path) else 0} / {kept_trees if os.path.exists(ground_path) else 0} / {kept_planting if os.path.exists(ground_path) else 0}")
+    print(f"Moored Boats Checked        : {moored_checked}")
     print(f"Slab Edge Overhangs         : {slab_overhangs}")
     if warnings:
         print("Warnings:")

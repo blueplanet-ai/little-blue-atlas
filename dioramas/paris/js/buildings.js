@@ -36,6 +36,7 @@ export const LANDMARK_EXCLUSIONS = [
   { lat: 48.85994, lon: 2.32673, hw: 94, hd: 44, rot: (-24.1 * Math.PI) / 180 }, // Musée d'Orsay
   { lat: 48.87196, lon: 2.33172, hw: 58, hd: 84, rot: (15.0 * Math.PI) / 180 }, // Palais Garnier
   { lat: 48.85537, lon: 2.34507, r: 16 }, // Sainte-Chapelle
+  { lat: 48.86774, lon: 2.31089, r: 24 }, // Théâtre du Rond-Point (entry 12193)
 ];
 
 function seeded(i, a, b) {

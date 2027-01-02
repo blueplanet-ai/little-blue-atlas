@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { isOnBridge } from './bridges.js';
+import { LANDMARK_EXCLUSIONS } from './buildings.js';
 import { isLite } from './device.js';
-import { latLonToXZ } from './config.js';
+import { WORLD_WIDTH, WORLD_DEPTH, latLonToXZ } from './config.js';
 import { shapeTrocaderoGround, toTrocadero, trocaderoSurface } from './trocadero_ground.js';
 
 // The elevation data is a radar surface, so it has a hill of 5 to 13 m where a big building really stands on
@@ -11,7 +12,7 @@ const LANDMARK_GROUND = [
   { lat: 48.85994, lon: 2.32673, rot: -24.1, x: [-98, 86], z: [-34, 46], level: 9, fade: 60 }, // Musée d'Orsay
   { lat: 48.87196, lon: 2.33172, rot: 15, x: [-52, 52], z: [-86, 74], level: 21, fade: 35 }, // Palais Garnier
   { lat: 48.85502, lon: 2.31251, rot: -4.5, x: [-138, 138], z: [-238, 36], level: 9.5, fade: 60 }, // Les Invalides
-  { lat: 48.86618, lon: 2.31255, rot: -4.5, x: [-142, 226], z: [-121, 124], level: 10, fade: 35 }, // Grand Palais & Petit Palais
+  { lat: 48.86618, lon: 2.31255, rot: -4.5, x: [-160, 226], z: [-125, 125], level: 10, fade: 35 }, // Grand Palais & Petit Palais
   { lat: 48.86102, lon: 2.33585, rot: -18.8, x: [-386, 300], z: [-176, 146], level: 11, fade: 60 }, // The Louvre
   { lat: 48.85298, lon: 2.35003, rot: -26.2, x: [-70, 70], z: [-30, 48], level: 9, fade: 35 }, // Notre-Dame
 ];
@@ -299,6 +300,7 @@ export function buildTerrain(terrainData, context = {}) {
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, buildingsData, getElevation });
 
   const groundPBR = createGroundPBRTextures();
   const groundAOTex = createGroundAOTexture(width_m, depth_m, buildingsData);
@@ -854,6 +856,215 @@ function createWaterMask(width_m, depth_m, waterPolys) {
       return c >= 0 && r >= 0 && c < cols && r < rows && data[r * cols + c] > 127;
     },
   };
+}
+
+/**
+ * Drops terrain triangles wholly under the Seine (with bank margin) or wholly inside drawn
+ * buildings (preserving courtyards, landmark exclusions and small buildings skipped in lite).
+ */
+function cullHiddenTerrainTriangles(geo, { width_m, depth_m, waterMask, buildingsData, getElevation }) {
+  const index = geo.index;
+  if (!index) return;
+  const pos = geo.attributes.position;
+  const hw = width_m * 0.5;
+  const hd = depth_m * 0.5;
+
+  // Rasterize only buildings that buildOSMBuildings actually draws, preserving open courtyards.
+  // One pixel per metre: with coarser ones the Seine shows through light wells and gaps between houses.
+  const cols = Math.ceil(width_m);
+  const rows = Math.round((cols * depth_m) / width_m);
+  const pxX = cols / width_m;
+  const pxZ = rows / depth_m;
+  const mask = new Uint8Array(cols * rows);
+
+  const list = buildingsData?.buildings;
+  if (list && list.length > 0) {
+    const resolvedExclusions = LANDMARK_EXCLUSIONS.map((ex) => {
+      const pt = latLonToXZ(ex.lat, ex.lon);
+      if (ex.r !== undefined) return { x: pt.x, z: pt.z, r2: ex.r * ex.r };
+      const rot = ex.rot || 0;
+      return { x: pt.x, z: pt.z, hw: ex.hw, hd: ex.hd, cos: Math.cos(rot), sin: Math.sin(rot) };
+    });
+    const isExcluded = (cx, cz) => {
+      for (let i = 0; i < resolvedExclusions.length; i++) {
+        const ex = resolvedExclusions[i];
+        const dx = cx - ex.x, dz = cz - ex.z;
+        if (ex.r2 !== undefined) {
+          if (dx * dx + dz * dz < ex.r2) return true;
+        } else {
+          const lx = dx * ex.cos - dz * ex.sin;
+          const lz = dx * ex.sin + dz * ex.cos;
+          if (Math.abs(lx) <= ex.hw && Math.abs(lz) <= ex.hd) return true;
+        }
+      }
+      return false;
+    };
+    const signedArea = (pts) => {
+      let sa = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, z1] = pts[i];
+        const [x2, z2] = pts[(i + 1) % pts.length];
+        sa += x1 * z2 - x2 * z1;
+      }
+      return sa * 0.5;
+    };
+
+    const drawn = [];
+
+    const maxBoundX = WORLD_WIDTH * 0.5 - 2.5;
+    const maxBoundZ = WORLD_DEPTH * 0.5 - 2.5;
+    const minArea = isLite ? 62.0 : 14.0;
+
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const pts = b.p;
+      if (!pts || pts.length < 3) continue;
+      let cx = 0, cz = 0;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let j = 0; j < pts.length; j++) {
+        const x = pts[j][0], z = pts[j][1];
+        cx += x; cz += z;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      }
+      cx /= pts.length;
+      cz /= pts.length;
+      if (minX < -maxBoundX || maxX > maxBoundX || minZ < -maxBoundZ || maxZ > maxBoundZ) continue;
+      if (isExcluded(cx, cz)) continue;
+      if (Math.abs(signedArea(pts)) < minArea) continue;
+      const baseElev = getElevation(cx, cz);
+      if (baseElev < 0.65) continue;
+      let minElev = baseElev, maxElev = baseElev;
+      for (let j = 0; j < pts.length; j++) {
+        const pe = getElevation(pts[j][0], pts[j][1]);
+        if (pe < minElev) minElev = pe;
+        if (pe > maxElev) maxElev = pe;
+      }
+      if (minElev < 0.25 && maxElev < 1.2) continue;
+
+      const rings = [pts];
+      for (const hole of b.i || []) {
+        if (hole && hole.length >= 3 && Math.abs(signedArea(hole)) >= 4.0) rings.push(hole);
+      }
+      drawn.push({ rings, minZ, maxZ });
+    }
+
+    // Painted in bands to keep the canvas small. 'lighter' adds the two half-covered sides of a shared wall up to a
+    // full pixel, so only pixels that houses cover completely count as built.
+    const BAND = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = cols;
+    canvas.height = BAND;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff';
+    for (let top = 0; top < rows; top += BAND) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cols, BAND);
+      ctx.setTransform(pxX, 0, 0, pxZ, cols * 0.5, rows * 0.5 - top);
+      ctx.globalCompositeOperation = 'lighter';
+      const z0 = top / pxZ - hd;
+      const z1 = (top + BAND) / pxZ - hd;
+      for (const { rings, minZ, maxZ } of drawn) {
+        if (maxZ < z0 || minZ > z1) continue;
+        ctx.beginPath();
+        for (const ring of rings) {
+          ctx.moveTo(ring[0][0], ring[0][1]);
+          for (let j = 1; j < ring.length; j++) ctx.lineTo(ring[j][0], ring[j][1]);
+          ctx.closePath();
+        }
+        ctx.fill('evenodd');
+      }
+      const count = Math.min(BAND, rows - top);
+      const rgba = ctx.getImageData(0, 0, cols, count).data;
+      for (let i = 0; i < cols * count; i++) mask[top * cols + i] = rgba[i * 4 + 3] >= 250 ? 1 : 0;
+    }
+    canvas.width = canvas.height = 1;
+  }
+
+  const isBuiltAt = (x, z) => {
+    const c = Math.floor((x + hw) * pxX);
+    const r = Math.floor((z + hd) * pxZ);
+    return c >= 0 && r >= 0 && c < cols && r < rows && mask[r * cols + c] === 1;
+  };
+
+  const BANK_PAD = 4.5;
+  const BANK_DIAG = BANK_PAD * 0.7071;
+  const isDeepWater = (x, z) => (
+    waterMask.isWet(x, z) &&
+    waterMask.isWet(x + BANK_PAD, z) && waterMask.isWet(x - BANK_PAD, z) &&
+    waterMask.isWet(x, z + BANK_PAD) && waterMask.isWet(x, z - BANK_PAD) &&
+    waterMask.isWet(x + BANK_DIAG, z + BANK_DIAG) && waterMask.isWet(x - BANK_DIAG, z - BANK_DIAG) &&
+    waterMask.isWet(x + BANK_DIAG, z - BANK_DIAG) && waterMask.isWet(x - BANK_DIAG, z + BANK_DIAG)
+  );
+
+  const WALL_PAD = 0.75; // half a pixel diagonal: no pixel the triangle touches is missed
+  const triInsideBuilding = (x0, z0, x1, z1, x2, z2) => {
+    if (!isBuiltAt(x0, z0) || !isBuiltAt(x1, z1) || !isBuiltAt(x2, z2)) return false;
+    // Outward edge normals (ensure CCW orientation in XZ so dot(p - v, n) <= WALL_PAD means inside)
+    const cross = (x1 - x0) * (z2 - z0) - (z1 - z0) * (x2 - x0);
+    const s = cross >= 0 ? 1 : -1;
+    const e0x = x1 - x0, e0z = z1 - z0, l0 = Math.hypot(e0x, e0z) || 1;
+    const e1x = x2 - x1, e1z = z2 - z1, l1 = Math.hypot(e1x, e1z) || 1;
+    const e2x = x0 - x2, e2z = z0 - z2, l2 = Math.hypot(e2x, e2z) || 1;
+    const n0x = (e0z / l0) * s, n0z = (-e0x / l0) * s;
+    const n1x = (e1z / l1) * s, n1z = (-e1x / l1) * s;
+    const n2x = (e2z / l2) * s, n2z = (-e2x / l2) * s;
+
+    const minX = Math.min(x0, x1, x2) - WALL_PAD;
+    const maxX = Math.max(x0, x1, x2) + WALL_PAD;
+    const minZ = Math.min(z0, z1, z2) - WALL_PAD;
+    const maxZ = Math.max(z0, z1, z2) + WALL_PAD;
+    const c0 = Math.max(0, Math.floor((minX + hw) * pxX));
+    const c1 = Math.min(cols - 1, Math.floor((maxX + hw) * pxX));
+    const r0 = Math.max(0, Math.floor((minZ + hd) * pxZ));
+    const r1 = Math.min(rows - 1, Math.floor((maxZ + hd) * pxZ));
+
+    for (let r = r0; r <= r1; r++) {
+      const pz = (r + 0.5) / pxZ - hd;
+      const row = r * cols;
+      for (let c = c0; c <= c1; c++) {
+        if (mask[row + c] === 1) continue;
+        const px = (c + 0.5) / pxX - hw;
+        if (
+          (px - x0) * n0x + (pz - z0) * n0z <= WALL_PAD &&
+          (px - x1) * n1x + (pz - z1) * n1z <= WALL_PAD &&
+          (px - x2) * n2x + (pz - z2) * n2z <= WALL_PAD
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  const src = index.array;
+  const kept = [];
+  for (let i = 0; i < src.length; i += 3) {
+    const a = src[i], b = src[i + 1], c = src[i + 2];
+    const x0 = pos.getX(a), z0 = pos.getZ(a);
+    const x1 = pos.getX(b), z1 = pos.getZ(b);
+    const x2 = pos.getX(c), z2 = pos.getZ(c);
+
+    if (
+      waterMask.isWet(x0, z0) && waterMask.isWet(x1, z1) && waterMask.isWet(x2, z2) &&
+      isDeepWater(x0, z0) && isDeepWater(x1, z1) && isDeepWater(x2, z2) &&
+      isDeepWater((x0 + x1) * 0.5, (z0 + z1) * 0.5) &&
+      isDeepWater((x1 + x2) * 0.5, (z1 + z2) * 0.5) &&
+      isDeepWater((x2 + x0) * 0.5, (z2 + z0) * 0.5) &&
+      isDeepWater((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3)
+    ) {
+      continue;
+    }
+
+    if (triInsideBuilding(x0, z0, x1, z1, x2, z2)) {
+      continue;
+    }
+
+    kept.push(a, b, c);
+  }
+  geo.setIndex(kept);
 }
 
 function createQuayMasonryTexture() {

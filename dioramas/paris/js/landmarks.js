@@ -11,6 +11,7 @@ import { buildConcorde } from './landmarks/concorde.js';
 import { buildMuseeDOrsay } from './landmarks/musee_dorsay.js';
 import { buildPalaisGarnier } from './landmarks/palais_garnier.js';
 import { buildColonneVendome, buildSainteChapelle } from './landmarks/district_accents.js';
+import { buildPalaisSurroundings } from './landmarks/palais_surroundings.js';
 import { createNightHalos } from './night_halos.js';
 import { BRIDGES } from './bridges.js';
 import { latLonToXZ } from './config.js';
@@ -57,6 +58,7 @@ export function buildLandmarks(getElevation, _roadsData = null, _buildingIndex =
   register(buildPalaisGarnier(getElevation));
   register(buildColonneVendome(getElevation));
   register(buildSainteChapelle(getElevation));
+  register(buildPalaisSurroundings(getElevation));
 
   // Core Paris "Ville Lumière" landmark & Seine bridge night halos (1 draw call total)
   const addLLHalo = (lat, lon, liftY, radius, color, strength, extra = {}) => {
